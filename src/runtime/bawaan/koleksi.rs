@@ -1,0 +1,212 @@
+use super::util::{butuh, butuh_angka, butuh_daftar_angka, butuh_teks, rentang_potong};
+use crate::runtime::nilai::Nilai;
+
+pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, String> {
+    let hasil = match nama {
+        "dorong" => {
+            butuh(args, 2, "dorong")?;
+            args[0].dorong(args[1].clone())?;
+            Nilai::Kosong
+        }
+        "sisip" => {
+            butuh(args, 3, "sisip")?;
+            args[0].sisip(&args[1], args[2].clone())?;
+            Nilai::Kosong
+        }
+        "hapus" => {
+            butuh(args, 2, "hapus")?;
+            args[0].hapus(&args[1])?
+        }
+        "kunci" => {
+            butuh(args, 1, "kunci")?;
+            match &args[0] {
+                Nilai::Kamus(kamus) => {
+                    let mut kunci: Vec<String> = kamus.borrow().keys().cloned().collect();
+                    kunci.sort();
+                    Nilai::daftar(kunci.into_iter().map(Nilai::teks).collect())
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'kunci' membutuhkan kamus, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        "nilai" => {
+            butuh(args, 1, "nilai")?;
+            match &args[0] {
+                Nilai::Kamus(kamus) => {
+                    let isi = kamus.borrow();
+                    let mut kunci: Vec<&String> = isi.keys().collect();
+                    kunci.sort();
+                    Nilai::daftar(kunci.into_iter().map(|k| isi[k].clone()).collect())
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'nilai' membutuhkan kamus, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        "salin" => {
+            butuh(args, 1, "salin")?;
+            args[0].salin()?
+        }
+        "ada" => {
+            butuh(args, 2, "ada")?;
+            match &args[0] {
+                Nilai::Daftar(daftar) => {
+                    Nilai::Logika(daftar.borrow().iter().any(|item| item == &args[1]))
+                }
+                Nilai::Kamus(kamus) => {
+                    let kunci = args[1].to_string();
+                    Nilai::Logika(kamus.borrow().contains_key(&kunci))
+                }
+                Nilai::Teks(teks) => {
+                    let sub = butuh_teks(&args[1], "ada")?;
+                    Nilai::Logika(teks.contains(sub))
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'ada' membutuhkan daftar, kamus, atau teks, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        "rentang" => {
+            if !(2..=3).contains(&args.len()) {
+                return Err(format!(
+                    "Galat Argumen: 'rentang' membutuhkan 2 atau 3 argumen, diberikan {}",
+                    args.len()
+                ));
+            }
+            let mulai = butuh_angka(&args[0], "rentang")?;
+            let akhir = butuh_angka(&args[1], "rentang")?;
+            let langkah = if args.len() == 3 {
+                butuh_angka(&args[2], "rentang")?
+            } else {
+                1.0
+            };
+            if langkah == 0.0 {
+                return Err("Galat Argumen: langkah 'rentang' tidak boleh nol".to_string());
+            }
+
+            let mut hasil = Vec::new();
+            let mut nilai = mulai;
+            while (langkah > 0.0 && nilai < akhir) || (langkah < 0.0 && nilai > akhir) {
+                if hasil.len() >= 1_000_000 {
+                    return Err(
+                        "Galat Argumen: 'rentang' menghasilkan terlalu banyak item".to_string()
+                    );
+                }
+                hasil.push(Nilai::Angka(nilai));
+                nilai += langkah;
+            }
+            Nilai::daftar(hasil)
+        }
+        "urutkan" => {
+            butuh(args, 1, "urutkan")?;
+            let isi = match &args[0] {
+                Nilai::Daftar(daftar) => daftar.borrow().clone(),
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'urutkan' membutuhkan daftar, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            };
+
+            if isi.iter().all(|nilai| matches!(nilai, Nilai::Angka(_))) {
+                let mut angka: Vec<f64> = isi
+                    .iter()
+                    .map(|nilai| match nilai {
+                        Nilai::Angka(n) => *n,
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                angka.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                Nilai::daftar(angka.into_iter().map(Nilai::Angka).collect())
+            } else if isi.iter().all(|nilai| matches!(nilai, Nilai::Teks(_))) {
+                let mut teks: Vec<String> = isi
+                    .iter()
+                    .map(|nilai| match nilai {
+                        Nilai::Teks(s) => s.to_string(),
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                teks.sort();
+                Nilai::daftar(teks.into_iter().map(Nilai::teks).collect())
+            } else {
+                return Err(
+                    "Galat Tipe: 'urutkan' hanya mendukung daftar angka atau daftar teks"
+                        .to_string(),
+                );
+            }
+        }
+        "balik" => {
+            butuh(args, 1, "balik")?;
+            match &args[0] {
+                Nilai::Daftar(daftar) => {
+                    let mut isi = daftar.borrow().clone();
+                    isi.reverse();
+                    Nilai::daftar(isi)
+                }
+                Nilai::Teks(teks) => Nilai::teks(teks.chars().rev().collect::<String>()),
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'balik' membutuhkan daftar atau teks, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        "jumlah" => {
+            butuh(args, 1, "jumlah")?;
+            let isi = butuh_daftar_angka(&args[0], "jumlah")?;
+            Nilai::Angka(isi.iter().sum())
+        }
+        "rata_rata" => {
+            butuh(args, 1, "rata_rata")?;
+            let isi = butuh_daftar_angka(&args[0], "rata_rata")?;
+            if isi.is_empty() {
+                return Err(
+                    "Galat Argumen: 'rata_rata' membutuhkan daftar yang tidak kosong".to_string(),
+                );
+            }
+            Nilai::Angka(isi.iter().sum::<f64>() / isi.len() as f64)
+        }
+        "potong" => {
+            if !(2..=3).contains(&args.len()) {
+                return Err(format!(
+                    "Galat Argumen: 'potong' membutuhkan 2 atau 3 argumen, diberikan {}",
+                    args.len()
+                ));
+            }
+
+            match &args[0] {
+                Nilai::Teks(teks) => {
+                    let karakter: Vec<char> = teks.chars().collect();
+                    let (mulai, akhir) = rentang_potong(&args[1..], karakter.len(), "potong")?;
+                    Nilai::teks(karakter[mulai..akhir].iter().collect::<String>())
+                }
+                Nilai::Daftar(daftar) => {
+                    let isi = daftar.borrow();
+                    let (mulai, akhir) = rentang_potong(&args[1..], isi.len(), "potong")?;
+                    Nilai::daftar(isi[mulai..akhir].to_vec())
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'potong' membutuhkan teks atau daftar, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        _ => return Ok(None),
+    };
+
+    Ok(Some(hasil))
+}
