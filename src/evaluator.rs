@@ -3,7 +3,7 @@ use crate::galat::Galat;
 use crate::lexer::Lexer;
 use crate::nilai::Nilai;
 use crate::parser::Parser;
-use crate::stdlib::{jalankan_modul_berkas, jalankan_server_http, panggil_bawaan};
+use crate::stdlib::{jalankan_modul_berkas, jalankan_server_http, panggil_bawaan, tulis_stdout};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -76,7 +76,7 @@ impl Evaluator {
                 match self.evaluasi_ekspresi(ekspresi) {
                     Ok(nilai) => {
                         if !matches!(nilai, Nilai::Kosong) {
-                            println!("{}", nilai);
+                            tulis_stdout(&nilai.to_string()).map_err(Galat::runtime)?;
                         }
                     }
                     Err(pesan) => return Err(Galat::runtime(pesan)),

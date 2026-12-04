@@ -45,6 +45,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 - Unary minus dan plus sekarang didukung (`-5`, `2 - -3`).
 - Variabel di dalam blok tidak lagi bocor ke scope luar.
 - Posisi kolom token dan pesan galat kini akurat.
+- Output yang dipipe ke pembaca yang menutup lebih awal (misalnya `| head`)
+  tidak lagi memicu panic broken pipe.
 
 ## [0.1.0] - 2026-12-04
 

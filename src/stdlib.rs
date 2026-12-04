@@ -13,7 +13,7 @@ pub fn panggil_bawaan(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
     let hasil = match nama {
         "cetak" => {
             let bagian: Vec<String> = args.iter().map(|nilai| nilai.to_string()).collect();
-            println!("{}", bagian.join(" "));
+            tulis_stdout(&bagian.join(" "))?;
             Nilai::Kosong
         }
         "masukan" => {
@@ -24,10 +24,7 @@ pub fn panggil_bawaan(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                 ));
             }
             if let Some(prompt) = args.first() {
-                print!("{}", prompt);
-                std::io::stdout()
-                    .flush()
-                    .map_err(|e| format!("Galat IO: gagal menulis prompt: {}", e))?;
+                tulis_stdout_tanpa_baris(&prompt.to_string())?;
             }
             let mut baris = String::new();
             let dibaca = std::io::stdin()
@@ -531,6 +528,33 @@ where
         }
     }
     Ok(())
+}
+
+/// Tulis satu baris ke stdout. Menutup pipe pembaca (misalnya `| head`) adalah
+/// kondisi normal di Unix, jadi program keluar dengan tenang alih-alih panic.
+pub fn tulis_stdout(teks: &str) -> Result<(), String> {
+    let stdout = std::io::stdout();
+    let mut kunci = stdout.lock();
+    match writeln!(kunci, "{}", teks) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => std::process::exit(0),
+        Err(e) => Err(format!("Galat IO: gagal menulis ke stdout: {}", e)),
+    }
+}
+
+fn tulis_stdout_tanpa_baris(teks: &str) -> Result<(), String> {
+    let stdout = std::io::stdout();
+    let mut kunci = stdout.lock();
+    match write!(kunci, "{}", teks) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => std::process::exit(0),
+        Err(e) => return Err(format!("Galat IO: gagal menulis ke stdout: {}", e)),
+    }
+    match kunci.flush() {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => std::process::exit(0),
+        Err(e) => Err(format!("Galat IO: gagal menulis prompt: {}", e)),
+    }
 }
 
 fn butuh(args: &[Nilai], jumlah: usize, nama: &str) -> Result<(), String> {
