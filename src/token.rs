@@ -1,16 +1,16 @@
 #[derive(Debug, Clone, PartialEq)]
 pub enum JenisToken {
     // Kata Kunci (Keywords)
-    Impor,      // impor
-    Tetap,      // tetap
-    Variabel,   // variabel
-    Fungsi,     // fungsi
-    Jika,       // jika
-    Selainnya,  // selainnya
-    Ulang,      // ulang
-    Kembali,    // kembali
-    Benar,      // benar
-    Salah,      // salah
+    Impor,     // impor
+    Tetap,     // tetap
+    Variabel,  // variabel
+    Fungsi,    // fungsi
+    Jika,      // jika
+    Selainnya, // selainnya
+    Ulang,     // ulang
+    Kembali,   // kembali
+    Benar,     // benar
+    Salah,     // salah
 
     // Literal & Identitas
     Identitas(String),

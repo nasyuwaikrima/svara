@@ -13,11 +13,15 @@ impl Parser {
     }
 
     fn intip(&self) -> &Token {
-        self.tokens.get(self.posisi).unwrap_or_else(|| self.tokens.last().unwrap())
+        self.tokens
+            .get(self.posisi)
+            .unwrap_or_else(|| self.tokens.last().unwrap())
     }
 
     fn intip_berikutnya(&self) -> &Token {
-        self.tokens.get(self.posisi + 1).unwrap_or_else(|| self.tokens.last().unwrap())
+        self.tokens
+            .get(self.posisi + 1)
+            .unwrap_or_else(|| self.tokens.last().unwrap())
     }
 
     fn maju(&mut self) -> Token {
@@ -64,14 +68,20 @@ impl Parser {
             JenisToken::Tetap => {
                 self.maju();
                 let nama = self.ambil_identitas("Setelah 'tetap' harus nama variabel")?;
-                self.harapkan(JenisToken::SamaDengan, "Diharapkan tanda '=' setelah nama variabel")?;
+                self.harapkan(
+                    JenisToken::SamaDengan,
+                    "Diharapkan tanda '=' setelah nama variabel",
+                )?;
                 let nilai = self.urai_ekspresi()?;
                 Ok(Pernyataan::DeklarasiTetap { nama, nilai })
             }
             JenisToken::Variabel => {
                 self.maju();
                 let nama = self.ambil_identitas("Setelah 'variabel' harus nama variabel")?;
-                self.harapkan(JenisToken::SamaDengan, "Diharapkan tanda '=' setelah nama variabel")?;
+                self.harapkan(
+                    JenisToken::SamaDengan,
+                    "Diharapkan tanda '=' setelah nama variabel",
+                )?;
                 let nilai = self.urai_ekspresi()?;
                 Ok(Pernyataan::DeklarasiVariabel { nama, nilai })
             }
@@ -116,7 +126,10 @@ impl Parser {
                         }
                     }
                 }
-                self.harapkan(JenisToken::KurungTutup, "Diharapkan ')' setelah daftar parameter")?;
+                self.harapkan(
+                    JenisToken::KurungTutup,
+                    "Diharapkan ')' setelah daftar parameter",
+                )?;
                 let blok = self.urai_blok()?;
 
                 Ok(Pernyataan::DeklarasiFungsi {
@@ -127,7 +140,10 @@ impl Parser {
             }
             JenisToken::Kembali => {
                 self.maju();
-                if matches!(self.intip().jenis, JenisToken::AkhirBaris | JenisToken::KurawalTutup | JenisToken::AkhirFile) {
+                if matches!(
+                    self.intip().jenis,
+                    JenisToken::AkhirBaris | JenisToken::KurawalTutup | JenisToken::AkhirFile
+                ) {
                     Ok(Pernyataan::Kembali(None))
                 } else {
                     let nilai = self.urai_ekspresi()?;
@@ -140,7 +156,10 @@ impl Parser {
                     Ok(Pernyataan::EkspresiPernyataan(expr))
                 } else {
                     let nama = self.ambil_identitas("Nama variabel tidak valid")?;
-                    self.harapkan(JenisToken::SamaDengan, "Perintah tidak dikenal atau kurang '='")?;
+                    self.harapkan(
+                        JenisToken::SamaDengan,
+                        "Perintah tidak dikenal atau kurang '='",
+                    )?;
                     let nilai = self.urai_ekspresi()?;
                     Ok(Pernyataan::UbahVariabel { nama, nilai })
                 }
@@ -159,12 +178,17 @@ impl Parser {
         self.lewati_baris_baru();
 
         let mut isi_blok = Vec::new();
-        while self.intip().jenis != JenisToken::KurawalTutup && self.intip().jenis != JenisToken::AkhirFile {
+        while self.intip().jenis != JenisToken::KurawalTutup
+            && self.intip().jenis != JenisToken::AkhirFile
+        {
             isi_blok.push(self.urai_pernyataan()?);
             self.lewati_baris_baru();
         }
 
-        self.harapkan(JenisToken::KurawalTutup, "Diharapkan '}' untuk menutup blok")?;
+        self.harapkan(
+            JenisToken::KurawalTutup,
+            "Diharapkan '}' untuk menutup blok",
+        )?;
         Ok(isi_blok)
     }
 
@@ -177,7 +201,10 @@ impl Parser {
 
         while matches!(
             self.intip().jenis,
-            JenisToken::SamaSama | JenisToken::TidakSama | JenisToken::LebihBesar | JenisToken::LebihKecil
+            JenisToken::SamaSama
+                | JenisToken::TidakSama
+                | JenisToken::LebihBesar
+                | JenisToken::LebihKecil
         ) {
             let op = match self.maju().jenis {
                 JenisToken::SamaSama => OperatorBiner::SamaSama,
@@ -258,7 +285,10 @@ impl Parser {
                             }
                         }
                     }
-                    self.harapkan(JenisToken::KurungTutup, "Diharapkan ')' penutup argumen fungsi")?;
+                    self.harapkan(
+                        JenisToken::KurungTutup,
+                        "Diharapkan ')' penutup argumen fungsi",
+                    )?;
                     Ok(Ekspresi::PanggilFungsi { nama, argumen })
                 } else {
                     Ok(Ekspresi::Identitas(nama))

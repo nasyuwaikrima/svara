@@ -88,16 +88,17 @@ impl Evaluator {
 
     fn eksekusi_pernyataan(&mut self, pernyataan: &Pernyataan) -> Result<KontrolAlur, String> {
         match pernyataan {
-            Pernyataan::Impor(nama_modul) => {
-                match nama_modul.as_str() {
-                    "svara:berkas" | "svara:http" => {
-                        self.modul_aktif.insert(nama_modul.clone());
-                    }
-                    _ => {
-                        return Err(format!("Galat Impor: Modul '{}' tidak ditemukan!", nama_modul));
-                    }
+            Pernyataan::Impor(nama_modul) => match nama_modul.as_str() {
+                "svara:berkas" | "svara:http" => {
+                    self.modul_aktif.insert(nama_modul.clone());
                 }
-            }
+                _ => {
+                    return Err(format!(
+                        "Galat Impor: Modul '{}' tidak ditemukan!",
+                        nama_modul
+                    ));
+                }
+            },
             Pernyataan::DeklarasiTetap { nama, nilai } => {
                 let hasil = self.evaluasi_ekspresi(nilai)?;
                 if let Some(scope_aktif) = self.tumpukan_scope.last_mut() {
@@ -158,26 +159,28 @@ impl Evaluator {
                         }
                     }
                     _ => {
-                        return Err("Galat Tipe: Kondisi 'jika' harus bernilai benar/salah".to_string());
+                        return Err(
+                            "Galat Tipe: Kondisi 'jika' harus bernilai benar/salah".to_string()
+                        );
                     }
                 }
             }
-            Pernyataan::Ulang { kondisi, blok } => {
-                loop {
-                    let hasil_kondisi = self.evaluasi_ekspresi(kondisi)?;
-                    match hasil_kondisi {
-                        Nilai::Logika(true) => {
-                            if let KontrolAlur::Kembali(val) = self.eksekusi_blok_berscope(blok)? {
-                                return Ok(KontrolAlur::Kembali(val));
-                            }
-                        }
-                        Nilai::Logika(false) => break,
-                        _ => {
-                            return Err("Galat Tipe: Kondisi 'ulang' harus bernilai benar/salah".to_string());
+            Pernyataan::Ulang { kondisi, blok } => loop {
+                let hasil_kondisi = self.evaluasi_ekspresi(kondisi)?;
+                match hasil_kondisi {
+                    Nilai::Logika(true) => {
+                        if let KontrolAlur::Kembali(val) = self.eksekusi_blok_berscope(blok)? {
+                            return Ok(KontrolAlur::Kembali(val));
                         }
                     }
+                    Nilai::Logika(false) => break,
+                    _ => {
+                        return Err(
+                            "Galat Tipe: Kondisi 'ulang' harus bernilai benar/salah".to_string()
+                        );
+                    }
                 }
-            }
+            },
             Pernyataan::DeklarasiFungsi {
                 nama,
                 parameter,
@@ -211,7 +214,11 @@ impl Evaluator {
         None
     }
 
-    fn panggil_fungsi_pengguna(&mut self, nama: &str, nilai_argumen: Vec<Nilai>) -> Result<Nilai, String> {
+    fn panggil_fungsi_pengguna(
+        &mut self,
+        nama: &str,
+        nilai_argumen: Vec<Nilai>,
+    ) -> Result<Nilai, String> {
         let definisi = self
             .daftar_fungsi
             .get(nama)
@@ -289,11 +296,17 @@ impl Evaluator {
                         return Err("Galat: Harap tambahkan 'impor \"svara:http\"' sebelum memakai http_server!".to_string());
                     }
                     if nilai_argumen.len() != 2 {
-                        return Err("http_server membutuhkan 2 argumen: (port, \"nama_fungsi_handler\")".to_string());
+                        return Err(
+                            "http_server membutuhkan 2 argumen: (port, \"nama_fungsi_handler\")"
+                                .to_string(),
+                        );
                     }
                     let port = match nilai_argumen[0] {
                         Nilai::Angka(p) => p as u16,
-                        _ => return Err("Argumen pertama http_server harus angka port (misal 8080)".to_string()),
+                        _ => {
+                            return Err("Argumen pertama http_server harus angka port (misal 8080)"
+                                .to_string());
+                        }
                     };
                     let nama_handler = nilai_argumen[1].to_string();
 
@@ -310,14 +323,24 @@ impl Evaluator {
                 // 4. Fungsi Buatan Pengguna
                 self.panggil_fungsi_pengguna(nama, nilai_argumen)
             }
-            Ekspresi::OperasiBiner { kiri, operator, kanan } => {
+            Ekspresi::OperasiBiner {
+                kiri,
+                operator,
+                kanan,
+            } => {
                 let val_kiri = self.evaluasi_ekspresi(kiri)?;
                 let val_kanan = self.evaluasi_ekspresi(kanan)?;
 
                 match (val_kiri, operator, val_kanan) {
-                    (Nilai::Angka(a), OperatorBiner::Tambah, Nilai::Angka(b)) => Ok(Nilai::Angka(a + b)),
-                    (Nilai::Angka(a), OperatorBiner::Kurang, Nilai::Angka(b)) => Ok(Nilai::Angka(a - b)),
-                    (Nilai::Angka(a), OperatorBiner::Kali, Nilai::Angka(b)) => Ok(Nilai::Angka(a * b)),
+                    (Nilai::Angka(a), OperatorBiner::Tambah, Nilai::Angka(b)) => {
+                        Ok(Nilai::Angka(a + b))
+                    }
+                    (Nilai::Angka(a), OperatorBiner::Kurang, Nilai::Angka(b)) => {
+                        Ok(Nilai::Angka(a - b))
+                    }
+                    (Nilai::Angka(a), OperatorBiner::Kali, Nilai::Angka(b)) => {
+                        Ok(Nilai::Angka(a * b))
+                    }
                     (Nilai::Angka(a), OperatorBiner::Bagi, Nilai::Angka(b)) => {
                         if b == 0.0 {
                             Err("Galat Matematika: Pembagian dengan nol!".to_string())
@@ -325,17 +348,39 @@ impl Evaluator {
                             Ok(Nilai::Angka(a / b))
                         }
                     }
-                    (Nilai::Angka(a), OperatorBiner::LebihBesar, Nilai::Angka(b)) => Ok(Nilai::Logika(a > b)),
-                    (Nilai::Angka(a), OperatorBiner::LebihKecil, Nilai::Angka(b)) => Ok(Nilai::Logika(a < b)),
-                    (Nilai::Angka(a), OperatorBiner::SamaSama, Nilai::Angka(b)) => Ok(Nilai::Logika(a == b)),
-                    (Nilai::Angka(a), OperatorBiner::TidakSama, Nilai::Angka(b)) => Ok(Nilai::Logika(a != b)),
-                    (Nilai::Teks(a), OperatorBiner::Tambah, b) => Ok(Nilai::Teks(format!("{}{}", a, b))),
-                    (a, OperatorBiner::Tambah, Nilai::Teks(b)) => Ok(Nilai::Teks(format!("{}{}", a, b))),
-                    (Nilai::Teks(a), OperatorBiner::SamaSama, Nilai::Teks(b)) => Ok(Nilai::Logika(a == b)),
-                    (Nilai::Teks(a), OperatorBiner::TidakSama, Nilai::Teks(b)) => Ok(Nilai::Logika(a != b)),
-                    (Nilai::Logika(a), OperatorBiner::SamaSama, Nilai::Logika(b)) => Ok(Nilai::Logika(a == b)),
-                    (Nilai::Logika(a), OperatorBiner::TidakSama, Nilai::Logika(b)) => Ok(Nilai::Logika(a != b)),
-                    _ => Err("Galat Tipe: Operasi tidak didukung antar tipe data tersebut".to_string()),
+                    (Nilai::Angka(a), OperatorBiner::LebihBesar, Nilai::Angka(b)) => {
+                        Ok(Nilai::Logika(a > b))
+                    }
+                    (Nilai::Angka(a), OperatorBiner::LebihKecil, Nilai::Angka(b)) => {
+                        Ok(Nilai::Logika(a < b))
+                    }
+                    (Nilai::Angka(a), OperatorBiner::SamaSama, Nilai::Angka(b)) => {
+                        Ok(Nilai::Logika(a == b))
+                    }
+                    (Nilai::Angka(a), OperatorBiner::TidakSama, Nilai::Angka(b)) => {
+                        Ok(Nilai::Logika(a != b))
+                    }
+                    (Nilai::Teks(a), OperatorBiner::Tambah, b) => {
+                        Ok(Nilai::Teks(format!("{}{}", a, b)))
+                    }
+                    (a, OperatorBiner::Tambah, Nilai::Teks(b)) => {
+                        Ok(Nilai::Teks(format!("{}{}", a, b)))
+                    }
+                    (Nilai::Teks(a), OperatorBiner::SamaSama, Nilai::Teks(b)) => {
+                        Ok(Nilai::Logika(a == b))
+                    }
+                    (Nilai::Teks(a), OperatorBiner::TidakSama, Nilai::Teks(b)) => {
+                        Ok(Nilai::Logika(a != b))
+                    }
+                    (Nilai::Logika(a), OperatorBiner::SamaSama, Nilai::Logika(b)) => {
+                        Ok(Nilai::Logika(a == b))
+                    }
+                    (Nilai::Logika(a), OperatorBiner::TidakSama, Nilai::Logika(b)) => {
+                        Ok(Nilai::Logika(a != b))
+                    }
+                    _ => Err(
+                        "Galat Tipe: Operasi tidak didukung antar tipe data tersebut".to_string(),
+                    ),
                 }
             }
         }

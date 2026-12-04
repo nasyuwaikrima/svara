@@ -69,66 +69,126 @@ impl Lexer {
                 }
                 // Operator & Tanda Baca
                 '+' => {
-                    daftar_token.push(Token { jenis: JenisToken::Tambah, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::Tambah,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 '-' => {
-                    daftar_token.push(Token { jenis: JenisToken::Kurang, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::Kurang,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 '*' => {
-                    daftar_token.push(Token { jenis: JenisToken::Kali, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::Kali,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 '/' => {
-                    daftar_token.push(Token { jenis: JenisToken::Bagi, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::Bagi,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 '(' => {
-                    daftar_token.push(Token { jenis: JenisToken::KurungBuka, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::KurungBuka,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 ')' => {
-                    daftar_token.push(Token { jenis: JenisToken::KurungTutup, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::KurungTutup,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 '{' => {
-                    daftar_token.push(Token { jenis: JenisToken::KurawalBuka, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::KurawalBuka,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 '}' => {
-                    daftar_token.push(Token { jenis: JenisToken::KurawalTutup, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::KurawalTutup,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 ',' => {
-                    daftar_token.push(Token { jenis: JenisToken::Koma, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::Koma,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 ':' => {
-                    daftar_token.push(Token { jenis: JenisToken::TitikDua, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::TitikDua,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 '>' => {
-                    daftar_token.push(Token { jenis: JenisToken::LebihBesar, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::LebihBesar,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 '<' => {
-                    daftar_token.push(Token { jenis: JenisToken::LebihKecil, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::LebihKecil,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                     self.maju();
                 }
                 '=' => {
                     self.maju();
                     if self.intip() == Some('=') {
                         self.maju();
-                        daftar_token.push(Token { jenis: JenisToken::SamaSama, baris: awal_baris, kolom: awal_kolom });
+                        daftar_token.push(Token {
+                            jenis: JenisToken::SamaSama,
+                            baris: awal_baris,
+                            kolom: awal_kolom,
+                        });
                     } else {
-                        daftar_token.push(Token { jenis: JenisToken::SamaDengan, baris: awal_baris, kolom: awal_kolom });
+                        daftar_token.push(Token {
+                            jenis: JenisToken::SamaDengan,
+                            baris: awal_baris,
+                            kolom: awal_kolom,
+                        });
                     }
                 }
                 '!' if self.intip_berikutnya() == Some('=') => {
                     self.maju();
                     self.maju();
-                    daftar_token.push(Token { jenis: JenisToken::TidakSama, baris: awal_baris, kolom: awal_kolom });
+                    daftar_token.push(Token {
+                        jenis: JenisToken::TidakSama,
+                        baris: awal_baris,
+                        kolom: awal_kolom,
+                    });
                 }
                 // Teks / String ("...")
                 '"' => {

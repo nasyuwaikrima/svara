@@ -1,9 +1,9 @@
-mod stdlib;
 mod ast;
 mod evaluator;
 mod galat;
 mod lexer;
 mod parser;
+mod stdlib;
 mod token;
 
 use evaluator::Evaluator;
@@ -77,7 +77,10 @@ fn main() {
 
     if mode == "--token" {
         for t in &tokens {
-            println!("Baris {:02} | Kolom {:02} | {:?}", t.baris, t.kolom, t.jenis);
+            println!(
+                "Baris {:02} | Kolom {:02} | {:?}",
+                t.baris, t.kolom, t.jenis
+            );
         }
         return;
     }

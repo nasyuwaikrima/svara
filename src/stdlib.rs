@@ -12,8 +12,7 @@ pub fn jalankan_modul_berkas(nama_fungsi: &str, args: &[Nilai]) -> Result<Option
             }
             let jalur = args[0].to_string();
             let isi = args[1].to_string();
-            fs::write(&jalur, isi)
-                .map_err(|e| format!("Gagal menulis file '{}': {}", jalur, e))?;
+            fs::write(&jalur, isi).map_err(|e| format!("Gagal menulis file '{}': {}", jalur, e))?;
             Ok(Some(Nilai::Logika(true)))
         }
         "berkas_baca" => {
@@ -41,8 +40,8 @@ where
     F: FnMut(String, String) -> Result<String, String>,
 {
     let alamat = format!("0.0.0.0:{}", port);
-    let listener = TcpListener::bind(&alamat)
-        .map_err(|e| format!("Gagal membuka port {}: {}", port, e))?;
+    let listener =
+        TcpListener::bind(&alamat).map_err(|e| format!("Gagal membuka port {}: {}", port, e))?;
 
     println!("⚡ Server Svara HTTP aktif di http://0.0.0.0:{}", port);
 

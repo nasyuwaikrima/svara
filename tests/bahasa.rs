@@ -2,11 +2,8 @@ use std::fs;
 use std::process::{Command, Output};
 
 fn jalankan(nama: &str, kode: &str) -> Output {
-    let berkas = std::env::temp_dir().join(format!(
-        "svara_uji_{}_{}.svr",
-        std::process::id(),
-        nama
-    ));
+    let berkas =
+        std::env::temp_dir().join(format!("svara_uji_{}_{}.svr", std::process::id(), nama));
     fs::write(&berkas, kode).expect("gagal menulis berkas uji");
 
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
@@ -24,10 +21,7 @@ fn teks(bytes: &[u8]) -> String {
 
 #[test]
 fn angka_negatif_didukung() {
-    let hasil = jalankan(
-        "negatif",
-        "variabel x = -5\ncetak(x, 2 - -3, -(2 + 3))\n",
-    );
+    let hasil = jalankan("negatif", "variabel x = -5\ncetak(x, 2 - -3, -(2 + 3))\n");
 
     assert!(hasil.status.success());
     assert_eq!(teks(&hasil.stdout), "-5 5 -5\n");
