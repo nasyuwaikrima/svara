@@ -1,4 +1,5 @@
 use crate::ast::{Ekspresi, OperatorBiner, Pernyataan};
+use crate::galat::Galat;
 use crate::token::{JenisToken, Token};
 
 pub struct Parser {
@@ -33,7 +34,7 @@ impl Parser {
         }
     }
 
-    pub fn urai_program(&mut self) -> Result<Vec<Pernyataan>, String> {
+    pub fn urai_program(&mut self) -> Result<Vec<Pernyataan>, Galat> {
         let mut daftar_pernyataan = Vec::new();
         self.lewati_baris_baru();
 
@@ -45,7 +46,7 @@ impl Parser {
         Ok(daftar_pernyataan)
     }
 
-    fn urai_pernyataan(&mut self) -> Result<Pernyataan, String> {
+    fn urai_pernyataan(&mut self) -> Result<Pernyataan, Galat> {
         match &self.intip().jenis {
             JenisToken::Impor => {
                 self.maju();
@@ -53,9 +54,10 @@ impl Parser {
                 if let JenisToken::Teks(nama_modul) = tok.jenis {
                     Ok(Pernyataan::Impor(nama_modul))
                 } else {
-                    Err(format!(
-                        "Galat Sintaks di baris {}: Setelah 'impor' harus nama modul dalam tanda kutip (misal \"svara:http\")",
-                        tok.baris
+                    Err(Galat::sintaks(
+                        "Setelah 'impor' harus nama modul dalam tanda kutip (misal \"svara:http\")",
+                        tok.baris,
+                        tok.kolom,
                     ))
                 }
             }
@@ -143,15 +145,15 @@ impl Parser {
                     Ok(Pernyataan::UbahVariabel { nama, nilai })
                 }
             }
-            _ => Err(format!(
-                "Galat Sintaks di baris {}: Pernyataan tidak terduga '{:?}'",
+            _ => Err(Galat::sintaks(
+                format!("Pernyataan tidak terduga '{:?}'", self.intip().jenis),
                 self.intip().baris,
-                self.intip().jenis
+                self.intip().kolom,
             )),
         }
     }
 
-    fn urai_blok(&mut self) -> Result<Vec<Pernyataan>, String> {
+    fn urai_blok(&mut self) -> Result<Vec<Pernyataan>, Galat> {
         self.lewati_baris_baru();
         self.harapkan(JenisToken::KurawalBuka, "Diharapkan '{' untuk membuka blok")?;
         self.lewati_baris_baru();
@@ -166,11 +168,11 @@ impl Parser {
         Ok(isi_blok)
     }
 
-    fn urai_ekspresi(&mut self) -> Result<Ekspresi, String> {
+    fn urai_ekspresi(&mut self) -> Result<Ekspresi, Galat> {
         self.urai_perbandingan()
     }
 
-    fn urai_perbandingan(&mut self) -> Result<Ekspresi, String> {
+    fn urai_perbandingan(&mut self) -> Result<Ekspresi, Galat> {
         let mut kiri = self.urai_penjumlahan()?;
 
         while matches!(
@@ -195,7 +197,7 @@ impl Parser {
         Ok(kiri)
     }
 
-    fn urai_penjumlahan(&mut self) -> Result<Ekspresi, String> {
+    fn urai_penjumlahan(&mut self) -> Result<Ekspresi, Galat> {
         let mut kiri = self.urai_perkalian()?;
 
         while matches!(self.intip().jenis, JenisToken::Tambah | JenisToken::Kurang) {
@@ -215,7 +217,7 @@ impl Parser {
         Ok(kiri)
     }
 
-    fn urai_perkalian(&mut self) -> Result<Ekspresi, String> {
+    fn urai_perkalian(&mut self) -> Result<Ekspresi, Galat> {
         let mut kiri = self.urai_primer()?;
 
         while matches!(self.intip().jenis, JenisToken::Kali | JenisToken::Bagi) {
@@ -235,7 +237,7 @@ impl Parser {
         Ok(kiri)
     }
 
-    fn urai_primer(&mut self) -> Result<Ekspresi, String> {
+    fn urai_primer(&mut self) -> Result<Ekspresi, Galat> {
         let tok = self.maju();
         match tok.jenis {
             JenisToken::Angka(n) => Ok(Ekspresi::Angka(n)),
@@ -262,33 +264,39 @@ impl Parser {
                     Ok(Ekspresi::Identitas(nama))
                 }
             }
+            JenisToken::Kurang => {
+                let operand = self.urai_primer()?;
+                Ok(Ekspresi::Negasi(Box::new(operand)))
+            }
+            JenisToken::Tambah => self.urai_primer(),
             JenisToken::KurungBuka => {
                 let expr = self.urai_ekspresi()?;
                 self.harapkan(JenisToken::KurungTutup, "Diharapkan ')' penutup ekspresi")?;
                 Ok(expr)
             }
-            _ => Err(format!(
-                "Galat Sintaks di baris {}: Ekspresi tidak valid '{:?}'",
-                tok.baris, tok.jenis
+            _ => Err(Galat::sintaks(
+                format!("Ekspresi tidak valid '{:?}'", tok.jenis),
+                tok.baris,
+                tok.kolom,
             )),
         }
     }
 
-    fn ambil_identitas(&mut self, pesan_error: &str) -> Result<String, String> {
+    fn ambil_identitas(&mut self, pesan_error: &str) -> Result<String, Galat> {
         let tok = self.maju();
         if let JenisToken::Identitas(nama) = tok.jenis {
             Ok(nama)
         } else {
-            Err(format!("Galat Sintaks di baris {}: {}", tok.baris, pesan_error))
+            Err(Galat::sintaks(pesan_error, tok.baris, tok.kolom))
         }
     }
 
-    fn harapkan(&mut self, target: JenisToken, pesan_error: &str) -> Result<(), String> {
+    fn harapkan(&mut self, target: JenisToken, pesan_error: &str) -> Result<(), Galat> {
         let tok = self.maju();
         if tok.jenis == target {
             Ok(())
         } else {
-            Err(format!("Galat Sintaks di baris {}: {}", tok.baris, pesan_error))
+            Err(Galat::sintaks(pesan_error, tok.baris, tok.kolom))
         }
     }
 }

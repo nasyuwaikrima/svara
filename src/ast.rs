@@ -4,6 +4,7 @@ pub enum Ekspresi {
     Teks(String),
     Logika(bool),
     Identitas(String),
+    Negasi(Box<Ekspresi>),
     OperasiBiner {
         kiri: Box<Ekspresi>,
         operator: OperatorBiner,

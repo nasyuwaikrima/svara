@@ -1,4 +1,5 @@
 use crate::ast::{Ekspresi, OperatorBiner, Pernyataan};
+use crate::galat::Galat;
 use crate::stdlib::{jalankan_modul_berkas, jalankan_server_http};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -60,9 +61,19 @@ impl Evaluator {
         }
     }
 
-    pub fn jalankan(&mut self, program: &[Pernyataan]) -> Result<(), String> {
-        self.eksekusi_blok(program)?;
+    pub fn jalankan(&mut self, program: &[Pernyataan]) -> Result<(), Galat> {
+        self.eksekusi_blok(program).map_err(Galat::runtime)?;
         Ok(())
+    }
+
+    /// Eksekusi blok dalam scope baru, lalu buang scope tersebut.
+    /// Dipakai untuk blok `jika`/`selainnya`/`ulang` agar variabel yang
+    /// dideklarasikan di dalam blok tidak bocor ke luar.
+    fn eksekusi_blok_berscope(&mut self, blok: &[Pernyataan]) -> Result<KontrolAlur, String> {
+        self.tumpukan_scope.push(HashMap::new());
+        let hasil = self.eksekusi_blok(blok);
+        self.tumpukan_scope.pop();
+        hasil
     }
 
     fn eksekusi_blok(&mut self, blok: &[Pernyataan]) -> Result<KontrolAlur, String> {
@@ -140,10 +151,10 @@ impl Evaluator {
             } => {
                 let hasil_kondisi = self.evaluasi_ekspresi(kondisi)?;
                 match hasil_kondisi {
-                    Nilai::Logika(true) => return self.eksekusi_blok(blok_jika),
+                    Nilai::Logika(true) => return self.eksekusi_blok_berscope(blok_jika),
                     Nilai::Logika(false) => {
                         if let Some(blok) = blok_selainnya {
-                            return self.eksekusi_blok(blok);
+                            return self.eksekusi_blok_berscope(blok);
                         }
                     }
                     _ => {
@@ -156,7 +167,7 @@ impl Evaluator {
                     let hasil_kondisi = self.evaluasi_ekspresi(kondisi)?;
                     match hasil_kondisi {
                         Nilai::Logika(true) => {
-                            if let KontrolAlur::Kembali(val) = self.eksekusi_blok(blok)? {
+                            if let KontrolAlur::Kembali(val) = self.eksekusi_blok_berscope(blok)? {
                                 return Ok(KontrolAlur::Kembali(val));
                             }
                         }
@@ -242,6 +253,10 @@ impl Evaluator {
             Ekspresi::Angka(n) => Ok(Nilai::Angka(*n)),
             Ekspresi::Teks(s) => Ok(Nilai::Teks(s.clone())),
             Ekspresi::Logika(b) => Ok(Nilai::Logika(*b)),
+            Ekspresi::Negasi(ekspresi) => match self.evaluasi_ekspresi(ekspresi)? {
+                Nilai::Angka(n) => Ok(Nilai::Angka(-n)),
+                _ => Err("Galat Tipe: Operator minus hanya dapat digunakan pada angka".to_string()),
+            },
             Ekspresi::Identitas(nama) => self
                 .cari_variabel(nama)
                 .ok_or_else(|| format!("Galat Memori: Variabel '{}' tidak ditemukan!", nama)),

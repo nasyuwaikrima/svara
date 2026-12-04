@@ -44,4 +44,5 @@ pub enum JenisToken {
 pub struct Token {
     pub jenis: JenisToken,
     pub baris: usize,
+    pub kolom: usize,
 }
