@@ -47,6 +47,18 @@ impl Parser {
 
     fn urai_pernyataan(&mut self) -> Result<Pernyataan, String> {
         match &self.intip().jenis {
+            JenisToken::Impor => {
+                self.maju();
+                let tok = self.maju();
+                if let JenisToken::Teks(nama_modul) = tok.jenis {
+                    Ok(Pernyataan::Impor(nama_modul))
+                } else {
+                    Err(format!(
+                        "Galat Sintaks di baris {}: Setelah 'impor' harus nama modul dalam tanda kutip (misal \"svara:http\")",
+                        tok.baris
+                    ))
+                }
+            }
             JenisToken::Tetap => {
                 self.maju();
                 let nama = self.ambil_identitas("Setelah 'tetap' harus nama variabel")?;
@@ -121,7 +133,6 @@ impl Parser {
                 }
             }
             JenisToken::Identitas(_) => {
-                // Cek apakah ini pemanggilan fungsi (nama(...)) atau pengubahan variabel (nama = ...)
                 if self.intip_berikutnya().jenis == JenisToken::KurungBuka {
                     let expr = self.urai_ekspresi()?;
                     Ok(Pernyataan::EkspresiPernyataan(expr))
@@ -232,9 +243,8 @@ impl Parser {
             JenisToken::Benar => Ok(Ekspresi::Logika(true)),
             JenisToken::Salah => Ok(Ekspresi::Logika(false)),
             JenisToken::Identitas(nama) => {
-                // Jika diikuti '(', maka ini pemanggilan fungsi
                 if self.intip().jenis == JenisToken::KurungBuka {
-                    self.maju(); // lewati '('
+                    self.maju();
                     let mut argumen = Vec::new();
                     if self.intip().jenis != JenisToken::KurungTutup {
                         loop {

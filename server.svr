@@ -1,0 +1,22 @@
+impor "svara:http"
+impor "svara:berkas"
+
+variabel total_kunjungan = 0
+
+fungsi tangani(metode, jalur) {
+    total_kunjungan = total_kunjungan + 1
+    cetak("[" + metode + "] " + jalur + " (Kunjungan ke-" + total_kunjungan + ")")
+    
+    // Simpan log ke file
+    berkas_tulis("akses.log", "Kunjungan terakhir: " + metode + " " + jalur + " | Total: " + total_kunjungan)
+
+    jika jalur == "/" {
+        kembali "Selamat datang di Web Server Svara v0.1! Total kunjungan: " + total_kunjungan
+    }
+    jika jalur == "/status" {
+        kembali "Status Server: AKTIF | Bahasa: Svara (Rust Native)"
+    }
+    kembali "404 - Halaman " + jalur + " tidak ditemukan di Svara"
+}
+
+http_server(8080, "tangani")

@@ -1,5 +1,6 @@
 use crate::ast::{Ekspresi, OperatorBiner, Pernyataan};
-use std::collections::HashMap;
+use crate::stdlib::{jalankan_modul_berkas, jalankan_server_http};
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -47,13 +48,15 @@ enum KontrolAlur {
 pub struct Evaluator {
     tumpukan_scope: Vec<HashMap<String, EntriMemori>>,
     daftar_fungsi: HashMap<String, DefinisiFungsi>,
+    modul_aktif: HashSet<String>,
 }
 
 impl Evaluator {
     pub fn baru() -> Self {
         Self {
-            tumpukan_scope: vec![HashMap::new()], // Scope global
+            tumpukan_scope: vec![HashMap::new()],
             daftar_fungsi: HashMap::new(),
+            modul_aktif: HashSet::new(),
         }
     }
 
@@ -74,6 +77,16 @@ impl Evaluator {
 
     fn eksekusi_pernyataan(&mut self, pernyataan: &Pernyataan) -> Result<KontrolAlur, String> {
         match pernyataan {
+            Pernyataan::Impor(nama_modul) => {
+                match nama_modul.as_str() {
+                    "svara:berkas" | "svara:http" => {
+                        self.modul_aktif.insert(nama_modul.clone());
+                    }
+                    _ => {
+                        return Err(format!("Galat Impor: Modul '{}' tidak ditemukan!", nama_modul));
+                    }
+                }
+            }
             Pernyataan::DeklarasiTetap { nama, nilai } => {
                 let hasil = self.evaluasi_ekspresi(nilai)?;
                 if let Some(scope_aktif) = self.tumpukan_scope.last_mut() {
@@ -187,6 +200,43 @@ impl Evaluator {
         None
     }
 
+    fn panggil_fungsi_pengguna(&mut self, nama: &str, nilai_argumen: Vec<Nilai>) -> Result<Nilai, String> {
+        let definisi = self
+            .daftar_fungsi
+            .get(nama)
+            .cloned()
+            .ok_or_else(|| format!("Galat: Fungsi '{}' tidak ditemukan!", nama))?;
+
+        if nilai_argumen.len() != definisi.parameter.len() {
+            return Err(format!(
+                "Galat Argumen: Fungsi '{}' membutuhkan {} argumen, tetapi diberikan {}",
+                nama,
+                definisi.parameter.len(),
+                nilai_argumen.len()
+            ));
+        }
+
+        let mut scope_lokal = HashMap::new();
+        for (param, val) in definisi.parameter.iter().zip(nilai_argumen) {
+            scope_lokal.insert(
+                param.clone(),
+                EntriMemori {
+                    nilai: val,
+                    konstan: false,
+                },
+            );
+        }
+
+        self.tumpukan_scope.push(scope_lokal);
+        let hasil_eksekusi = self.eksekusi_blok(&definisi.blok);
+        self.tumpukan_scope.pop();
+
+        match hasil_eksekusi? {
+            KontrolAlur::Kembali(val) => Ok(val),
+            KontrolAlur::Lanjut => Ok(Nilai::Kosong),
+        }
+    }
+
     fn evaluasi_ekspresi(&mut self, ekspresi: &Ekspresi) -> Result<Nilai, String> {
         match ekspresi {
             Ekspresi::Angka(n) => Ok(Nilai::Angka(*n)),
@@ -196,58 +246,54 @@ impl Evaluator {
                 .cari_variabel(nama)
                 .ok_or_else(|| format!("Galat Memori: Variabel '{}' tidak ditemukan!", nama)),
             Ekspresi::PanggilFungsi { nama, argumen } => {
-                // Fungsi Bawaan (Built-in): cetak(...)
-                if nama == "cetak" {
-                    let mut bagian = Vec::new();
-                    for arg in argumen {
-                        bagian.push(self.evaluasi_ekspresi(arg)?.to_string());
-                    }
-                    println!("{}", bagian.join(" "));
-                    return Ok(Nilai::Kosong);
-                }
-
-                // Fungsi Buatan Pengguna
-                let definisi = self
-                    .daftar_fungsi
-                    .get(nama)
-                    .cloned()
-                    .ok_or_else(|| format!("Galat: Fungsi '{}' tidak ditemukan!", nama))?;
-
-                if argumen.len() != definisi.parameter.len() {
-                    return Err(format!(
-                        "Galat Argumen: Fungsi '{}' membutuhkan {} argumen, tetapi diberikan {}",
-                        nama,
-                        definisi.parameter.len(),
-                        argumen.len()
-                    ));
-                }
-
-                // Evaluasi argumen sebelum masuk scope baru
                 let mut nilai_argumen = Vec::new();
                 for arg in argumen {
                     nilai_argumen.push(self.evaluasi_ekspresi(arg)?);
                 }
 
-                // Buat scope lokal baru untuk eksekusi fungsi
-                let mut scope_lokal = HashMap::new();
-                for (param, val) in definisi.parameter.iter().zip(nilai_argumen) {
-                    scope_lokal.insert(
-                        param.clone(),
-                        EntriMemori {
-                            nilai: val,
-                            konstan: false,
-                        },
-                    );
+                // 1. Fungsi Bawaan Inti: cetak(...)
+                if nama == "cetak" {
+                    let bagian: Vec<String> = nilai_argumen.iter().map(|v| v.to_string()).collect();
+                    println!("{}", bagian.join(" "));
+                    return Ok(Nilai::Kosong);
                 }
 
-                self.tumpukan_scope.push(scope_lokal);
-                let hasil_eksekusi = self.eksekusi_blok(&definisi.blok);
-                self.tumpukan_scope.pop(); // Bersihkan memori lokal setelah fungsi selesai
-
-                match hasil_eksekusi? {
-                    KontrolAlur::Kembali(val) => Ok(val),
-                    KontrolAlur::Lanjut => Ok(Nilai::Kosong),
+                // 2. Modul svara:berkas
+                if nama.starts_with("berkas_") {
+                    if !self.modul_aktif.contains("svara:berkas") {
+                        return Err("Galat: Harap tambahkan 'impor \"svara:berkas\"' sebelum memakai fungsi berkas!".to_string());
+                    }
+                    if let Some(hasil) = jalankan_modul_berkas(nama, &nilai_argumen)? {
+                        return Ok(hasil);
+                    }
                 }
+
+                // 3. Modul svara:http -> http_server(port, "nama_fungsi_handler")
+                if nama == "http_server" {
+                    if !self.modul_aktif.contains("svara:http") {
+                        return Err("Galat: Harap tambahkan 'impor \"svara:http\"' sebelum memakai http_server!".to_string());
+                    }
+                    if nilai_argumen.len() != 2 {
+                        return Err("http_server membutuhkan 2 argumen: (port, \"nama_fungsi_handler\")".to_string());
+                    }
+                    let port = match nilai_argumen[0] {
+                        Nilai::Angka(p) => p as u16,
+                        _ => return Err("Argumen pertama http_server harus angka port (misal 8080)".to_string()),
+                    };
+                    let nama_handler = nilai_argumen[1].to_string();
+
+                    jalankan_server_http(port, |metode, jalur| {
+                        let res = self.panggil_fungsi_pengguna(
+                            &nama_handler,
+                            vec![Nilai::Teks(metode), Nilai::Teks(jalur)],
+                        )?;
+                        Ok(res.to_string())
+                    })?;
+                    return Ok(Nilai::Kosong);
+                }
+
+                // 4. Fungsi Buatan Pengguna
+                self.panggil_fungsi_pengguna(nama, nilai_argumen)
             }
             Ekspresi::OperasiBiner { kiri, operator, kanan } => {
                 let val_kiri = self.evaluasi_ekspresi(kiri)?;

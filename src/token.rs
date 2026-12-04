@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, PartialEq)]
 pub enum JenisToken {
     // Kata Kunci (Keywords)
+    Impor,      // impor
     Tetap,      // tetap
     Variabel,   // variabel
     Fungsi,     // fungsi
@@ -12,31 +13,31 @@ pub enum JenisToken {
     Salah,      // salah
 
     // Literal & Identitas
-    Identitas(String), // nama variabel atau fungsi
-    Teks(String),      // "halo dunia"
-    Angka(f64),        // 10, 3.14
+    Identitas(String),
+    Teks(String),
+    Angka(f64),
 
     // Operator Matematika & Logika
-    SamaDengan,        // =
-    SamaSama,          // ==
-    TidakSama,         // !=
-    Tambah,            // +
-    Kurang,            // -
-    Kali,              // *
-    Bagi,              // /
-    LebihBesar,        // >
-    LebihKecil,        // <
+    SamaDengan,
+    SamaSama,
+    TidakSama,
+    Tambah,
+    Kurang,
+    Kali,
+    Bagi,
+    LebihBesar,
+    LebihKecil,
 
-    // Tanda Baca (Delimiters)
-    KurungBuka,        // (
-    KurungTutup,       // )
-    KurawalBuka,       // {
-    KurawalTutup,      // }
-    Koma,              // ,
-    TitikDua,          // :
+    // Tanda Baca
+    KurungBuka,
+    KurungTutup,
+    KurawalBuka,
+    KurawalTutup,
+    Koma,
+    TitikDua,
 
-    AkhirBaris,        // \n
-    AkhirFile,         // EOF
+    AkhirBaris,
+    AkhirFile,
 }
 
 #[derive(Debug, Clone)]

@@ -1,3 +1,4 @@
+mod stdlib;
 mod ast;
 mod evaluator;
 mod lexer;

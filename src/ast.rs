@@ -29,6 +29,7 @@ pub enum OperatorBiner {
 
 #[derive(Debug, Clone)]
 pub enum Pernyataan {
+    Impor(String),
     DeklarasiTetap {
         nama: String,
         nilai: Ekspresi,

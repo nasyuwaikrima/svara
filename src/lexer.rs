@@ -184,6 +184,7 @@ impl Lexer {
                     }
 
                     let jenis = match kata.as_str() {
+                        "impor" => JenisToken::Impor,
                         "tetap" => JenisToken::Tetap,
                         "variabel" => JenisToken::Variabel,
                         "fungsi" => JenisToken::Fungsi,
