@@ -1,4 +1,4 @@
-use crate::nilai::Nilai;
+use crate::runtime::nilai::Nilai;
 use std::cell::Cell;
 use std::fs;
 use std::fs::OpenOptions;

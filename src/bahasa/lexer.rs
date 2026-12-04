@@ -1,5 +1,5 @@
-use crate::galat::Galat;
-use crate::token::{JenisToken, Token};
+use crate::bahasa::token::{JenisToken, Token};
+use crate::diagnostik::Galat;
 
 pub struct Lexer {
     karakter: Vec<char>,

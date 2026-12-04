@@ -1,7 +1,7 @@
-use crate::evaluator::Evaluator;
-use crate::galat::Galat;
-use crate::lexer::Lexer;
-use crate::parser::Parser;
+use crate::bahasa::lexer::Lexer;
+use crate::bahasa::parser::Parser;
+use crate::diagnostik::Galat;
+use crate::runtime::evaluator::Evaluator;
 use std::fs;
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};

@@ -1,6 +1,6 @@
-use crate::ast::{Ekspresi, KasusPilih, OperatorBiner, Pernyataan};
-use crate::galat::Galat;
-use crate::token::{JenisToken, Token};
+use crate::bahasa::ast::{Ekspresi, KasusPilih, OperatorBiner, Pernyataan};
+use crate::bahasa::token::{JenisToken, Token};
+use crate::diagnostik::Galat;
 
 pub struct Parser {
     tokens: Vec<Token>,

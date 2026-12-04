@@ -1,9 +1,11 @@
-use crate::ast::{Ekspresi, OperatorBiner, Pernyataan};
-use crate::galat::Galat;
-use crate::lexer::Lexer;
-use crate::nilai::Nilai;
-use crate::parser::Parser;
-use crate::stdlib::{jalankan_modul_berkas, jalankan_server_http, panggil_bawaan, tulis_stdout};
+use crate::bahasa::ast::{Ekspresi, OperatorBiner, Pernyataan};
+use crate::bahasa::lexer::Lexer;
+use crate::bahasa::parser::Parser;
+use crate::diagnostik::Galat;
+use crate::runtime::bawaan::{
+    jalankan_modul_berkas, jalankan_server_http, panggil_bawaan, tulis_stdout,
+};
+use crate::runtime::nilai::Nilai;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
