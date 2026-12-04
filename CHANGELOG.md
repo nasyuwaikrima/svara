@@ -1,0 +1,46 @@
+# Changelog
+
+Semua perubahan penting pada Svara dicatat di berkas ini.
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
+
+## [0.2.0] - 2026-12-04
+
+### Ditambahkan
+
+- Operator logika `dan`/`&&`, `atau`/`||`, `tidak`/`!` dengan short-circuit.
+- Operator modulo `%`, perbandingan `>=` dan `<=`.
+- Penugasan compound `+=`, `-=`, `*=`, `/=`, `%=`.
+- Literal `kosong`, escape string, komentar blok, dan pemisah angka `_`.
+- Perulangan `untuk` C-style dan `untuk ... dalam` untuk teks, daftar, kamus.
+- `hentikan`, `lanjut`, dan rantai `selainnya jika`.
+- Daftar `[...]`, kamus `{...}`, indeks, indeks negatif, dan indeks bersarang.
+- Penugasan indeks dan penugasan compound pada indeks.
+- Penanganan galat `coba` / `tangkap` / `lempar`.
+- Pustaka bawaan teks, matematika, koleksi, konversi, waktu, dan angka acak.
+- Modul `svara:berkas` diperluas: tambah, hapus, dan daftar berkas.
+- REPL interaktif dengan state persisten dan prompt multi-baris.
+- Opsi CLI `--help`, `--version`, serta mode baca program dari stdin.
+- Diagnostik berposisi dengan cuplikan baris dan penanda kolom.
+- Tes integrasi end-to-end, contoh program, README, dan CI.
+
+### Diubah
+
+- `Nilai` dipindahkan ke modul `nilai.rs` dan memakai `Rc` untuk teks/koleksi.
+- Definisi fungsi memakai `Rc` agar tidak dikloning setiap panggilan.
+- Blok `jika`/`selainnya`/perulangan memakai scope sendiri.
+- Profil rilis memakai LTO, satu codegen unit, strip, dan `panic = "abort"`.
+- Biner keluar dengan kode `1` saat terjadi galat.
+
+### Diperbaiki
+
+- Unary minus dan plus sekarang didukung (`-5`, `2 - -3`).
+- Variabel di dalam blok tidak lagi bocor ke scope luar.
+- Posisi kolom token dan pesan galat kini akurat.
+
+## [0.1.0] - 2026-12-04
+
+### Ditambahkan
+
+- Lexer, parser recursive-descent, AST, dan evaluator awal.
+- Variabel, konstanta, fungsi, rekursi, percabangan, dan perulangan `ulang`.
+- Fungsi bawaan `cetak` dan modul `svara:berkas` serta `svara:http`.
