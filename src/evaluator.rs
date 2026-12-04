@@ -260,6 +260,7 @@ impl Evaluator {
             }
             Pernyataan::UntukDalam {
                 nama,
+                nama_indeks,
                 iterable,
                 blok,
             } => {
@@ -267,7 +268,7 @@ impl Evaluator {
                 let item = self.item_iterasi(nilai)?;
 
                 self.tumpukan_scope.push(HashMap::new());
-                let hasil = self.eksekusi_untuk_dalam(nama, item, blok);
+                let hasil = self.eksekusi_untuk_dalam(nama, nama_indeks.as_deref(), item, blok);
                 self.tumpukan_scope.pop();
                 return hasil;
             }
@@ -370,10 +371,11 @@ impl Evaluator {
     fn eksekusi_untuk_dalam(
         &mut self,
         nama: &str,
+        nama_indeks: Option<&str>,
         item: Vec<Nilai>,
         blok: &[Pernyataan],
     ) -> Result<KontrolAlur, String> {
-        for nilai in item {
+        for (indeks, nilai) in item.into_iter().enumerate() {
             if let Some(scope) = self.tumpukan_scope.last_mut() {
                 scope.insert(
                     nama.to_string(),
@@ -382,6 +384,15 @@ impl Evaluator {
                         konstan: false,
                     },
                 );
+                if let Some(nama_indeks) = nama_indeks {
+                    scope.insert(
+                        nama_indeks.to_string(),
+                        EntriMemori {
+                            nilai: Nilai::Angka(indeks as f64),
+                            konstan: false,
+                        },
+                    );
+                }
             }
 
             match self.eksekusi_blok_berscope(blok)? {

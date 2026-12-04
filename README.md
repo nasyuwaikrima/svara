@@ -180,6 +180,11 @@ untuk buah dalam ["apel", "jeruk"] {
     cetak(buah)
 }
 
+// dengan indeks
+untuk i, buah dalam ["apel", "jeruk"] {
+    cetak(i, buah)
+}
+
 untuk huruf dalam "abc" {
     cetak(huruf)
 }

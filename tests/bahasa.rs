@@ -272,6 +272,19 @@ fn fungsi_bawaan_koleksi_dan_teks() {
 }
 
 #[test]
+fn untuk_dalam_dengan_indeks() {
+    let hasil = jalankan(
+        "untuk_indeks",
+        "untuk i, buah dalam [\"apel\", \"jeruk\"] {\n\
+             cetak(i, buah)\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "0 apel\n1 jeruk\n");
+}
+
+#[test]
 fn pilih_kasus_dan_selainnya() {
     let hasil = jalankan(
         "pilih",

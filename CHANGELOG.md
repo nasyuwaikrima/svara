@@ -19,6 +19,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 - Komentar pagar `#` selain `//` dan `/* ... */`.
 - Alias `bila` untuk `jika` dan `selama` untuk `ulang`.
 - Struktur `pilih` / `kasus` / `selainnya` dengan beberapa pola per kasus.
+- Bentuk `untuk indeks, item dalam koleksi` untuk iterasi berindeks.
 - Penanganan galat `coba` / `tangkap` / `lempar`.
 - Pustaka bawaan teks, matematika, koleksi, konversi, waktu, dan angka acak.
 - Bantuan koleksi `salin`, `ada`, `rentang`, `urutkan`, `balik`, `jumlah`,

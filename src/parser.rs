@@ -253,19 +253,47 @@ impl Parser {
         self.maju(); // lewati 'untuk'
 
         // Bentuk: untuk nama dalam iterable { ... }
-        if let JenisToken::Identitas(nama) = &self.intip().jenis
-            && self.intip_berikutnya().jenis == JenisToken::Dalam
-        {
+        // atau:   untuk indeks, nama dalam iterable { ... }
+        if let JenisToken::Identitas(nama) = &self.intip().jenis {
             let nama = nama.clone();
-            self.maju(); // nama
-            self.maju(); // dalam
-            let iterable = self.urai_ekspresi()?;
-            let blok = self.urai_blok()?;
-            return Ok(Pernyataan::UntukDalam {
-                nama,
-                iterable,
-                blok,
-            });
+            let ada_indeks = self.intip_berikutnya().jenis == JenisToken::Koma
+                && matches!(
+                    self.tokens.get(self.posisi + 2).map(|tok| &tok.jenis),
+                    Some(JenisToken::Identitas(_))
+                )
+                && self
+                    .tokens
+                    .get(self.posisi + 3)
+                    .is_some_and(|tok| tok.jenis == JenisToken::Dalam);
+
+            if ada_indeks {
+                self.maju(); // indeks
+                let nama_indeks = nama;
+                self.maju(); // koma
+                let nama = self.ambil_identitas("Diharapkan nama item setelah koma")?;
+                self.maju(); // dalam
+                let iterable = self.urai_ekspresi()?;
+                let blok = self.urai_blok()?;
+                return Ok(Pernyataan::UntukDalam {
+                    nama,
+                    nama_indeks: Some(nama_indeks),
+                    iterable,
+                    blok,
+                });
+            }
+
+            if self.intip_berikutnya().jenis == JenisToken::Dalam {
+                self.maju(); // nama
+                self.maju(); // dalam
+                let iterable = self.urai_ekspresi()?;
+                let blok = self.urai_blok()?;
+                return Ok(Pernyataan::UntukDalam {
+                    nama,
+                    nama_indeks: None,
+                    iterable,
+                    blok,
+                });
+            }
         }
 
         // Bentuk C-style: untuk inisialisasi; kondisi; langkah { ... }

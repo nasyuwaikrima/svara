@@ -90,6 +90,7 @@ pub enum Pernyataan {
     },
     UntukDalam {
         nama: String,
+        nama_indeks: Option<String>,
         iterable: Ekspresi,
         blok: Vec<Pernyataan>,
     },
