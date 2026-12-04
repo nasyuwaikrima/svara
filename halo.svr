@@ -1,8 +1,15 @@
-// Uji coba Lexer Svara
-tetap harga = 15000
+// Sistem Kasir Sederhana pakai Svara!
+tetap harga_kopi = 18000
 tetap jumlah = 3
-tetap total = harga * jumlah
+variabel total = harga_kopi * jumlah
 
-jika total > 30000 {
-    cetak("Dapat diskon!")
+cetak("Subtotal belanja: Rp" + total)
+
+jika total > 50000 {
+    tetap diskon = 5000
+    total = total - diskon
+    cetak("Selamat! Anda dapat diskon Rp" + diskon)
+    cetak("Total bayar akhir: Rp" + total)
+} selainnya {
+    cetak("Belanja di atas Rp50.000 untuk dapat diskon.")
 }
