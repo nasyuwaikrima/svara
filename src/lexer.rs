@@ -198,6 +198,15 @@ impl Lexer {
                         awal_kolom,
                     );
                 }
+                ';' => {
+                    self.maju();
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::TitikKoma,
+                        awal_baris,
+                        awal_kolom,
+                    );
+                }
                 '>' => {
                     self.maju();
                     let jenis = if self.intip() == Some('=') {
@@ -381,7 +390,11 @@ impl Lexer {
                         "jika" => JenisToken::Jika,
                         "selainnya" => JenisToken::Selainnya,
                         "ulang" => JenisToken::Ulang,
+                        "untuk" => JenisToken::Untuk,
+                        "dalam" => JenisToken::Dalam,
                         "kembali" => JenisToken::Kembali,
+                        "hentikan" => JenisToken::Hentikan,
+                        "lanjut" => JenisToken::Lanjut,
                         "benar" => JenisToken::Benar,
                         "salah" => JenisToken::Salah,
                         "kosong" => JenisToken::Kosong,

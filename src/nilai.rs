@@ -17,6 +17,15 @@ impl Nilai {
     pub fn teks(isi: impl AsRef<str>) -> Self {
         Nilai::Teks(Rc::from(isi.as_ref()))
     }
+
+    pub fn tipe(&self) -> &'static str {
+        match self {
+            Nilai::Angka(_) => "angka",
+            Nilai::Teks(_) => "teks",
+            Nilai::Logika(_) => "logika",
+            Nilai::Kosong => "kosong",
+        }
+    }
 }
 
 impl fmt::Display for Nilai {

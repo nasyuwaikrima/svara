@@ -8,7 +8,11 @@ pub enum JenisToken {
     Jika,      // jika
     Selainnya, // selainnya
     Ulang,     // ulang
+    Untuk,     // untuk
+    Dalam,     // dalam
     Kembali,   // kembali
+    Hentikan,  // hentikan
+    Lanjut,    // lanjut
     Benar,     // benar
     Salah,     // salah
     Kosong,    // kosong
@@ -47,6 +51,7 @@ pub enum JenisToken {
     KurawalTutup,
     Koma,
     TitikDua,
+    TitikKoma,
 
     AkhirBaris,
     AkhirFile,

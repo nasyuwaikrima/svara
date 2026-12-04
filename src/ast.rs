@@ -60,10 +60,23 @@ pub enum Pernyataan {
         kondisi: Ekspresi,
         blok: Vec<Pernyataan>,
     },
+    Untuk {
+        inisialisasi: Option<Box<Pernyataan>>,
+        kondisi: Option<Ekspresi>,
+        langkah: Option<Box<Pernyataan>>,
+        blok: Vec<Pernyataan>,
+    },
+    UntukDalam {
+        nama: String,
+        iterable: Ekspresi,
+        blok: Vec<Pernyataan>,
+    },
     DeklarasiFungsi {
         nama: String,
         parameter: Vec<String>,
         blok: Vec<Pernyataan>,
     },
     Kembali(Option<Ekspresi>),
+    Hentikan,
+    Lanjut,
 }

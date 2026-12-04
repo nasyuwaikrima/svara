@@ -18,8 +18,10 @@ struct DefinisiFungsi {
 }
 
 enum KontrolAlur {
-    Lanjut,
+    Normal,
     Kembali(Nilai),
+    Hentikan,
+    LanjutUlang,
 }
 
 pub struct Evaluator {
@@ -38,8 +40,18 @@ impl Evaluator {
     }
 
     pub fn jalankan(&mut self, program: &[Pernyataan]) -> Result<(), Galat> {
-        self.eksekusi_blok(program).map_err(Galat::runtime)?;
-        Ok(())
+        match self.eksekusi_blok(program).map_err(Galat::runtime)? {
+            KontrolAlur::Normal => Ok(()),
+            KontrolAlur::Hentikan => Err(Galat::runtime(
+                "Galat Alur: 'hentikan' hanya boleh dipakai di dalam perulangan",
+            )),
+            KontrolAlur::LanjutUlang => Err(Galat::runtime(
+                "Galat Alur: 'lanjut' hanya boleh dipakai di dalam perulangan",
+            )),
+            KontrolAlur::Kembali(_) => Err(Galat::runtime(
+                "Galat Alur: 'kembali' hanya boleh dipakai di dalam fungsi",
+            )),
+        }
     }
 
     /// Eksekusi blok dalam scope baru, lalu buang scope tersebut.
@@ -54,12 +66,12 @@ impl Evaluator {
 
     fn eksekusi_blok(&mut self, blok: &[Pernyataan]) -> Result<KontrolAlur, String> {
         for pernyataan in blok {
-            match self.eksekusi_pernyataan(pernyataan)? {
-                KontrolAlur::Lanjut => {}
-                KontrolAlur::Kembali(val) => return Ok(KontrolAlur::Kembali(val)),
+            let hasil = self.eksekusi_pernyataan(pernyataan)?;
+            if !matches!(hasil, KontrolAlur::Normal) {
+                return Ok(hasil);
             }
         }
-        Ok(KontrolAlur::Lanjut)
+        Ok(KontrolAlur::Normal)
     }
 
     fn eksekusi_pernyataan(&mut self, pernyataan: &Pernyataan) -> Result<KontrolAlur, String> {
@@ -110,7 +122,7 @@ impl Evaluator {
                             ));
                         }
                         entri.nilai = hasil;
-                        return Ok(KontrolAlur::Lanjut);
+                        return Ok(KontrolAlur::Normal);
                     }
                 }
                 return Err(format!(
@@ -144,11 +156,11 @@ impl Evaluator {
             Pernyataan::Ulang { kondisi, blok } => loop {
                 let hasil_kondisi = self.evaluasi_ekspresi(kondisi)?;
                 match hasil_kondisi {
-                    Nilai::Logika(true) => {
-                        if let KontrolAlur::Kembali(val) = self.eksekusi_blok_berscope(blok)? {
-                            return Ok(KontrolAlur::Kembali(val));
-                        }
-                    }
+                    Nilai::Logika(true) => match self.eksekusi_blok_berscope(blok)? {
+                        KontrolAlur::Normal | KontrolAlur::LanjutUlang => {}
+                        KontrolAlur::Kembali(val) => return Ok(KontrolAlur::Kembali(val)),
+                        KontrolAlur::Hentikan => break,
+                    },
                     Nilai::Logika(false) => break,
                     _ => {
                         return Err(
@@ -157,6 +169,37 @@ impl Evaluator {
                     }
                 }
             },
+            Pernyataan::Untuk {
+                inisialisasi,
+                kondisi,
+                langkah,
+                blok,
+            } => {
+                self.tumpukan_scope.push(HashMap::new());
+                let hasil = self.eksekusi_untuk(
+                    inisialisasi.as_deref(),
+                    kondisi.as_ref(),
+                    langkah.as_deref(),
+                    blok,
+                );
+                self.tumpukan_scope.pop();
+                return hasil;
+            }
+            Pernyataan::UntukDalam {
+                nama,
+                iterable,
+                blok,
+            } => {
+                let nilai = self.evaluasi_ekspresi(iterable)?;
+                let item = self.item_iterasi(nilai)?;
+
+                self.tumpukan_scope.push(HashMap::new());
+                let hasil = self.eksekusi_untuk_dalam(nama, item, blok);
+                self.tumpukan_scope.pop();
+                return hasil;
+            }
+            Pernyataan::Hentikan => return Ok(KontrolAlur::Hentikan),
+            Pernyataan::Lanjut => return Ok(KontrolAlur::LanjutUlang),
             Pernyataan::DeklarasiFungsi {
                 nama,
                 parameter,
@@ -178,7 +221,88 @@ impl Evaluator {
                 return Ok(KontrolAlur::Kembali(val));
             }
         }
-        Ok(KontrolAlur::Lanjut)
+        Ok(KontrolAlur::Normal)
+    }
+
+    fn eksekusi_untuk(
+        &mut self,
+        inisialisasi: Option<&Pernyataan>,
+        kondisi: Option<&Ekspresi>,
+        langkah: Option<&Pernyataan>,
+        blok: &[Pernyataan],
+    ) -> Result<KontrolAlur, String> {
+        if let Some(init) = inisialisasi {
+            let hasil = self.eksekusi_pernyataan(init)?;
+            if !matches!(hasil, KontrolAlur::Normal) {
+                return Ok(hasil);
+            }
+        }
+
+        loop {
+            if let Some(kondisi) = kondisi {
+                match self.evaluasi_ekspresi(kondisi)? {
+                    Nilai::Logika(true) => {}
+                    Nilai::Logika(false) => break,
+                    _ => {
+                        return Err(
+                            "Galat Tipe: Kondisi 'untuk' harus bernilai benar/salah".to_string()
+                        );
+                    }
+                }
+            }
+
+            match self.eksekusi_blok_berscope(blok)? {
+                KontrolAlur::Normal | KontrolAlur::LanjutUlang => {}
+                KontrolAlur::Kembali(val) => return Ok(KontrolAlur::Kembali(val)),
+                KontrolAlur::Hentikan => break,
+            }
+
+            if let Some(langkah) = langkah {
+                let hasil = self.eksekusi_pernyataan(langkah)?;
+                if !matches!(hasil, KontrolAlur::Normal) {
+                    return Ok(hasil);
+                }
+            }
+        }
+
+        Ok(KontrolAlur::Normal)
+    }
+
+    fn eksekusi_untuk_dalam(
+        &mut self,
+        nama: &str,
+        item: Vec<Nilai>,
+        blok: &[Pernyataan],
+    ) -> Result<KontrolAlur, String> {
+        for nilai in item {
+            if let Some(scope) = self.tumpukan_scope.last_mut() {
+                scope.insert(
+                    nama.to_string(),
+                    EntriMemori {
+                        nilai,
+                        konstan: false,
+                    },
+                );
+            }
+
+            match self.eksekusi_blok_berscope(blok)? {
+                KontrolAlur::Normal | KontrolAlur::LanjutUlang => {}
+                KontrolAlur::Kembali(val) => return Ok(KontrolAlur::Kembali(val)),
+                KontrolAlur::Hentikan => break,
+            }
+        }
+
+        Ok(KontrolAlur::Normal)
+    }
+
+    fn item_iterasi(&self, nilai: Nilai) -> Result<Vec<Nilai>, String> {
+        match nilai {
+            Nilai::Teks(teks) => Ok(teks.chars().map(|c| Nilai::teks(c.to_string())).collect()),
+            lain => Err(format!(
+                "Galat Tipe: Nilai bertipe '{}' tidak dapat diulang dengan 'untuk ... dalam'",
+                lain.tipe()
+            )),
+        }
     }
 
     fn cari_variabel(&self, nama: &str) -> Option<Nilai> {
@@ -227,7 +351,15 @@ impl Evaluator {
 
         match hasil_eksekusi? {
             KontrolAlur::Kembali(val) => Ok(val),
-            KontrolAlur::Lanjut => Ok(Nilai::Kosong),
+            KontrolAlur::Normal => Ok(Nilai::Kosong),
+            KontrolAlur::Hentikan => Err(format!(
+                "Galat Alur: 'hentikan' di dalam fungsi '{}' tidak berada di dalam perulangan",
+                nama
+            )),
+            KontrolAlur::LanjutUlang => Err(format!(
+                "Galat Alur: 'lanjut' di dalam fungsi '{}' tidak berada di dalam perulangan",
+                nama
+            )),
         }
     }
 

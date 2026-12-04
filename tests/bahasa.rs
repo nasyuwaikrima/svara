@@ -114,6 +114,55 @@ fn escape_teks_dan_komentar_blok() {
 }
 
 #[test]
+fn untuk_c_style_dan_kontrol_alur() {
+    let hasil = jalankan(
+        "untuk",
+        "variabel total = 0\n\
+         untuk variabel i = 1; i <= 10; i += 1 {\n\
+             jika i % 2 == 0 { lanjut }\n\
+             total += i\n\
+         }\n\
+         cetak(total)\n\
+         untuk variabel i = 1; i <= 10; i += 1 {\n\
+             jika i == 4 { hentikan }\n\
+             cetak(i)\n\
+         }\n\
+         untuk huruf dalam \"abc\" { cetak(huruf) }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "25\n1\n2\n3\na\nb\nc\n");
+}
+
+#[test]
+fn selainnya_jika_berantai() {
+    let hasil = jalankan(
+        "selainnya_jika",
+        "variabel skor = 75\n\
+         jika skor >= 90 { cetak(\"A\") }\n\
+         selainnya jika skor >= 70 { cetak(\"B\") }\n\
+         selainnya { cetak(\"C\") }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "B\n");
+}
+
+#[test]
+fn variabel_untuk_tidak_bocor_dan_hentikan_di_luar_loop_galat() {
+    let bocor = jalankan(
+        "untuk_bocor",
+        "untuk variabel j = 0; j < 1; j += 1 { cetak(j) }\ncetak(j)\n",
+    );
+    assert!(!bocor.status.success());
+    assert!(teks(&bocor.stderr).contains("Variabel 'j' tidak ditemukan"));
+
+    let henti = jalankan("hentikan_luar", "hentikan\n");
+    assert!(!henti.status.success());
+    assert!(teks(&henti.stderr).contains("'hentikan' hanya boleh dipakai"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("halo.svr")

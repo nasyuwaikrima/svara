@@ -18,6 +18,12 @@ impl Parser {
             .unwrap_or_else(|| self.tokens.last().unwrap())
     }
 
+    fn intip_berikutnya(&self) -> &Token {
+        self.tokens
+            .get(self.posisi + 1)
+            .unwrap_or_else(|| self.tokens.last().unwrap())
+    }
+
     fn maju(&mut self) -> Token {
         let tok = self.intip().clone();
         if self.posisi < self.tokens.len() - 1 {
@@ -87,7 +93,12 @@ impl Parser {
 
                 let blok_selainnya = if self.intip().jenis == JenisToken::Selainnya {
                     self.maju();
-                    Some(self.urai_blok()?)
+                    self.lewati_baris_baru();
+                    if self.intip().jenis == JenisToken::Jika {
+                        Some(vec![self.urai_pernyataan()?])
+                    } else {
+                        Some(self.urai_blok()?)
+                    }
                 } else {
                     None
                 };
@@ -103,6 +114,15 @@ impl Parser {
                 let kondisi = self.urai_ekspresi()?;
                 let blok = self.urai_blok()?;
                 Ok(Pernyataan::Ulang { kondisi, blok })
+            }
+            JenisToken::Untuk => self.urai_untuk(),
+            JenisToken::Hentikan => {
+                self.maju();
+                Ok(Pernyataan::Hentikan)
+            }
+            JenisToken::Lanjut => {
+                self.maju();
+                Ok(Pernyataan::Lanjut)
             }
             JenisToken::Fungsi => {
                 self.maju();
@@ -184,6 +204,66 @@ impl Parser {
                 tok.kolom,
             )),
         }
+    }
+
+    fn urai_untuk(&mut self) -> Result<Pernyataan, Galat> {
+        self.maju(); // lewati 'untuk'
+
+        // Bentuk: untuk nama dalam iterable { ... }
+        if let JenisToken::Identitas(nama) = &self.intip().jenis
+            && self.intip_berikutnya().jenis == JenisToken::Dalam
+        {
+            let nama = nama.clone();
+            self.maju(); // nama
+            self.maju(); // dalam
+            let iterable = self.urai_ekspresi()?;
+            let blok = self.urai_blok()?;
+            return Ok(Pernyataan::UntukDalam {
+                nama,
+                iterable,
+                blok,
+            });
+        }
+
+        // Bentuk C-style: untuk inisialisasi; kondisi; langkah { ... }
+        self.lewati_baris_baru();
+        let inisialisasi = if self.intip().jenis == JenisToken::TitikKoma {
+            None
+        } else {
+            Some(Box::new(self.urai_pernyataan()?))
+        };
+        self.lewati_baris_baru();
+        self.harapkan(
+            JenisToken::TitikKoma,
+            "Diharapkan ';' setelah inisialisasi 'untuk'",
+        )?;
+        self.lewati_baris_baru();
+
+        let kondisi = if self.intip().jenis == JenisToken::TitikKoma {
+            None
+        } else {
+            Some(self.urai_ekspresi()?)
+        };
+        self.lewati_baris_baru();
+        self.harapkan(
+            JenisToken::TitikKoma,
+            "Diharapkan ';' setelah kondisi 'untuk'",
+        )?;
+        self.lewati_baris_baru();
+
+        let langkah = if self.intip().jenis == JenisToken::KurawalBuka {
+            None
+        } else {
+            Some(Box::new(self.urai_pernyataan()?))
+        };
+        let blok = self.urai_blok()?;
+
+        Ok(Pernyataan::Untuk {
+            inisialisasi,
+            kondisi,
+            langkah,
+            blok,
+        })
     }
 
     fn urai_blok(&mut self) -> Result<Vec<Pernyataan>, Galat> {
