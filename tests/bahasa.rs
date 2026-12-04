@@ -407,6 +407,45 @@ fn coba_tangkap_dan_lempar() {
 }
 
 #[test]
+fn impor_berkas_modul_dan_impor_berulang() {
+    let folder = std::env::temp_dir().join(format!("svara_modul_{}", std::process::id()));
+    let sub = folder.join("sub");
+    fs::create_dir_all(&sub).expect("gagal membuat folder modul uji");
+    fs::write(
+        sub.join("util.svr"),
+        "fungsi dua_kali(x) { kembali x * 2 }\ncetak(\"util\")\n",
+    )
+    .expect("gagal menulis util.svr");
+    fs::write(
+        folder.join("math.svr"),
+        "impor \"sub/util.svr\"\nfungsi empat_kali(x) { kembali dua_kali(dua_kali(x)) }\ncetak(\"math\")\n",
+    )
+    .expect("gagal menulis math.svr");
+    fs::write(
+        folder.join("main.svr"),
+        "impor \"math.svr\"\nimpor \"math.svr\"\ncetak(empat_kali(3), dua_kali(5))\n",
+    )
+    .expect("gagal menulis main.svr");
+
+    let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg(folder.join("main.svr"))
+        .output()
+        .expect("gagal menjalankan modul uji");
+
+    let _ = fs::remove_dir_all(&folder);
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "util\nmath\n12 10\n");
+}
+
+#[test]
+fn impor_berkas_tidak_ada_galat() {
+    let hasil = jalankan("impor_hilang", "impor \"tidak_ada.svr\"\n");
+
+    assert!(!hasil.status.success());
+    assert!(teks(&hasil.stderr).contains("Galat Impor"));
+}
+
+#[test]
 fn cli_versi_bantuan_dan_stdin() {
     let versi = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("--version")

@@ -1,8 +1,12 @@
 use crate::ast::{Ekspresi, OperatorBiner, Pernyataan};
 use crate::galat::Galat;
+use crate::lexer::Lexer;
 use crate::nilai::Nilai;
+use crate::parser::Parser;
 use crate::stdlib::{jalankan_modul_berkas, jalankan_server_http, panggil_bawaan};
 use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 #[derive(Clone)]
@@ -28,15 +32,25 @@ pub struct Evaluator {
     tumpukan_scope: Vec<HashMap<String, EntriMemori>>,
     daftar_fungsi: HashMap<String, Rc<DefinisiFungsi>>,
     modul_aktif: HashSet<String>,
+    tumpukan_modul: Vec<PathBuf>,
+    berkas_dimuat: HashSet<PathBuf>,
 }
 
 impl Evaluator {
     pub fn baru() -> Self {
+        let jalur_dasar = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         Self {
             tumpukan_scope: vec![HashMap::new()],
             daftar_fungsi: HashMap::new(),
             modul_aktif: HashSet::new(),
+            tumpukan_modul: vec![jalur_dasar],
+            berkas_dimuat: HashSet::new(),
         }
+    }
+
+    /// Tentukan folder dasar untuk menyelesaikan `impor` berkas relatif.
+    pub fn atur_jalur_dasar(&mut self, jalur: PathBuf) {
+        self.tumpukan_modul = vec![jalur];
     }
 
     pub fn jalankan(&mut self, program: &[Pernyataan]) -> Result<(), Galat> {
@@ -95,6 +109,73 @@ impl Evaluator {
         Ok(())
     }
 
+    /// Muat dan jalankan berkas `.svr` lain sebagai modul. Modul dijalankan
+    /// sekali saja; impor berulang diabaikan. Impor relatif diselesaikan dari
+    /// folder berkas yang sedang dieksekusi.
+    fn impor_berkas(&mut self, jalur: &str) -> Result<(), String> {
+        let dasar = self
+            .tumpukan_modul
+            .last()
+            .cloned()
+            .unwrap_or_else(|| PathBuf::from("."));
+        let kandidat = Path::new(jalur);
+        let jalur_penuh = if kandidat.is_absolute() {
+            kandidat.to_path_buf()
+        } else {
+            dasar.join(kandidat)
+        };
+
+        let kanonik = fs::canonicalize(&jalur_penuh).map_err(|e| {
+            format!(
+                "Galat Impor: gagal membuka berkas '{}': {}",
+                jalur_penuh.display(),
+                e
+            )
+        })?;
+
+        if !self.berkas_dimuat.insert(kanonik.clone()) {
+            return Ok(());
+        }
+
+        let sumber = fs::read_to_string(&kanonik).map_err(|e| {
+            format!(
+                "Galat Impor: gagal membaca berkas '{}': {}",
+                kanonik.display(),
+                e
+            )
+        })?;
+        let tokens = Lexer::baru(&sumber)
+            .tokenisasi()
+            .map_err(|galat| format!("Galat di modul '{}': {}", kanonik.display(), galat))?;
+        let program = Parser::baru(tokens)
+            .urai_program()
+            .map_err(|galat| format!("Galat di modul '{}': {}", kanonik.display(), galat))?;
+
+        let folder = kanonik
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
+        self.tumpukan_modul.push(folder);
+
+        let hasil = (|| -> Result<(), String> {
+            for pernyataan in &program {
+                match self.eksekusi_pernyataan(pernyataan)? {
+                    KontrolAlur::Normal => {}
+                    _ => {
+                        return Err(format!(
+                            "Galat di modul '{}': perintah alur tidak boleh dipakai di level atas modul",
+                            kanonik.display()
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        })();
+
+        self.tumpukan_modul.pop();
+        hasil
+    }
+
     /// Eksekusi blok dalam scope baru, lalu buang scope tersebut.
     /// Dipakai untuk blok `jika`/`selainnya`/`ulang` agar variabel yang
     /// dideklarasikan di dalam blok tidak bocor ke luar.
@@ -121,12 +202,7 @@ impl Evaluator {
                 "svara:berkas" | "svara:http" => {
                     self.modul_aktif.insert(nama_modul.clone());
                 }
-                _ => {
-                    return Err(format!(
-                        "Galat Impor: Modul '{}' tidak ditemukan!",
-                        nama_modul
-                    ));
-                }
+                jalur => self.impor_berkas(jalur)?,
             },
             Pernyataan::DeklarasiTetap { nama, nilai } => {
                 let hasil = self.evaluasi_ekspresi(nilai)?;

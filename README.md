@@ -35,7 +35,7 @@ Halo, dunia!
 - Daftar `[...]`, kamus `{...}`, indeks (termasuk indeks negatif), dan indeks bersarang
 - Penanganan galat `coba` / `tangkap` / `lempar`
 - Pustaka bawaan untuk teks, matematika, koleksi, file, waktu, dan angka acak
-- Modul `svara:berkas` dan `svara:http`
+- Modul `svara:berkas`, `svara:http`, dan impor berkas `.svr` lain
 - REPL interaktif dengan state persisten
 - Diagnostik berposisi: baris, kolom, cuplikan kode, dan penanda `^`
 - Build rilis dengan LTO dan `codegen-units = 1`
@@ -356,6 +356,23 @@ http_server(8080, "tangani")
 
 Handler menerima `(metode, jalur)` dan mengembalikan teks respons.
 
+### Berkas `.svr` Lain
+
+```svara
+// math.svr
+fungsi kuadrat(x) {
+    kembali x * x
+}
+
+// main.svr
+impor "math.svr"
+cetak(kuadrat(5))
+```
+
+Impor relatif diselesaikan dari folder berkas yang sedang dijalankan, sehingga
+modul bisa mengimpor modul lain di subfolder. Setiap berkas hanya dijalankan
+sekali, dan impor melingkar diabaikan dengan aman.
+
 ## CLI dan REPL
 
 ```text
@@ -438,7 +455,6 @@ cargo fmt --check
 - Span posisi untuk galat runtime
 - Fungsi sebagai nilai (first-class function) dan closure
 - Argumen default dan fungsi variadik
-- Modul pengguna (`impor` berkas `.svr` lain)
 - Optimasi bytecode/VM untuk beban kerja besar
 - Dukungan HTTP yang lebih lengkap (routing, header, status code)
 

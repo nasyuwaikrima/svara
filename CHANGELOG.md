@@ -25,6 +25,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 - Bantuan koleksi `salin`, `ada`, `rentang`, `urutkan`, `balik`, `jumlah`,
   dan `rata_rata`; `potong` dan `cari` kini juga menerima daftar.
 - Modul `svara:berkas` diperluas: tambah, hapus, dan daftar berkas.
+- Impor berkas `.svr` lain dengan resolusi relatif terhadap folder modul,
+  pemuatan sekali saja, dan penanganan impor melingkar.
 - REPL interaktif dengan state persisten dan prompt multi-baris.
 - Opsi CLI `--help`, `--version`, serta mode baca program dari stdin.
 - Diagnostik berposisi dengan cuplikan baris dan penanda kolom.

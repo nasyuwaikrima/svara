@@ -4,6 +4,7 @@ use crate::lexer::Lexer;
 use crate::parser::Parser;
 use std::fs;
 use std::io::{self, BufRead, IsTerminal, Read, Write};
+use std::path::{Path, PathBuf};
 
 const VERSI: &str = env!("CARGO_PKG_VERSION");
 
@@ -19,7 +20,7 @@ pub fn jalankan() {
                 eprintln!("Galat: gagal membaca stdin: {}", e);
                 std::process::exit(1);
             }
-            jalankan_berkas(&sumber);
+            jalankan_berkas(&sumber, None);
         }
         return;
     }
@@ -47,7 +48,11 @@ pub fn jalankan() {
         }
         berkas => {
             let sumber = baca_berkas(berkas);
-            jalankan_berkas(&sumber);
+            let dasar = Path::new(berkas)
+                .parent()
+                .map(Path::to_path_buf)
+                .filter(|jalur| !jalur.as_os_str().is_empty());
+            jalankan_berkas(&sumber, dasar);
         }
     }
 }
@@ -62,11 +67,14 @@ fn baca_berkas(jalur: &str) -> String {
     }
 }
 
-fn jalankan_berkas(sumber: &str) {
+fn jalankan_berkas(sumber: &str, jalur_dasar: Option<PathBuf>) {
     let hasil = (|| -> Result<(), Galat> {
         let tokens = Lexer::baru(sumber).tokenisasi()?;
         let program = Parser::baru(tokens).urai_program()?;
         let mut evaluator = Evaluator::baru();
+        if let Some(jalur) = jalur_dasar {
+            evaluator.atur_jalur_dasar(jalur);
+        }
         evaluator.jalankan(&program)
     })();
 
