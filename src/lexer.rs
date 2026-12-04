@@ -167,6 +167,24 @@ impl Lexer {
                         awal_kolom,
                     );
                 }
+                '[' => {
+                    self.maju();
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::KurungSikuBuka,
+                        awal_baris,
+                        awal_kolom,
+                    );
+                }
+                ']' => {
+                    self.maju();
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::KurungSikuTutup,
+                        awal_baris,
+                        awal_kolom,
+                    );
+                }
                 '{' => {
                     self.maju();
                     self.dorong(

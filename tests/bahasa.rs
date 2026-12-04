@@ -163,6 +163,86 @@ fn variabel_untuk_tidak_bocor_dan_hentikan_di_luar_loop_galat() {
 }
 
 #[test]
+fn daftar_indeks_dan_operasi() {
+    let hasil = jalankan(
+        "daftar",
+        "variabel a = [1, 2, 3]\n\
+         a[0] = 10\n\
+         a[-1] += 5\n\
+         cetak(a, a[0], a[-1], panjang(a))\n\
+         cetak([1, 2] == [1, 2], \"abc\"[1], [1] + [2])\n\
+         cetak([1, [2, 3]][1][0])\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "[10, 2, 8] 10 8 3\nbenar b [1, 2]\n2\n"
+    );
+}
+
+#[test]
+fn kamus_kunci_dan_nilai() {
+    let hasil = jalankan(
+        "kamus",
+        "variabel m = {b: 2, a: 1}\n\
+         m[\"c\"] = 3\n\
+         cetak(m)\n\
+         cetak(m[\"a\"], m[\"x\"], kunci(m), nilai(m), panjang(m))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "{\"a\": 1, \"b\": 2, \"c\": 3}\n1 kosong [\"a\", \"b\", \"c\"] [1, 2, 3] 3\n"
+    );
+}
+
+#[test]
+fn untuk_dalam_koleksi() {
+    let hasil = jalankan(
+        "untuk_koleksi",
+        "variabel total = 0\n\
+         untuk x dalam [1, 2, 3] { total += x }\n\
+         cetak(total)\n\
+         untuk k dalam {b: 2, a: 1} { cetak(k) }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "6\na\nb\n");
+}
+
+#[test]
+fn fungsi_bawaan_koleksi_dan_teks() {
+    let hasil = jalankan(
+        "bawaan",
+        "variabel x = []\n\
+         dorong(x, 1)\n\
+         dorong(x, 3)\n\
+         sisip(x, 1, 2)\n\
+         cetak(x, hapus(x, 1), x)\n\
+         cetak(potong(\"halo dunia\", 0, 4), pisah(\"a,b\", \",\"), gabung([\"a\", \"b\"], \"-\"))\n\
+         cetak(cari(\"halo\", \"lo\"), berisi(\"halo\", \"ha\"), huruf_besar(\"halo\"))\n\
+         cetak(akar(9), pangkat(2, 10), mutlak(-5), min(3, 7), maks(3, 7))\n\
+         cetak(tipe(1), tipe(\"a\"), tipe([]), tipe({}), ke_angka(\"3.5\"))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "[1, 3] 2 [1, 3]\nhalo [\"a\", \"b\"] a-b\n2 benar HALO\n3 1024 5 3 7\nangka teks daftar kamus 3.5\n"
+    );
+}
+
+#[test]
+fn indeks_di_luar_batas_galat() {
+    let hasil = jalankan("indeks_galat", "cetak([1, 2][5])\n");
+
+    assert!(!hasil.status.success());
+    assert!(teks(&hasil.stderr).contains("di luar batas"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("halo.svr")

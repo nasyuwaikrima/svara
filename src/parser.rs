@@ -198,8 +198,28 @@ impl Parser {
                 };
                 Ok(Pernyataan::UbahVariabel { nama, nilai })
             }
+            Ekspresi::Indeks { objek, indeks } => {
+                let nilai = if let Some(op) = operator {
+                    let target = Ekspresi::Indeks {
+                        objek: objek.clone(),
+                        indeks: indeks.clone(),
+                    };
+                    Ekspresi::OperasiBiner {
+                        kiri: Box::new(target),
+                        operator: op,
+                        kanan: Box::new(nilai),
+                    }
+                } else {
+                    nilai
+                };
+                Ok(Pernyataan::UbahIndeks {
+                    objek: *objek,
+                    indeks: *indeks,
+                    nilai,
+                })
+            }
             _ => Err(Galat::sintaks(
-                "Target penugasan harus berupa variabel",
+                "Target penugasan harus berupa variabel atau indeks",
                 tok.baris,
                 tok.kolom,
             )),
@@ -368,7 +388,7 @@ impl Parser {
     }
 
     fn urai_perkalian(&mut self) -> Result<Ekspresi, Galat> {
-        let mut kiri = self.urai_primer()?;
+        let mut kiri = self.urai_unary()?;
 
         while matches!(
             self.intip().jenis,
@@ -380,7 +400,7 @@ impl Parser {
                 JenisToken::Modulo => OperatorBiner::Modulo,
                 _ => unreachable!(),
             };
-            let kanan = self.urai_primer()?;
+            let kanan = self.urai_unary()?;
             kiri = Ekspresi::OperasiBiner {
                 kiri: Box::new(kiri),
                 operator: op,
@@ -391,6 +411,42 @@ impl Parser {
         Ok(kiri)
     }
 
+    fn urai_unary(&mut self) -> Result<Ekspresi, Galat> {
+        match &self.intip().jenis {
+            JenisToken::Kurang => {
+                self.maju();
+                let operand = self.urai_unary()?;
+                Ok(Ekspresi::Negasi(Box::new(operand)))
+            }
+            JenisToken::Tambah => {
+                self.maju();
+                self.urai_unary()
+            }
+            JenisToken::Tidak => {
+                self.maju();
+                let operand = self.urai_unary()?;
+                Ok(Ekspresi::Tidak(Box::new(operand)))
+            }
+            _ => self.urai_postfix(),
+        }
+    }
+
+    fn urai_postfix(&mut self) -> Result<Ekspresi, Galat> {
+        let mut expr = self.urai_primer()?;
+
+        while self.intip().jenis == JenisToken::KurungSikuBuka {
+            self.maju();
+            let indeks = self.urai_ekspresi()?;
+            self.harapkan(JenisToken::KurungSikuTutup, "Diharapkan ']' penutup indeks")?;
+            expr = Ekspresi::Indeks {
+                objek: Box::new(expr),
+                indeks: Box::new(indeks),
+            };
+        }
+
+        Ok(expr)
+    }
+
     fn urai_primer(&mut self) -> Result<Ekspresi, Galat> {
         let tok = self.maju();
         match tok.jenis {
@@ -399,6 +455,8 @@ impl Parser {
             JenisToken::Benar => Ok(Ekspresi::Logika(true)),
             JenisToken::Salah => Ok(Ekspresi::Logika(false)),
             JenisToken::Kosong => Ok(Ekspresi::Kosong),
+            JenisToken::KurungSikuBuka => self.urai_daftar(),
+            JenisToken::KurawalBuka => self.urai_kamus(),
             JenisToken::Identitas(nama) => {
                 if self.intip().jenis == JenisToken::KurungBuka {
                     self.maju();
@@ -408,6 +466,9 @@ impl Parser {
                             argumen.push(self.urai_ekspresi()?);
                             if self.intip().jenis == JenisToken::Koma {
                                 self.maju();
+                                if self.intip().jenis == JenisToken::KurungTutup {
+                                    break;
+                                }
                             } else {
                                 break;
                             }
@@ -422,15 +483,6 @@ impl Parser {
                     Ok(Ekspresi::Identitas(nama))
                 }
             }
-            JenisToken::Kurang => {
-                let operand = self.urai_primer()?;
-                Ok(Ekspresi::Negasi(Box::new(operand)))
-            }
-            JenisToken::Tambah => self.urai_primer(),
-            JenisToken::Tidak => {
-                let operand = self.urai_primer()?;
-                Ok(Ekspresi::Tidak(Box::new(operand)))
-            }
             JenisToken::KurungBuka => {
                 let expr = self.urai_ekspresi()?;
                 self.harapkan(JenisToken::KurungTutup, "Diharapkan ')' penutup ekspresi")?;
@@ -442,6 +494,65 @@ impl Parser {
                 tok.kolom,
             )),
         }
+    }
+
+    fn urai_daftar(&mut self) -> Result<Ekspresi, Galat> {
+        let mut isi = Vec::new();
+
+        if self.intip().jenis != JenisToken::KurungSikuTutup {
+            loop {
+                isi.push(self.urai_ekspresi()?);
+                if self.intip().jenis == JenisToken::Koma {
+                    self.maju();
+                    if self.intip().jenis == JenisToken::KurungSikuTutup {
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+        }
+
+        self.harapkan(JenisToken::KurungSikuTutup, "Diharapkan ']' penutup daftar")?;
+        Ok(Ekspresi::Daftar(isi))
+    }
+
+    fn urai_kamus(&mut self) -> Result<Ekspresi, Galat> {
+        let mut isi = Vec::new();
+
+        if self.intip().jenis != JenisToken::KurawalTutup {
+            loop {
+                let tok = self.maju();
+                let kunci = match tok.jenis {
+                    JenisToken::Teks(s) => s,
+                    JenisToken::Identitas(s) => s,
+                    JenisToken::Angka(n) => n.to_string(),
+                    _ => {
+                        return Err(Galat::sintaks(
+                            "Kunci kamus harus teks, angka, atau nama",
+                            tok.baris,
+                            tok.kolom,
+                        ));
+                    }
+                };
+
+                self.harapkan(JenisToken::TitikDua, "Diharapkan ':' setelah kunci kamus")?;
+                let nilai = self.urai_ekspresi()?;
+                isi.push((kunci, nilai));
+
+                if self.intip().jenis == JenisToken::Koma {
+                    self.maju();
+                    if self.intip().jenis == JenisToken::KurawalTutup {
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+        }
+
+        self.harapkan(JenisToken::KurawalTutup, "Diharapkan '}' penutup kamus")?;
+        Ok(Ekspresi::Kamus(isi))
     }
 
     fn ambil_identitas(&mut self, pesan_error: &str) -> Result<String, Galat> {

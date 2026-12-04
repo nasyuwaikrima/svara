@@ -1,7 +1,7 @@
 use crate::ast::{Ekspresi, OperatorBiner, Pernyataan};
 use crate::galat::Galat;
 use crate::nilai::Nilai;
-use crate::stdlib::{jalankan_modul_berkas, jalankan_server_http};
+use crate::stdlib::{jalankan_modul_berkas, jalankan_server_http, panggil_bawaan};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -129,6 +129,16 @@ impl Evaluator {
                     "Galat Memori: Variabel '{}' belum dideklarasikan!",
                     nama
                 ));
+            }
+            Pernyataan::UbahIndeks {
+                objek,
+                indeks,
+                nilai,
+            } => {
+                let nilai_objek = self.evaluasi_ekspresi(objek)?;
+                let nilai_indeks = self.evaluasi_ekspresi(indeks)?;
+                let nilai_baru = self.evaluasi_ekspresi(nilai)?;
+                nilai_objek.set_indeks(&nilai_indeks, nilai_baru)?;
             }
             Pernyataan::Ekspresi(expr) => {
                 self.evaluasi_ekspresi(expr)?;
@@ -298,6 +308,12 @@ impl Evaluator {
     fn item_iterasi(&self, nilai: Nilai) -> Result<Vec<Nilai>, String> {
         match nilai {
             Nilai::Teks(teks) => Ok(teks.chars().map(|c| Nilai::teks(c.to_string())).collect()),
+            Nilai::Daftar(daftar) => Ok(daftar.borrow().clone()),
+            Nilai::Kamus(kamus) => {
+                let mut kunci: Vec<String> = kamus.borrow().keys().cloned().collect();
+                kunci.sort();
+                Ok(kunci.into_iter().map(Nilai::teks).collect())
+            }
             lain => Err(format!(
                 "Galat Tipe: Nilai bertipe '{}' tidak dapat diulang dengan 'untuk ... dalam'",
                 lain.tipe()
@@ -369,6 +385,25 @@ impl Evaluator {
             Ekspresi::Teks(s) => Ok(Nilai::teks(s)),
             Ekspresi::Logika(b) => Ok(Nilai::Logika(*b)),
             Ekspresi::Kosong => Ok(Nilai::Kosong),
+            Ekspresi::Daftar(isi) => {
+                let mut nilai = Vec::with_capacity(isi.len());
+                for ekspresi in isi {
+                    nilai.push(self.evaluasi_ekspresi(ekspresi)?);
+                }
+                Ok(Nilai::daftar(nilai))
+            }
+            Ekspresi::Kamus(pasangan) => {
+                let mut isi = HashMap::with_capacity(pasangan.len());
+                for (kunci, ekspresi) in pasangan {
+                    isi.insert(kunci.clone(), self.evaluasi_ekspresi(ekspresi)?);
+                }
+                Ok(Nilai::kamus(isi))
+            }
+            Ekspresi::Indeks { objek, indeks } => {
+                let nilai_objek = self.evaluasi_ekspresi(objek)?;
+                let nilai_indeks = self.evaluasi_ekspresi(indeks)?;
+                nilai_objek.ambil_indeks(&nilai_indeks)
+            }
             Ekspresi::Tidak(ekspresi) => match self.evaluasi_ekspresi(ekspresi)? {
                 Nilai::Logika(b) => Ok(Nilai::Logika(!b)),
                 _ => Err("Galat Tipe: Operator 'tidak' membutuhkan nilai logika".to_string()),
@@ -386,11 +421,9 @@ impl Evaluator {
                     nilai_argumen.push(self.evaluasi_ekspresi(arg)?);
                 }
 
-                // 1. Fungsi Bawaan Inti: cetak(...)
-                if nama == "cetak" {
-                    let bagian: Vec<String> = nilai_argumen.iter().map(|v| v.to_string()).collect();
-                    println!("{}", bagian.join(" "));
-                    return Ok(Nilai::Kosong);
+                // 1. Fungsi bawaan inti
+                if let Some(hasil) = panggil_bawaan(nama, &nilai_argumen)? {
+                    return Ok(hasil);
                 }
 
                 // 2. Modul svara:berkas
@@ -528,6 +561,16 @@ impl Evaluator {
                     }
                     (Nilai::Teks(a), OperatorBiner::LebihKecilSama, Nilai::Teks(b)) => {
                         Ok(Nilai::Logika(a <= b))
+                    }
+                    (Nilai::Daftar(a), OperatorBiner::Tambah, Nilai::Daftar(b)) => {
+                        let mut hasil = a.borrow().clone();
+                        hasil.extend(b.borrow().iter().cloned());
+                        Ok(Nilai::daftar(hasil))
+                    }
+                    (Nilai::Kamus(a), OperatorBiner::Tambah, Nilai::Kamus(b)) => {
+                        let mut hasil = a.borrow().clone();
+                        hasil.extend(b.borrow().iter().map(|(k, v)| (k.clone(), v.clone())));
+                        Ok(Nilai::kamus(hasil))
                     }
                     (Nilai::Teks(a), OperatorBiner::Tambah, b) => {
                         Ok(Nilai::teks(format!("{}{}", a, b)))

@@ -47,6 +47,8 @@ pub enum JenisToken {
     // Tanda Baca
     KurungBuka,
     KurungTutup,
+    KurungSikuBuka,
+    KurungSikuTutup,
     KurawalBuka,
     KurawalTutup,
     Koma,

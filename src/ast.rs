@@ -5,6 +5,12 @@ pub enum Ekspresi {
     Logika(bool),
     Kosong,
     Identitas(String),
+    Daftar(Vec<Ekspresi>),
+    Kamus(Vec<(String, Ekspresi)>),
+    Indeks {
+        objek: Box<Ekspresi>,
+        indeks: Box<Ekspresi>,
+    },
     Negasi(Box<Ekspresi>),
     Tidak(Box<Ekspresi>),
     OperasiBiner {
@@ -48,6 +54,11 @@ pub enum Pernyataan {
     },
     UbahVariabel {
         nama: String,
+        nilai: Ekspresi,
+    },
+    UbahIndeks {
+        objek: Ekspresi,
+        indeks: Ekspresi,
         nilai: Ekspresi,
     },
     Ekspresi(Ekspresi),
