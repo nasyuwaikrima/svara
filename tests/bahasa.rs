@@ -272,6 +272,30 @@ fn fungsi_bawaan_koleksi_dan_teks() {
 }
 
 #[test]
+fn pilih_kasus_dan_selainnya() {
+    let hasil = jalankan(
+        "pilih",
+        "untuk variabel i = 1; i <= 4; i += 1 {\n\
+             pilih i {\n\
+                 kasus 1 { cetak(\"satu\") }\n\
+                 kasus 2, 3 { cetak(\"dua atau tiga\") }\n\
+                 selainnya { cetak(\"lain\", i) }\n\
+             }\n\
+         }\n\
+         pilih \"b\" {\n\
+             kasus \"a\" { cetak(\"A\") }\n\
+             kasus \"b\" { cetak(\"B\") }\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "satu\ndua atau tiga\ndua atau tiga\nlain 4\nB\n"
+    );
+}
+
+#[test]
 fn alias_bila_dan_selama() {
     let hasil = jalankan(
         "alias",

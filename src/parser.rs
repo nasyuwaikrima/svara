@@ -1,4 +1,4 @@
-use crate::ast::{Ekspresi, OperatorBiner, Pernyataan};
+use crate::ast::{Ekspresi, KasusPilih, OperatorBiner, Pernyataan};
 use crate::galat::Galat;
 use crate::token::{JenisToken, Token};
 
@@ -109,6 +109,7 @@ impl Parser {
                     blok_selainnya,
                 })
             }
+            JenisToken::Pilih => self.urai_pilih(),
             JenisToken::Ulang => {
                 self.maju();
                 let kondisi = self.urai_ekspresi()?;
@@ -305,6 +306,76 @@ impl Parser {
             kondisi,
             langkah,
             blok,
+        })
+    }
+
+    fn urai_pilih(&mut self) -> Result<Pernyataan, Galat> {
+        self.maju(); // pilih
+        let nilai = self.urai_ekspresi()?;
+        self.harapkan(
+            JenisToken::KurawalBuka,
+            "Diharapkan '{' setelah nilai 'pilih'",
+        )?;
+        self.lewati_baris_baru();
+
+        let mut kasus = Vec::new();
+        let mut bawaan = None;
+
+        while self.intip().jenis != JenisToken::KurawalTutup
+            && self.intip().jenis != JenisToken::AkhirFile
+        {
+            match self.intip().jenis {
+                JenisToken::Kasus => {
+                    if bawaan.is_some() {
+                        return Err(Galat::sintaks(
+                            "'kasus' tidak boleh ditulis setelah 'selainnya' pada 'pilih'",
+                            self.intip().baris,
+                            self.intip().kolom,
+                        ));
+                    }
+                    self.maju();
+                    let mut pola = Vec::new();
+                    loop {
+                        pola.push(self.urai_ekspresi()?);
+                        if self.intip().jenis == JenisToken::Koma {
+                            self.maju();
+                        } else {
+                            break;
+                        }
+                    }
+                    let blok = self.urai_blok()?;
+                    kasus.push(KasusPilih { pola, blok });
+                }
+                JenisToken::Selainnya => {
+                    if bawaan.is_some() {
+                        return Err(Galat::sintaks(
+                            "'pilih' hanya boleh punya satu 'selainnya'",
+                            self.intip().baris,
+                            self.intip().kolom,
+                        ));
+                    }
+                    self.maju();
+                    bawaan = Some(self.urai_blok()?);
+                }
+                _ => {
+                    return Err(Galat::sintaks(
+                        "Di dalam 'pilih' hanya boleh ada 'kasus' atau 'selainnya'",
+                        self.intip().baris,
+                        self.intip().kolom,
+                    ));
+                }
+            }
+            self.lewati_baris_baru();
+        }
+
+        self.harapkan(
+            JenisToken::KurawalTutup,
+            "Diharapkan '}' untuk menutup 'pilih'",
+        )?;
+        Ok(Pernyataan::Pilih {
+            nilai,
+            kasus,
+            bawaan,
         })
     }
 

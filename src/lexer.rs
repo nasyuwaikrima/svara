@@ -419,6 +419,8 @@ impl Lexer {
                         "fungsi" => JenisToken::Fungsi,
                         "jika" | "bila" => JenisToken::Jika,
                         "selainnya" => JenisToken::Selainnya,
+                        "pilih" => JenisToken::Pilih,
+                        "kasus" => JenisToken::Kasus,
                         "ulang" | "selama" => JenisToken::Ulang,
                         "untuk" => JenisToken::Untuk,
                         "dalam" => JenisToken::Dalam,

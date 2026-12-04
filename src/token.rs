@@ -7,6 +7,8 @@ pub enum JenisToken {
     Fungsi,    // fungsi
     Jika,      // jika
     Selainnya, // selainnya
+    Pilih,     // pilih
+    Kasus,     // kasus
     Ulang,     // ulang
     Untuk,     // untuk
     Dalam,     // dalam

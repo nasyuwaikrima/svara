@@ -141,6 +141,25 @@ jika nilai >= 90 {
 `bila` adalah alias dari `jika`. Kondisi harus bernilai `benar` atau `salah`;
 Svara tidak memakai truthiness implisit.
 
+### Pilih / Kasus
+
+```svara
+pilih nilai {
+    kasus 1 {
+        cetak("satu")
+    }
+    kasus 2, 3 {
+        cetak("dua atau tiga")
+    }
+    selainnya {
+        cetak("nilai lain")
+    }
+}
+```
+
+Setiap `kasus` bisa punya beberapa pola dipisah koma. Blok `selainnya` bersifat
+opsional dan hanya dijalankan bila tidak ada pola yang cocok.
+
 ### Perulangan
 
 ```svara

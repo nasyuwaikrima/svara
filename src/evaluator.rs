@@ -204,6 +204,28 @@ impl Evaluator {
                     }
                 }
             }
+            Pernyataan::Pilih {
+                nilai,
+                kasus,
+                bawaan,
+            } => {
+                let target = self.evaluasi_ekspresi(nilai)?;
+                for kasus in kasus {
+                    let mut cocok = false;
+                    for pola in &kasus.pola {
+                        if target == self.evaluasi_ekspresi(pola)? {
+                            cocok = true;
+                            break;
+                        }
+                    }
+                    if cocok {
+                        return self.eksekusi_blok_berscope(&kasus.blok);
+                    }
+                }
+                if let Some(blok) = bawaan {
+                    return self.eksekusi_blok_berscope(blok);
+                }
+            }
             Pernyataan::Ulang { kondisi, blok } => loop {
                 let hasil_kondisi = self.evaluasi_ekspresi(kondisi)?;
                 match hasil_kondisi {

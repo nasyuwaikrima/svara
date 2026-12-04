@@ -42,6 +42,12 @@ pub enum OperatorBiner {
 }
 
 #[derive(Debug, Clone)]
+pub struct KasusPilih {
+    pub pola: Vec<Ekspresi>,
+    pub blok: Vec<Pernyataan>,
+}
+
+#[derive(Debug, Clone)]
 pub enum Pernyataan {
     Impor(String),
     DeklarasiTetap {
@@ -66,6 +72,11 @@ pub enum Pernyataan {
         kondisi: Ekspresi,
         blok_jika: Vec<Pernyataan>,
         blok_selainnya: Option<Vec<Pernyataan>>,
+    },
+    Pilih {
+        nilai: Ekspresi,
+        kasus: Vec<KasusPilih>,
+        bawaan: Option<Vec<Pernyataan>>,
     },
     Ulang {
         kondisi: Ekspresi,
