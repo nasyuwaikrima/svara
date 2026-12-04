@@ -1,0 +1,6 @@
+// Program Svara pertama!
+tetap bahasa = "Svara v0.1"
+tetap status = "Berjalan di VPS"
+
+cetak(bahasa)
+cetak(status)
