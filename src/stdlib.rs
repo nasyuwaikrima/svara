@@ -130,6 +130,134 @@ pub fn panggil_bawaan(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                 }
             }
         }
+        "salin" => {
+            butuh(args, 1, "salin")?;
+            args[0].salin()
+        }
+        "ada" => {
+            butuh(args, 2, "ada")?;
+            match &args[0] {
+                Nilai::Daftar(daftar) => {
+                    Nilai::Logika(daftar.borrow().iter().any(|item| item == &args[1]))
+                }
+                Nilai::Kamus(kamus) => {
+                    let kunci = args[1].to_string();
+                    Nilai::Logika(kamus.borrow().contains_key(&kunci))
+                }
+                Nilai::Teks(teks) => {
+                    let sub = butuh_teks(&args[1], "ada")?;
+                    Nilai::Logika(teks.contains(sub))
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'ada' membutuhkan daftar, kamus, atau teks, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        "rentang" => {
+            if !(2..=3).contains(&args.len()) {
+                return Err(format!(
+                    "Galat Argumen: 'rentang' membutuhkan 2 atau 3 argumen, diberikan {}",
+                    args.len()
+                ));
+            }
+            let mulai = butuh_angka(&args[0], "rentang")?;
+            let akhir = butuh_angka(&args[1], "rentang")?;
+            let langkah = if args.len() == 3 {
+                butuh_angka(&args[2], "rentang")?
+            } else {
+                1.0
+            };
+            if langkah == 0.0 {
+                return Err("Galat Argumen: langkah 'rentang' tidak boleh nol".to_string());
+            }
+
+            let mut hasil = Vec::new();
+            let mut nilai = mulai;
+            while (langkah > 0.0 && nilai < akhir) || (langkah < 0.0 && nilai > akhir) {
+                if hasil.len() >= 1_000_000 {
+                    return Err(
+                        "Galat Argumen: 'rentang' menghasilkan terlalu banyak item".to_string()
+                    );
+                }
+                hasil.push(Nilai::Angka(nilai));
+                nilai += langkah;
+            }
+            Nilai::daftar(hasil)
+        }
+        "urutkan" => {
+            butuh(args, 1, "urutkan")?;
+            let isi = match &args[0] {
+                Nilai::Daftar(daftar) => daftar.borrow().clone(),
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'urutkan' membutuhkan daftar, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            };
+
+            if isi.iter().all(|nilai| matches!(nilai, Nilai::Angka(_))) {
+                let mut angka: Vec<f64> = isi
+                    .iter()
+                    .map(|nilai| match nilai {
+                        Nilai::Angka(n) => *n,
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                angka.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                Nilai::daftar(angka.into_iter().map(Nilai::Angka).collect())
+            } else if isi.iter().all(|nilai| matches!(nilai, Nilai::Teks(_))) {
+                let mut teks: Vec<String> = isi
+                    .iter()
+                    .map(|nilai| match nilai {
+                        Nilai::Teks(s) => s.to_string(),
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                teks.sort();
+                Nilai::daftar(teks.into_iter().map(Nilai::teks).collect())
+            } else {
+                return Err(
+                    "Galat Tipe: 'urutkan' hanya mendukung daftar angka atau daftar teks"
+                        .to_string(),
+                );
+            }
+        }
+        "balik" => {
+            butuh(args, 1, "balik")?;
+            match &args[0] {
+                Nilai::Daftar(daftar) => {
+                    let mut isi = daftar.borrow().clone();
+                    isi.reverse();
+                    Nilai::daftar(isi)
+                }
+                Nilai::Teks(teks) => Nilai::teks(teks.chars().rev().collect::<String>()),
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'balik' membutuhkan daftar atau teks, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        "jumlah" => {
+            butuh(args, 1, "jumlah")?;
+            let isi = butuh_daftar_angka(&args[0], "jumlah")?;
+            Nilai::Angka(isi.iter().sum())
+        }
+        "rata_rata" => {
+            butuh(args, 1, "rata_rata")?;
+            let isi = butuh_daftar_angka(&args[0], "rata_rata")?;
+            if isi.is_empty() {
+                return Err(
+                    "Galat Argumen: 'rata_rata' membutuhkan daftar yang tidak kosong".to_string(),
+                );
+            }
+            Nilai::Angka(isi.iter().sum::<f64>() / isi.len() as f64)
+        }
         "potong" => {
             if !(2..=3).contains(&args.len()) {
                 return Err(format!(
@@ -137,21 +265,25 @@ pub fn panggil_bawaan(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                     args.len()
                 ));
             }
-            let teks = butuh_teks(&args[0], "potong")?;
-            let karakter: Vec<char> = teks.chars().collect();
-            let mulai = posisi_arg(&args[1], karakter.len(), "potong")?;
-            let akhir = if args.len() == 3 {
-                posisi_arg(&args[2], karakter.len(), "potong")?
-            } else {
-                karakter.len()
-            };
-            if mulai > akhir {
-                return Err(format!(
-                    "Galat Argumen: posisi mulai ({}) lebih besar dari posisi akhir ({})",
-                    mulai, akhir
-                ));
+
+            match &args[0] {
+                Nilai::Teks(teks) => {
+                    let karakter: Vec<char> = teks.chars().collect();
+                    let (mulai, akhir) = rentang_potong(&args[1..], karakter.len(), "potong")?;
+                    Nilai::teks(karakter[mulai..akhir].iter().collect::<String>())
+                }
+                Nilai::Daftar(daftar) => {
+                    let isi = daftar.borrow();
+                    let (mulai, akhir) = rentang_potong(&args[1..], isi.len(), "potong")?;
+                    Nilai::daftar(isi[mulai..akhir].to_vec())
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'potong' membutuhkan teks atau daftar, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
             }
-            Nilai::teks(karakter[mulai..akhir].iter().collect::<String>())
         }
         "pisah" => {
             butuh(args, 2, "pisah")?;
@@ -190,11 +322,24 @@ pub fn panggil_bawaan(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
         }
         "cari" => {
             butuh(args, 2, "cari")?;
-            let teks = butuh_teks(&args[0], "cari")?;
-            let sub = butuh_teks(&args[1], "cari")?;
-            match teks.find(sub) {
-                Some(byte) => Nilai::Angka(teks[..byte].chars().count() as f64),
-                None => Nilai::Angka(-1.0),
+            match &args[0] {
+                Nilai::Teks(teks) => {
+                    let sub = butuh_teks(&args[1], "cari")?;
+                    match teks.find(sub) {
+                        Some(byte) => Nilai::Angka(teks[..byte].chars().count() as f64),
+                        None => Nilai::Angka(-1.0),
+                    }
+                }
+                Nilai::Daftar(daftar) => {
+                    let posisi = daftar.borrow().iter().position(|item| item == &args[1]);
+                    Nilai::Angka(posisi.map_or(-1.0, |p| p as f64))
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'cari' membutuhkan teks atau daftar, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
             }
         }
         "berisi" => {
@@ -420,6 +565,46 @@ fn butuh_angka(nilai: &Nilai, nama: &str) -> Result<f64, String> {
             lain.tipe()
         )),
     }
+}
+
+fn butuh_daftar_angka(nilai: &Nilai, nama: &str) -> Result<Vec<f64>, String> {
+    match nilai {
+        Nilai::Daftar(daftar) => daftar
+            .borrow()
+            .iter()
+            .map(|item| match item {
+                Nilai::Angka(angka) => Ok(*angka),
+                lain => Err(format!(
+                    "Galat Tipe: '{}' hanya menerima daftar angka, ditemukan '{}'",
+                    nama,
+                    lain.tipe()
+                )),
+            })
+            .collect(),
+        lain => Err(format!(
+            "Galat Tipe: '{}' membutuhkan daftar, bukan '{}'",
+            nama,
+            lain.tipe()
+        )),
+    }
+}
+
+fn rentang_potong(args: &[Nilai], panjang: usize, nama: &str) -> Result<(usize, usize), String> {
+    let mulai = posisi_arg(&args[0], panjang, nama)?;
+    let akhir = if args.len() == 2 {
+        posisi_arg(&args[1], panjang, nama)?
+    } else {
+        panjang
+    };
+
+    if mulai > akhir {
+        return Err(format!(
+            "Galat Argumen: posisi mulai ({}) lebih besar dari posisi akhir ({})",
+            mulai, akhir
+        ));
+    }
+
+    Ok((mulai, akhir))
 }
 
 fn posisi_arg(nilai: &Nilai, panjang: usize, nama: &str) -> Result<usize, String> {

@@ -74,6 +74,7 @@ echo 'cetak("halo dari stdin")' | svara
 
 ```svara
 // komentar satu baris
+# juga komentar satu baris
 /* komentar
    beberapa baris */
 ```
@@ -137,15 +138,15 @@ jika nilai >= 90 {
 }
 ```
 
-Kondisi harus bernilai `benar` atau `salah`; Svara tidak memakai truthiness
-implisit.
+`bila` adalah alias dari `jika`. Kondisi harus bernilai `benar` atau `salah`;
+Svara tidak memakai truthiness implisit.
 
 ### Perulangan
 
 ```svara
-// while
+// while (`selama` adalah alias `ulang`)
 variabel i = 0
-ulang i < 3 {
+selama i < 3 {
     cetak(i)
     i += 1
 }
@@ -199,7 +200,9 @@ angka[-1] += 5
 
 variabel orang = { nama: "Suyy", umur: 20 }
 cetak(orang["nama"])
+cetak(orang.nama)      // akses properti dengan titik
 orang["umur"] = 21
+orang.umur += 1
 
 cetak(panjang(angka)) // 3
 cetak(kunci(orang))   // ["nama", "umur"]
@@ -207,7 +210,9 @@ cetak(nilai(orang))   // ["Suyy", 21]
 ```
 
 Indeks daftar dan teks mendukung angka negatif (dihitung dari akhir). Indeks
-kamus yang tidak ada mengembalikan `kosong`.
+kamus yang tidak ada mengembalikan `kosong`. Kunci kamus juga bisa diakses
+dengan notasi titik, termasuk untuk penugasan dan indeks bersarang
+(`orang.alamat.kota`).
 
 ### Penanganan Galat
 
@@ -247,11 +252,11 @@ Galat dari fungsi yang dipanggil ikut terpropagasi.
 
 | Fungsi                          | Keterangan                          |
 |---------------------------------|-------------------------------------|
-| `potong(teks, mulai[, akhir])`  | Potong berdasarkan indeks karakter  |
+| `potong(x, mulai[, akhir])`     | Potong teks atau daftar             |
 | `pisah(teks, pemisah)`          | Pecah teks menjadi daftar           |
 | `gabung(daftar, pemisah)`       | Gabung daftar menjadi teks          |
 | `ganti(teks, lama, baru)`       | Ganti semua kemunculan              |
-| `cari(teks, sub)`               | Indeks karakter, atau `-1`          |
+| `cari(teks_atau_daftar, x)`     | Indeks karakter/item, atau `-1`     |
 | `berisi(teks, sub)`             | Apakah teks mengandung sub         |
 | `mulai_dengan(teks, awalan)`    | Cek awalan                         |
 | `berakhir_dengan(teks, akhiran)`| Cek akhiran                        |
@@ -284,6 +289,13 @@ Galat dari fungsi yang dipanggil ikut terpropagasi.
 | `hapus(daftar, i)`    | Hapus dan kembalikan item              |
 | `kunci(kamus)`        | Daftar kunci (terurut)                 |
 | `nilai(kamus)`        | Daftar nilai sesuai urutan kunci       |
+| `salin(x)`            | Salinan dalam (deep copy) koleksi      |
+| `ada(x, item)`        | Cek isi daftar, kunci kamus, substring |
+| `rentang(a, b[, c])`  | Daftar angka dari `a` sampai sebelum `b` |
+| `urutkan(daftar)`     | Salinan terurut (angka atau teks)      |
+| `balik(x)`            | Salinan terbalik dari daftar/teks      |
+| `jumlah(daftar)`      | Jumlah seluruh angka                   |
+| `rata_rata(daftar)`   | Rata-rata angka                        |
 
 ## Modul
 

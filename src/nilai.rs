@@ -31,6 +31,24 @@ impl Nilai {
         Nilai::Kamus(Rc::new(RefCell::new(isi)))
     }
 
+    /// Salinan dalam (deep copy) untuk koleksi, sehingga hasilnya tidak lagi
+    /// berbagi isi dengan nilai asal.
+    pub fn salin(&self) -> Nilai {
+        match self {
+            Nilai::Daftar(daftar) => {
+                Nilai::daftar(daftar.borrow().iter().map(Nilai::salin).collect())
+            }
+            Nilai::Kamus(kamus) => Nilai::kamus(
+                kamus
+                    .borrow()
+                    .iter()
+                    .map(|(kunci, nilai)| (kunci.clone(), nilai.salin()))
+                    .collect(),
+            ),
+            lain => lain.clone(),
+        }
+    }
+
     pub fn tipe(&self) -> &'static str {
         match self {
             Nilai::Angka(_) => "angka",

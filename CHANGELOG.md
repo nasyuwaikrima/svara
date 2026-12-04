@@ -15,8 +15,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 - `hentikan`, `lanjut`, dan rantai `selainnya jika`.
 - Daftar `[...]`, kamus `{...}`, indeks, indeks negatif, dan indeks bersarang.
 - Penugasan indeks dan penugasan compound pada indeks.
+- Akses properti kamus dengan notasi titik (`orang.nama`, `orang.alamat.kota`).
+- Komentar pagar `#` selain `//` dan `/* ... */`.
+- Alias `bila` untuk `jika` dan `selama` untuk `ulang`.
 - Penanganan galat `coba` / `tangkap` / `lempar`.
 - Pustaka bawaan teks, matematika, koleksi, konversi, waktu, dan angka acak.
+- Bantuan koleksi `salin`, `ada`, `rentang`, `urutkan`, `balik`, `jumlah`,
+  dan `rata_rata`; `potong` dan `cari` kini juga menerima daftar.
 - Modul `svara:berkas` diperluas: tambah, hapus, dan daftar berkas.
 - REPL interaktif dengan state persisten dan prompt multi-baris.
 - Opsi CLI `--help`, `--version`, serta mode baca program dari stdin.

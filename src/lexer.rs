@@ -67,7 +67,15 @@ impl Lexer {
                     );
                     self.maju();
                 }
-                // Komentar satu baris (//)
+                // Komentar satu baris (//) dan shebang/komentar pagar (#)
+                '#' => {
+                    while let Some(c) = self.intip() {
+                        if c == '\n' {
+                            break;
+                        }
+                        self.maju();
+                    }
+                }
                 '/' if self.intip_berikutnya() == Some('/') => {
                     while let Some(c) = self.intip() {
                         if c == '\n' {
@@ -206,6 +214,10 @@ impl Lexer {
                 ',' => {
                     self.maju();
                     self.dorong(&mut daftar_token, JenisToken::Koma, awal_baris, awal_kolom);
+                }
+                '.' => {
+                    self.maju();
+                    self.dorong(&mut daftar_token, JenisToken::Titik, awal_baris, awal_kolom);
                 }
                 ':' => {
                     self.maju();
@@ -405,9 +417,9 @@ impl Lexer {
                         "tetap" => JenisToken::Tetap,
                         "variabel" => JenisToken::Variabel,
                         "fungsi" => JenisToken::Fungsi,
-                        "jika" => JenisToken::Jika,
+                        "jika" | "bila" => JenisToken::Jika,
                         "selainnya" => JenisToken::Selainnya,
-                        "ulang" => JenisToken::Ulang,
+                        "ulang" | "selama" => JenisToken::Ulang,
                         "untuk" => JenisToken::Untuk,
                         "dalam" => JenisToken::Dalam,
                         "kembali" => JenisToken::Kembali,

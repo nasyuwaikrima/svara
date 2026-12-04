@@ -456,14 +456,27 @@ impl Parser {
     fn urai_postfix(&mut self) -> Result<Ekspresi, Galat> {
         let mut expr = self.urai_primer()?;
 
-        while self.intip().jenis == JenisToken::KurungSikuBuka {
-            self.maju();
-            let indeks = self.urai_ekspresi()?;
-            self.harapkan(JenisToken::KurungSikuTutup, "Diharapkan ']' penutup indeks")?;
-            expr = Ekspresi::Indeks {
-                objek: Box::new(expr),
-                indeks: Box::new(indeks),
-            };
+        loop {
+            match self.intip().jenis {
+                JenisToken::KurungSikuBuka => {
+                    self.maju();
+                    let indeks = self.urai_ekspresi()?;
+                    self.harapkan(JenisToken::KurungSikuTutup, "Diharapkan ']' penutup indeks")?;
+                    expr = Ekspresi::Indeks {
+                        objek: Box::new(expr),
+                        indeks: Box::new(indeks),
+                    };
+                }
+                JenisToken::Titik => {
+                    self.maju();
+                    let nama = self.ambil_identitas("Diharapkan nama properti setelah '.'")?;
+                    expr = Ekspresi::Indeks {
+                        objek: Box::new(expr),
+                        indeks: Box::new(Ekspresi::Teks(nama)),
+                    };
+                }
+                _ => break,
+            }
         }
 
         Ok(expr)

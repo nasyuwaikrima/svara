@@ -55,6 +55,7 @@ pub enum JenisToken {
     KurawalBuka,
     KurawalTutup,
     Koma,
+    Titik,
     TitikDua,
     TitikKoma,
 

@@ -219,6 +219,23 @@ fn kamus_kunci_dan_nilai() {
 }
 
 #[test]
+fn akses_properti_titik_dan_komentar_pagar() {
+    let hasil = jalankan(
+        "titik",
+        "# komentar pagar\n\
+         variabel orang = { nama: \"Suyy\", umur: 20, alamat: { kota: \"Jakarta\" } }\n\
+         cetak(orang.nama, orang.umur, orang.alamat.kota)\n\
+         orang.umur += 1\n\
+         orang.kota = \"Bandung\"\n\
+         cetak(orang.umur, orang.kota)\n\
+         cetak({ a: 1 }.a, 1.5 + 2.5)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "Suyy 20 Jakarta\n21 Bandung\n1 4\n");
+}
+
+#[test]
 fn untuk_dalam_koleksi() {
     let hasil = jalankan(
         "untuk_koleksi",
@@ -251,6 +268,53 @@ fn fungsi_bawaan_koleksi_dan_teks() {
     assert_eq!(
         teks(&hasil.stdout),
         "[1, 3] 2 [1, 3]\nhalo [\"a\", \"b\"] a-b\n2 benar HALO\n3 1024 5 3 7\nangka teks daftar kamus 3.5\n"
+    );
+}
+
+#[test]
+fn alias_bila_dan_selama() {
+    let hasil = jalankan(
+        "alias",
+        "variabel i = 0\n\
+         selama i < 3 {\n\
+             bila i == 1 { cetak(\"satu\") } selainnya { cetak(i) }\n\
+             i += 1\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "0\nsatu\n2\n");
+}
+
+#[test]
+fn bantuan_koleksi_rentang_urut_dan_salin() {
+    let hasil = jalankan(
+        "bantuan_koleksi",
+        "cetak(rentang(0, 5), rentang(5, 0, -2), rentang(0, 1, 0.5))\n\
+         cetak(urutkan([3, 1, 2]), urutkan([\"b\", \"a\"]))\n\
+         cetak(balik([1, 2, 3]), balik(\"abc\"))\n\
+         cetak(jumlah([1, 2, 3]), rata_rata([1, 2, 3, 4]))\n\
+         cetak(ada([1, 2], 2), ada({a: 1}, \"a\"), ada(\"halo\", \"al\"))\n\
+         cetak(cari([10, 20], 20), cari(\"halo\", \"lo\"))\n\
+         cetak(potong([1, 2, 3, 4], 1, 3), potong([1, 2, 3], -2))\n\
+         variabel a = [[1, 2], {x: 3}]\n\
+         variabel b = salin(a)\n\
+         b[0][0] = 99\n\
+         b[1].x = 100\n\
+         cetak(a, b)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "[0, 1, 2, 3, 4] [5, 3, 1] [0, 0.5]\n\
+         [1, 2, 3] [\"a\", \"b\"]\n\
+         [3, 2, 1] cba\n\
+         6 2.5\n\
+         benar benar benar\n\
+         1 2\n\
+         [2, 3] [2, 3]\n\
+         [[1, 2], {\"x\": 3}] [[99, 2], {\"x\": 100}]\n"
     );
 }
 
