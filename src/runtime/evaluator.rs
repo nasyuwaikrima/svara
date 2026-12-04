@@ -5,17 +5,12 @@ use crate::diagnostik::Galat;
 use crate::runtime::bawaan::{
     jalankan_modul_berkas, jalankan_server_http, panggil_bawaan, tulis_stdout,
 };
+use crate::runtime::lingkungan::Lingkungan;
 use crate::runtime::nilai::Nilai;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-
-#[derive(Clone)]
-struct EntriMemori {
-    nilai: Nilai,
-    konstan: bool,
-}
 
 #[derive(Clone)]
 struct DefinisiFungsi {
@@ -31,7 +26,7 @@ enum KontrolAlur {
 }
 
 pub struct Evaluator {
-    tumpukan_scope: Vec<HashMap<String, EntriMemori>>,
+    lingkungan: Lingkungan,
     daftar_fungsi: HashMap<String, Rc<DefinisiFungsi>>,
     modul_aktif: HashSet<String>,
     tumpukan_modul: Vec<PathBuf>,
@@ -42,7 +37,7 @@ impl Evaluator {
     pub fn baru() -> Self {
         let jalur_dasar = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         Self {
-            tumpukan_scope: vec![HashMap::new()],
+            lingkungan: Lingkungan::baru(),
             daftar_fungsi: HashMap::new(),
             modul_aktif: HashSet::new(),
             tumpukan_modul: vec![jalur_dasar],
@@ -182,9 +177,9 @@ impl Evaluator {
     /// Dipakai untuk blok `jika`/`selainnya`/`ulang` agar variabel yang
     /// dideklarasikan di dalam blok tidak bocor ke luar.
     fn eksekusi_blok_berscope(&mut self, blok: &[Pernyataan]) -> Result<KontrolAlur, String> {
-        self.tumpukan_scope.push(HashMap::new());
+        self.lingkungan.dorong_scope();
         let hasil = self.eksekusi_blok(blok);
-        self.tumpukan_scope.pop();
+        self.lingkungan.buang_scope();
         hasil
     }
 
@@ -208,46 +203,15 @@ impl Evaluator {
             },
             Pernyataan::DeklarasiTetap { nama, nilai } => {
                 let hasil = self.evaluasi_ekspresi(nilai)?;
-                if let Some(scope_aktif) = self.tumpukan_scope.last_mut() {
-                    scope_aktif.insert(
-                        nama.clone(),
-                        EntriMemori {
-                            nilai: hasil,
-                            konstan: true,
-                        },
-                    );
-                }
+                self.lingkungan.deklarasikan(nama, hasil, true);
             }
             Pernyataan::DeklarasiVariabel { nama, nilai } => {
                 let hasil = self.evaluasi_ekspresi(nilai)?;
-                if let Some(scope_aktif) = self.tumpukan_scope.last_mut() {
-                    scope_aktif.insert(
-                        nama.clone(),
-                        EntriMemori {
-                            nilai: hasil,
-                            konstan: false,
-                        },
-                    );
-                }
+                self.lingkungan.deklarasikan(nama, hasil, false);
             }
             Pernyataan::UbahVariabel { nama, nilai } => {
                 let hasil = self.evaluasi_ekspresi(nilai)?;
-                for scope in self.tumpukan_scope.iter_mut().rev() {
-                    if let Some(entri) = scope.get_mut(nama) {
-                        if entri.konstan {
-                            return Err(format!(
-                                "Galat Memori: Tidak dapat mengubah nilai konstanta 'tetap {}'!",
-                                nama
-                            ));
-                        }
-                        entri.nilai = hasil;
-                        return Ok(KontrolAlur::Normal);
-                    }
-                }
-                return Err(format!(
-                    "Galat Memori: Variabel '{}' belum dideklarasikan!",
-                    nama
-                ));
+                self.lingkungan.ubah(nama, hasil)?;
             }
             Pernyataan::UbahIndeks {
                 objek,
@@ -326,14 +290,14 @@ impl Evaluator {
                 langkah,
                 blok,
             } => {
-                self.tumpukan_scope.push(HashMap::new());
+                self.lingkungan.dorong_scope();
                 let hasil = self.eksekusi_untuk(
                     inisialisasi.as_deref(),
                     kondisi.as_ref(),
                     langkah.as_deref(),
                     blok,
                 );
-                self.tumpukan_scope.pop();
+                self.lingkungan.buang_scope();
                 return hasil;
             }
             Pernyataan::UntukDalam {
@@ -345,9 +309,9 @@ impl Evaluator {
                 let nilai = self.evaluasi_ekspresi(iterable)?;
                 let item = self.item_iterasi(nilai)?;
 
-                self.tumpukan_scope.push(HashMap::new());
+                self.lingkungan.dorong_scope();
                 let hasil = self.eksekusi_untuk_dalam(nama, nama_indeks.as_deref(), item, blok);
-                self.tumpukan_scope.pop();
+                self.lingkungan.buang_scope();
                 return hasil;
             }
             Pernyataan::Hentikan => return Ok(KontrolAlur::Hentikan),
@@ -359,18 +323,11 @@ impl Evaluator {
             } => match self.eksekusi_blok_berscope(blok) {
                 Ok(kontrol) => return Ok(kontrol),
                 Err(pesan) => {
-                    self.tumpukan_scope.push(HashMap::new());
-                    if let Some(scope) = self.tumpukan_scope.last_mut() {
-                        scope.insert(
-                            nama_galat.clone(),
-                            EntriMemori {
-                                nilai: Nilai::teks(pesan),
-                                konstan: false,
-                            },
-                        );
-                    }
+                    self.lingkungan.dorong_scope();
+                    self.lingkungan
+                        .deklarasikan(nama_galat, Nilai::teks(pesan), false);
                     let hasil = self.eksekusi_blok_berscope(blok_tangkap);
-                    self.tumpukan_scope.pop();
+                    self.lingkungan.buang_scope();
                     return hasil;
                 }
             },
@@ -454,23 +411,10 @@ impl Evaluator {
         blok: &[Pernyataan],
     ) -> Result<KontrolAlur, String> {
         for (indeks, nilai) in item.into_iter().enumerate() {
-            if let Some(scope) = self.tumpukan_scope.last_mut() {
-                scope.insert(
-                    nama.to_string(),
-                    EntriMemori {
-                        nilai,
-                        konstan: false,
-                    },
-                );
-                if let Some(nama_indeks) = nama_indeks {
-                    scope.insert(
-                        nama_indeks.to_string(),
-                        EntriMemori {
-                            nilai: Nilai::Angka(indeks as f64),
-                            konstan: false,
-                        },
-                    );
-                }
+            self.lingkungan.deklarasikan(nama, nilai, false);
+            if let Some(nama_indeks) = nama_indeks {
+                self.lingkungan
+                    .deklarasikan(nama_indeks, Nilai::Angka(indeks as f64), false);
             }
 
             match self.eksekusi_blok_berscope(blok)? {
@@ -500,12 +444,7 @@ impl Evaluator {
     }
 
     fn cari_variabel(&self, nama: &str) -> Option<Nilai> {
-        for scope in self.tumpukan_scope.iter().rev() {
-            if let Some(entri) = scope.get(nama) {
-                return Some(entri.nilai.clone());
-            }
-        }
-        None
+        self.lingkungan.cari(nama)
     }
 
     fn panggil_fungsi_pengguna(
@@ -528,20 +467,12 @@ impl Evaluator {
             ));
         }
 
-        let mut scope_lokal = HashMap::new();
+        self.lingkungan.dorong_scope();
         for (param, val) in definisi.parameter.iter().zip(nilai_argumen) {
-            scope_lokal.insert(
-                param.clone(),
-                EntriMemori {
-                    nilai: val,
-                    konstan: false,
-                },
-            );
+            self.lingkungan.deklarasikan(param, val, false);
         }
-
-        self.tumpukan_scope.push(scope_lokal);
         let hasil_eksekusi = self.eksekusi_blok(definisi.blok.as_slice());
-        self.tumpukan_scope.pop();
+        self.lingkungan.buang_scope();
 
         match hasil_eksekusi? {
             KontrolAlur::Kembali(val) => Ok(val),
