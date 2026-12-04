@@ -3,8 +3,10 @@ pub enum Ekspresi {
     Angka(f64),
     Teks(String),
     Logika(bool),
+    Kosong,
     Identitas(String),
     Negasi(Box<Ekspresi>),
+    Tidak(Box<Ekspresi>),
     OperasiBiner {
         kiri: Box<Ekspresi>,
         operator: OperatorBiner,
@@ -22,10 +24,15 @@ pub enum OperatorBiner {
     Kurang,
     Kali,
     Bagi,
+    Modulo,
     SamaSama,
     TidakSama,
     LebihBesar,
     LebihKecil,
+    LebihBesarSama,
+    LebihKecilSama,
+    Dan,
+    Atau,
 }
 
 #[derive(Debug, Clone)]

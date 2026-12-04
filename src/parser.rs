@@ -18,12 +18,6 @@ impl Parser {
             .unwrap_or_else(|| self.tokens.last().unwrap())
     }
 
-    fn intip_berikutnya(&self) -> &Token {
-        self.tokens
-            .get(self.posisi + 1)
-            .unwrap_or_else(|| self.tokens.last().unwrap())
-    }
-
     fn maju(&mut self) -> Token {
         let tok = self.intip().clone();
         if self.posisi < self.tokens.len() - 1 {
@@ -150,24 +144,44 @@ impl Parser {
                     Ok(Pernyataan::Kembali(Some(nilai)))
                 }
             }
-            JenisToken::Identitas(_) => {
-                if self.intip_berikutnya().jenis == JenisToken::KurungBuka {
-                    let expr = self.urai_ekspresi()?;
-                    Ok(Pernyataan::Ekspresi(expr))
+            _ => self.urai_pernyataan_ekspresi(),
+        }
+    }
+
+    /// Mengurai pernyataan yang diawali ekspresi, termasuk penugasan
+    /// (`x = ...`, `x += ...`, dan nanti penugasan indeks).
+    fn urai_pernyataan_ekspresi(&mut self) -> Result<Pernyataan, Galat> {
+        let target = self.urai_ekspresi()?;
+
+        let operator = match self.intip().jenis {
+            JenisToken::SamaDengan => None,
+            JenisToken::TambahSama => Some(OperatorBiner::Tambah),
+            JenisToken::KurangSama => Some(OperatorBiner::Kurang),
+            JenisToken::KaliSama => Some(OperatorBiner::Kali),
+            JenisToken::BagiSama => Some(OperatorBiner::Bagi),
+            JenisToken::ModuloSama => Some(OperatorBiner::Modulo),
+            _ => return Ok(Pernyataan::Ekspresi(target)),
+        };
+        let tok = self.maju();
+        let nilai = self.urai_ekspresi()?;
+
+        match target {
+            Ekspresi::Identitas(nama) => {
+                let nilai = if let Some(op) = operator {
+                    Ekspresi::OperasiBiner {
+                        kiri: Box::new(Ekspresi::Identitas(nama.clone())),
+                        operator: op,
+                        kanan: Box::new(nilai),
+                    }
                 } else {
-                    let nama = self.ambil_identitas("Nama variabel tidak valid")?;
-                    self.harapkan(
-                        JenisToken::SamaDengan,
-                        "Perintah tidak dikenal atau kurang '='",
-                    )?;
-                    let nilai = self.urai_ekspresi()?;
-                    Ok(Pernyataan::UbahVariabel { nama, nilai })
-                }
+                    nilai
+                };
+                Ok(Pernyataan::UbahVariabel { nama, nilai })
             }
             _ => Err(Galat::sintaks(
-                format!("Pernyataan tidak terduga '{:?}'", self.intip().jenis),
-                self.intip().baris,
-                self.intip().kolom,
+                "Target penugasan harus berupa variabel",
+                tok.baris,
+                tok.kolom,
             )),
         }
     }
@@ -193,26 +207,55 @@ impl Parser {
     }
 
     fn urai_ekspresi(&mut self) -> Result<Ekspresi, Galat> {
-        self.urai_perbandingan()
+        self.urai_atau()
+    }
+
+    fn urai_atau(&mut self) -> Result<Ekspresi, Galat> {
+        let mut kiri = self.urai_dan()?;
+
+        while self.intip().jenis == JenisToken::Atau {
+            self.maju();
+            let kanan = self.urai_dan()?;
+            kiri = Ekspresi::OperasiBiner {
+                kiri: Box::new(kiri),
+                operator: OperatorBiner::Atau,
+                kanan: Box::new(kanan),
+            };
+        }
+
+        Ok(kiri)
+    }
+
+    fn urai_dan(&mut self) -> Result<Ekspresi, Galat> {
+        let mut kiri = self.urai_perbandingan()?;
+
+        while self.intip().jenis == JenisToken::Dan {
+            self.maju();
+            let kanan = self.urai_perbandingan()?;
+            kiri = Ekspresi::OperasiBiner {
+                kiri: Box::new(kiri),
+                operator: OperatorBiner::Dan,
+                kanan: Box::new(kanan),
+            };
+        }
+
+        Ok(kiri)
     }
 
     fn urai_perbandingan(&mut self) -> Result<Ekspresi, Galat> {
         let mut kiri = self.urai_penjumlahan()?;
 
-        while matches!(
-            self.intip().jenis,
-            JenisToken::SamaSama
-                | JenisToken::TidakSama
-                | JenisToken::LebihBesar
-                | JenisToken::LebihKecil
-        ) {
-            let op = match self.maju().jenis {
+        loop {
+            let op = match self.intip().jenis {
                 JenisToken::SamaSama => OperatorBiner::SamaSama,
                 JenisToken::TidakSama => OperatorBiner::TidakSama,
                 JenisToken::LebihBesar => OperatorBiner::LebihBesar,
                 JenisToken::LebihKecil => OperatorBiner::LebihKecil,
-                _ => unreachable!(),
+                JenisToken::LebihBesarSama => OperatorBiner::LebihBesarSama,
+                JenisToken::LebihKecilSama => OperatorBiner::LebihKecilSama,
+                _ => break,
             };
+            self.maju();
             let kanan = self.urai_penjumlahan()?;
             kiri = Ekspresi::OperasiBiner {
                 kiri: Box::new(kiri),
@@ -247,10 +290,14 @@ impl Parser {
     fn urai_perkalian(&mut self) -> Result<Ekspresi, Galat> {
         let mut kiri = self.urai_primer()?;
 
-        while matches!(self.intip().jenis, JenisToken::Kali | JenisToken::Bagi) {
+        while matches!(
+            self.intip().jenis,
+            JenisToken::Kali | JenisToken::Bagi | JenisToken::Modulo
+        ) {
             let op = match self.maju().jenis {
                 JenisToken::Kali => OperatorBiner::Kali,
                 JenisToken::Bagi => OperatorBiner::Bagi,
+                JenisToken::Modulo => OperatorBiner::Modulo,
                 _ => unreachable!(),
             };
             let kanan = self.urai_primer()?;
@@ -271,6 +318,7 @@ impl Parser {
             JenisToken::Teks(s) => Ok(Ekspresi::Teks(s)),
             JenisToken::Benar => Ok(Ekspresi::Logika(true)),
             JenisToken::Salah => Ok(Ekspresi::Logika(false)),
+            JenisToken::Kosong => Ok(Ekspresi::Kosong),
             JenisToken::Identitas(nama) => {
                 if self.intip().jenis == JenisToken::KurungBuka {
                     self.maju();
@@ -299,6 +347,10 @@ impl Parser {
                 Ok(Ekspresi::Negasi(Box::new(operand)))
             }
             JenisToken::Tambah => self.urai_primer(),
+            JenisToken::Tidak => {
+                let operand = self.urai_primer()?;
+                Ok(Ekspresi::Tidak(Box::new(operand)))
+            }
             JenisToken::KurungBuka => {
                 let expr = self.urai_ekspresi()?;
                 self.harapkan(JenisToken::KurungTutup, "Diharapkan ')' penutup ekspresi")?;

@@ -236,6 +236,11 @@ impl Evaluator {
             Ekspresi::Angka(n) => Ok(Nilai::Angka(*n)),
             Ekspresi::Teks(s) => Ok(Nilai::teks(s)),
             Ekspresi::Logika(b) => Ok(Nilai::Logika(*b)),
+            Ekspresi::Kosong => Ok(Nilai::Kosong),
+            Ekspresi::Tidak(ekspresi) => match self.evaluasi_ekspresi(ekspresi)? {
+                Nilai::Logika(b) => Ok(Nilai::Logika(!b)),
+                _ => Err("Galat Tipe: Operator 'tidak' membutuhkan nilai logika".to_string()),
+            },
             Ekspresi::Negasi(ekspresi) => match self.evaluasi_ekspresi(ekspresi)? {
                 Nilai::Angka(n) => Ok(Nilai::Angka(-n)),
                 _ => Err("Galat Tipe: Operator minus hanya dapat digunakan pada angka".to_string()),
@@ -306,8 +311,43 @@ impl Evaluator {
                 operator,
                 kanan,
             } => {
+                // Operator logika memakai evaluasi hubung-singkat (short-circuit).
+                if matches!(operator, OperatorBiner::Dan | OperatorBiner::Atau) {
+                    let kiri_benar = match self.evaluasi_ekspresi(kiri)? {
+                        Nilai::Logika(b) => b,
+                        _ => {
+                            return Err(
+                                "Galat Tipe: Operator 'dan'/'atau' membutuhkan nilai logika"
+                                    .to_string(),
+                            );
+                        }
+                    };
+
+                    let berhenti = match operator {
+                        OperatorBiner::Dan => !kiri_benar,
+                        OperatorBiner::Atau => kiri_benar,
+                        _ => unreachable!(),
+                    };
+                    if berhenti {
+                        return Ok(Nilai::Logika(kiri_benar));
+                    }
+
+                    return match self.evaluasi_ekspresi(kanan)? {
+                        Nilai::Logika(b) => Ok(Nilai::Logika(b)),
+                        _ => Err("Galat Tipe: Operator 'dan'/'atau' membutuhkan nilai logika"
+                            .to_string()),
+                    };
+                }
+
                 let val_kiri = self.evaluasi_ekspresi(kiri)?;
                 let val_kanan = self.evaluasi_ekspresi(kanan)?;
+
+                if matches!(operator, OperatorBiner::SamaSama) {
+                    return Ok(Nilai::Logika(val_kiri == val_kanan));
+                }
+                if matches!(operator, OperatorBiner::TidakSama) {
+                    return Ok(Nilai::Logika(val_kiri != val_kanan));
+                }
 
                 match (val_kiri, operator, val_kanan) {
                     (Nilai::Angka(a), OperatorBiner::Tambah, Nilai::Angka(b)) => {
@@ -326,35 +366,42 @@ impl Evaluator {
                             Ok(Nilai::Angka(a / b))
                         }
                     }
+                    (Nilai::Angka(a), OperatorBiner::Modulo, Nilai::Angka(b)) => {
+                        if b == 0.0 {
+                            Err("Galat Matematika: Modulo dengan nol!".to_string())
+                        } else {
+                            Ok(Nilai::Angka(a % b))
+                        }
+                    }
                     (Nilai::Angka(a), OperatorBiner::LebihBesar, Nilai::Angka(b)) => {
                         Ok(Nilai::Logika(a > b))
                     }
                     (Nilai::Angka(a), OperatorBiner::LebihKecil, Nilai::Angka(b)) => {
                         Ok(Nilai::Logika(a < b))
                     }
-                    (Nilai::Angka(a), OperatorBiner::SamaSama, Nilai::Angka(b)) => {
-                        Ok(Nilai::Logika(a == b))
+                    (Nilai::Angka(a), OperatorBiner::LebihBesarSama, Nilai::Angka(b)) => {
+                        Ok(Nilai::Logika(a >= b))
                     }
-                    (Nilai::Angka(a), OperatorBiner::TidakSama, Nilai::Angka(b)) => {
-                        Ok(Nilai::Logika(a != b))
+                    (Nilai::Angka(a), OperatorBiner::LebihKecilSama, Nilai::Angka(b)) => {
+                        Ok(Nilai::Logika(a <= b))
+                    }
+                    (Nilai::Teks(a), OperatorBiner::LebihBesar, Nilai::Teks(b)) => {
+                        Ok(Nilai::Logika(a > b))
+                    }
+                    (Nilai::Teks(a), OperatorBiner::LebihKecil, Nilai::Teks(b)) => {
+                        Ok(Nilai::Logika(a < b))
+                    }
+                    (Nilai::Teks(a), OperatorBiner::LebihBesarSama, Nilai::Teks(b)) => {
+                        Ok(Nilai::Logika(a >= b))
+                    }
+                    (Nilai::Teks(a), OperatorBiner::LebihKecilSama, Nilai::Teks(b)) => {
+                        Ok(Nilai::Logika(a <= b))
                     }
                     (Nilai::Teks(a), OperatorBiner::Tambah, b) => {
                         Ok(Nilai::teks(format!("{}{}", a, b)))
                     }
                     (a, OperatorBiner::Tambah, Nilai::Teks(b)) => {
                         Ok(Nilai::teks(format!("{}{}", a, b)))
-                    }
-                    (Nilai::Teks(a), OperatorBiner::SamaSama, Nilai::Teks(b)) => {
-                        Ok(Nilai::Logika(a == b))
-                    }
-                    (Nilai::Teks(a), OperatorBiner::TidakSama, Nilai::Teks(b)) => {
-                        Ok(Nilai::Logika(a != b))
-                    }
-                    (Nilai::Logika(a), OperatorBiner::SamaSama, Nilai::Logika(b)) => {
-                        Ok(Nilai::Logika(a == b))
-                    }
-                    (Nilai::Logika(a), OperatorBiner::TidakSama, Nilai::Logika(b)) => {
-                        Ok(Nilai::Logika(a != b))
                     }
                     _ => Err(
                         "Galat Tipe: Operasi tidak didukung antar tipe data tersebut".to_string(),

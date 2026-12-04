@@ -75,6 +75,45 @@ fn galat_sintaks_menampilkan_posisi() {
 }
 
 #[test]
+fn operator_logika_dan_perbandingan() {
+    let hasil = jalankan(
+        "operator",
+        "cetak(7 % 4, 7 >= 7, 6 <= 5, 2 != 3)\n\
+         cetak(benar dan salah, benar atau salah, tidak salah)\n\
+         cetak(kosong == kosong, kosong == 0)\n\
+         cetak(tidak (1 > 2) && (3 >= 3) || salah)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "3 benar salah benar\nsalah benar benar\nbenar salah\nbenar\n"
+    );
+}
+
+#[test]
+fn penugasan_compound() {
+    let hasil = jalankan(
+        "compound",
+        "variabel x = 7\nx += 3\ncetak(x)\nx *= 2\ncetak(x)\nx -= 4\ncetak(x)\nx /= 2\ncetak(x)\nx %= 4\ncetak(x)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "10\n20\n16\n8\n0\n");
+}
+
+#[test]
+fn escape_teks_dan_komentar_blok() {
+    let hasil = jalankan(
+        "escape",
+        "/* komentar\n   blok */\ncetak(\"baris1\\nbaris2\\t\\\"kutip\\\"\")\ncetak(1_000_000)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "baris1\nbaris2\t\"kutip\"\n1000000\n");
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("halo.svr")

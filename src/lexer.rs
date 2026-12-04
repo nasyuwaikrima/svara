@@ -38,6 +38,14 @@ impl Lexer {
         ch
     }
 
+    fn dorong(&self, daftar: &mut Vec<Token>, jenis: JenisToken, baris: usize, kolom: usize) {
+        daftar.push(Token {
+            jenis,
+            baris,
+            kolom,
+        });
+    }
+
     pub fn tokenisasi(&mut self) -> Result<Vec<Token>, Galat> {
         let mut daftar_token = Vec::new();
 
@@ -51,11 +59,12 @@ impl Lexer {
                     self.maju();
                 }
                 '\n' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::AkhirBaris,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::AkhirBaris,
+                        awal_baris,
+                        awal_kolom,
+                    );
                     self.maju();
                 }
                 // Komentar satu baris (//)
@@ -67,128 +76,177 @@ impl Lexer {
                         self.maju();
                     }
                 }
+                // Komentar blok (/* ... */)
+                '/' if self.intip_berikutnya() == Some('*') => {
+                    self.maju();
+                    self.maju();
+                    let mut tertutup = false;
+                    while let Some(c) = self.intip() {
+                        if c == '*' && self.intip_berikutnya() == Some('/') {
+                            self.maju();
+                            self.maju();
+                            tertutup = true;
+                            break;
+                        }
+                        self.maju();
+                    }
+                    if !tertutup {
+                        return Err(Galat::leksikal(
+                            "Komentar blok tidak ditutup '*/'",
+                            awal_baris,
+                            awal_kolom,
+                        ));
+                    }
+                }
                 // Operator & Tanda Baca
                 '+' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::Tambah,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    let jenis = if self.intip() == Some('=') {
+                        self.maju();
+                        JenisToken::TambahSama
+                    } else {
+                        JenisToken::Tambah
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
                 }
                 '-' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::Kurang,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    let jenis = if self.intip() == Some('=') {
+                        self.maju();
+                        JenisToken::KurangSama
+                    } else {
+                        JenisToken::Kurang
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
                 }
                 '*' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::Kali,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    let jenis = if self.intip() == Some('=') {
+                        self.maju();
+                        JenisToken::KaliSama
+                    } else {
+                        JenisToken::Kali
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
                 }
                 '/' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::Bagi,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    let jenis = if self.intip() == Some('=') {
+                        self.maju();
+                        JenisToken::BagiSama
+                    } else {
+                        JenisToken::Bagi
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
+                }
+                '%' => {
+                    self.maju();
+                    let jenis = if self.intip() == Some('=') {
+                        self.maju();
+                        JenisToken::ModuloSama
+                    } else {
+                        JenisToken::Modulo
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
                 }
                 '(' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::KurungBuka,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::KurungBuka,
+                        awal_baris,
+                        awal_kolom,
+                    );
                 }
                 ')' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::KurungTutup,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::KurungTutup,
+                        awal_baris,
+                        awal_kolom,
+                    );
                 }
                 '{' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::KurawalBuka,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::KurawalBuka,
+                        awal_baris,
+                        awal_kolom,
+                    );
                 }
                 '}' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::KurawalTutup,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::KurawalTutup,
+                        awal_baris,
+                        awal_kolom,
+                    );
                 }
                 ',' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::Koma,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    self.dorong(&mut daftar_token, JenisToken::Koma, awal_baris, awal_kolom);
                 }
                 ':' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::TitikDua,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::TitikDua,
+                        awal_baris,
+                        awal_kolom,
+                    );
                 }
                 '>' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::LebihBesar,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    let jenis = if self.intip() == Some('=') {
+                        self.maju();
+                        JenisToken::LebihBesarSama
+                    } else {
+                        JenisToken::LebihBesar
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
                 }
                 '<' => {
-                    daftar_token.push(Token {
-                        jenis: JenisToken::LebihKecil,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
                     self.maju();
+                    let jenis = if self.intip() == Some('=') {
+                        self.maju();
+                        JenisToken::LebihKecilSama
+                    } else {
+                        JenisToken::LebihKecil
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
                 }
                 '=' => {
                     self.maju();
-                    if self.intip() == Some('=') {
+                    let jenis = if self.intip() == Some('=') {
                         self.maju();
-                        daftar_token.push(Token {
-                            jenis: JenisToken::SamaSama,
-                            baris: awal_baris,
-                            kolom: awal_kolom,
-                        });
+                        JenisToken::SamaSama
                     } else {
-                        daftar_token.push(Token {
-                            jenis: JenisToken::SamaDengan,
-                            baris: awal_baris,
-                            kolom: awal_kolom,
-                        });
-                    }
+                        JenisToken::SamaDengan
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
                 }
-                '!' if self.intip_berikutnya() == Some('=') => {
+                '!' => {
+                    self.maju();
+                    let jenis = if self.intip() == Some('=') {
+                        self.maju();
+                        JenisToken::TidakSama
+                    } else {
+                        JenisToken::Tidak
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
+                }
+                '&' if self.intip_berikutnya() == Some('&') => {
                     self.maju();
                     self.maju();
-                    daftar_token.push(Token {
-                        jenis: JenisToken::TidakSama,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
+                    self.dorong(&mut daftar_token, JenisToken::Dan, awal_baris, awal_kolom);
+                }
+                '|' if self.intip_berikutnya() == Some('|') => {
+                    self.maju();
+                    self.maju();
+                    self.dorong(&mut daftar_token, JenisToken::Atau, awal_baris, awal_kolom);
                 }
                 // Teks / String ("...")
                 '"' => {
@@ -197,13 +255,56 @@ impl Lexer {
                     let mut tertutup = false;
 
                     while let Some(c) = self.intip() {
-                        if c == '"' {
-                            self.maju();
-                            tertutup = true;
-                            break;
+                        match c {
+                            '"' => {
+                                self.maju();
+                                tertutup = true;
+                                break;
+                            }
+                            '\\' => {
+                                let baris_escape = self.baris;
+                                let kolom_escape = self.kolom;
+                                self.maju();
+                                match self.intip() {
+                                    Some('n') => {
+                                        isi_teks.push('\n');
+                                        self.maju();
+                                    }
+                                    Some('t') => {
+                                        isi_teks.push('\t');
+                                        self.maju();
+                                    }
+                                    Some('r') => {
+                                        isi_teks.push('\r');
+                                        self.maju();
+                                    }
+                                    Some('0') => {
+                                        isi_teks.push('\0');
+                                        self.maju();
+                                    }
+                                    Some('"') => {
+                                        isi_teks.push('"');
+                                        self.maju();
+                                    }
+                                    Some('\\') => {
+                                        isi_teks.push('\\');
+                                        self.maju();
+                                    }
+                                    Some(lain) => {
+                                        return Err(Galat::leksikal(
+                                            format!("Escape '\\{}' tidak dikenal", lain),
+                                            baris_escape,
+                                            kolom_escape,
+                                        ));
+                                    }
+                                    None => break,
+                                }
+                            }
+                            _ => {
+                                isi_teks.push(c);
+                                self.maju();
+                            }
                         }
-                        isi_teks.push(c);
-                        self.maju();
                     }
 
                     if !tertutup {
@@ -214,19 +315,30 @@ impl Lexer {
                         ));
                     }
 
-                    daftar_token.push(Token {
-                        jenis: JenisToken::Teks(isi_teks),
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::Teks(isi_teks),
+                        awal_baris,
+                        awal_kolom,
+                    );
                 }
-                // Angka (Bulat maupun Desimal)
+                // Angka (Bulat maupun Desimal, boleh memakai pemisah '_')
                 c if c.is_ascii_digit() => {
                     let mut angka_str = String::new();
+                    let mut ada_titik = false;
 
                     while let Some(c) = self.intip() {
-                        if c.is_ascii_digit() || c == '.' {
+                        if c.is_ascii_digit() {
                             angka_str.push(c);
+                            self.maju();
+                        } else if c == '_' {
+                            self.maju();
+                        } else if c == '.'
+                            && !ada_titik
+                            && self.intip_berikutnya().is_some_and(|n| n.is_ascii_digit())
+                        {
+                            ada_titik = true;
+                            angka_str.push('.');
                             self.maju();
                         } else {
                             break;
@@ -241,11 +353,12 @@ impl Lexer {
                         )
                     })?;
 
-                    daftar_token.push(Token {
-                        jenis: JenisToken::Angka(nilai),
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::Angka(nilai),
+                        awal_baris,
+                        awal_kolom,
+                    );
                 }
                 // Kata Kunci & Nama Variabel (Identitas)
                 c if c.is_alphabetic() || c == '_' => {
@@ -271,14 +384,14 @@ impl Lexer {
                         "kembali" => JenisToken::Kembali,
                         "benar" => JenisToken::Benar,
                         "salah" => JenisToken::Salah,
+                        "kosong" => JenisToken::Kosong,
+                        "dan" => JenisToken::Dan,
+                        "atau" => JenisToken::Atau,
+                        "tidak" => JenisToken::Tidak,
                         _ => JenisToken::Identitas(kata),
                     };
 
-                    daftar_token.push(Token {
-                        jenis,
-                        baris: awal_baris,
-                        kolom: awal_kolom,
-                    });
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
                 }
                 _ => {
                     return Err(Galat::leksikal(

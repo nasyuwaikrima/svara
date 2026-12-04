@@ -11,6 +11,10 @@ pub enum JenisToken {
     Kembali,   // kembali
     Benar,     // benar
     Salah,     // salah
+    Kosong,    // kosong
+    Dan,       // dan / &&
+    Atau,      // atau / ||
+    Tidak,     // tidak / !
 
     // Literal & Identitas
     Identitas(String),
@@ -25,8 +29,16 @@ pub enum JenisToken {
     Kurang,
     Kali,
     Bagi,
+    Modulo,
     LebihBesar,
     LebihKecil,
+    LebihBesarSama,
+    LebihKecilSama,
+    TambahSama,
+    KurangSama,
+    KaliSama,
+    BagiSama,
+    ModuloSama,
 
     // Tanda Baca
     KurungBuka,
