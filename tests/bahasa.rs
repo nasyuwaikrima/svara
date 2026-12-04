@@ -356,6 +356,24 @@ fn bantuan_koleksi_rentang_urut_dan_salin() {
 }
 
 #[test]
+fn koleksi_bersiklus_tidak_membuat_crash() {
+    let hasil = jalankan(
+        "siklus",
+        "variabel a = [1]\n\
+         a[0] = a\n\
+         cetak(panjang(ke_teks(a)) > 0)\n\
+         coba {\n\
+             salin(a)\n\
+         } tangkap e {\n\
+             cetak(berisi(e, \"siklus\"))\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "benar\nbenar\n");
+}
+
+#[test]
 fn indeks_di_luar_batas_galat() {
     let hasil = jalankan("indeks_galat", "cetak([1, 2][5])\n");
 

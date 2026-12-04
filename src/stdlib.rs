@@ -132,7 +132,7 @@ pub fn panggil_bawaan(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
         }
         "salin" => {
             butuh(args, 1, "salin")?;
-            args[0].salin()
+            args[0].salin()?
         }
         "ada" => {
             butuh(args, 2, "ada")?;

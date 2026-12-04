@@ -33,19 +33,33 @@ impl Nilai {
 
     /// Salinan dalam (deep copy) untuk koleksi, sehingga hasilnya tidak lagi
     /// berbagi isi dengan nilai asal.
-    pub fn salin(&self) -> Nilai {
+    pub fn salin(&self) -> Result<Nilai, String> {
+        self.salin_dalam(0)
+    }
+
+    fn salin_dalam(&self, kedalaman: usize) -> Result<Nilai, String> {
+        if kedalaman > 64 {
+            return Err("Galat: struktur koleksi terlalu dalam atau berisi siklus".to_string());
+        }
+
         match self {
             Nilai::Daftar(daftar) => {
-                Nilai::daftar(daftar.borrow().iter().map(Nilai::salin).collect())
+                let isi = daftar.borrow();
+                let mut hasil = Vec::with_capacity(isi.len());
+                for nilai in isi.iter() {
+                    hasil.push(nilai.salin_dalam(kedalaman + 1)?);
+                }
+                Ok(Nilai::daftar(hasil))
             }
-            Nilai::Kamus(kamus) => Nilai::kamus(
-                kamus
-                    .borrow()
-                    .iter()
-                    .map(|(kunci, nilai)| (kunci.clone(), nilai.salin()))
-                    .collect(),
-            ),
-            lain => lain.clone(),
+            Nilai::Kamus(kamus) => {
+                let isi = kamus.borrow();
+                let mut hasil = HashMap::with_capacity(isi.len());
+                for (kunci, nilai) in isi.iter() {
+                    hasil.insert(kunci.clone(), nilai.salin_dalam(kedalaman + 1)?);
+                }
+                Ok(Nilai::kamus(hasil))
+            }
+            lain => Ok(lain.clone()),
         }
     }
 
@@ -203,11 +217,22 @@ impl Nilai {
 
     /// Representasi yang aman dipakai di dalam koleksi (teks memakai kutip).
     pub fn representasi(&self) -> String {
+        self.representasi_dalam(0)
+    }
+
+    fn representasi_dalam(&self, kedalaman: usize) -> String {
+        if kedalaman > 64 {
+            return "...".to_string();
+        }
+
         match self {
             Nilai::Teks(teks) => format!("\"{}\"", escape_teks(teks)),
             Nilai::Daftar(daftar) => {
                 let isi = daftar.borrow();
-                let bagian: Vec<String> = isi.iter().map(|nilai| nilai.representasi()).collect();
+                let bagian: Vec<String> = isi
+                    .iter()
+                    .map(|nilai| nilai.representasi_dalam(kedalaman + 1))
+                    .collect();
                 format!("[{}]", bagian.join(", "))
             }
             Nilai::Kamus(kamus) => {
@@ -216,7 +241,13 @@ impl Nilai {
                 kunci.sort();
                 let bagian: Vec<String> = kunci
                     .into_iter()
-                    .map(|k| format!("\"{}\": {}", escape_teks(k), isi[k].representasi()))
+                    .map(|k| {
+                        format!(
+                            "\"{}\": {}",
+                            escape_teks(k),
+                            isi[k].representasi_dalam(kedalaman + 1)
+                        )
+                    })
                     .collect();
                 format!("{{{}}}", bagian.join(", "))
             }
