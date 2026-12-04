@@ -325,7 +325,7 @@ fn repl_menyimpan_state_dan_menampilkan_ekspresi() {
 #[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
-        .arg("halo.svr")
+        .arg("examples/halo.svr")
         .output()
         .expect("gagal menjalankan contoh halo.svr");
 

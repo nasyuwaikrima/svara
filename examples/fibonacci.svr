@@ -1,0 +1,11 @@
+// Fibonacci: contoh fungsi rekursif dan perulangan C-style.
+fungsi fib(n) {
+    jika n < 2 {
+        kembali n
+    }
+    kembali fib(n - 1) + fib(n - 2)
+}
+
+untuk variabel i = 0; i <= 10; i += 1 {
+    cetak("fib(" + ke_teks(i) + ") =", fib(i))
+}

@@ -1,0 +1,21 @@
+// Penanganan galat dengan coba/tangkap dan lempar.
+fungsi bagi(a, b) {
+    jika b == 0 {
+        lempar "tidak bisa membagi dengan nol"
+    }
+    kembali a / b
+}
+
+coba {
+    cetak("10 / 2 =", bagi(10, 2))
+    cetak("10 / 0 =", bagi(10, 0))
+} tangkap pesan {
+    cetak("Galat tertangkap:", pesan)
+}
+
+coba {
+    variabel data = [1, 2, 3]
+    cetak(data[99])
+} tangkap e {
+    cetak("Galat indeks:", e)
+}

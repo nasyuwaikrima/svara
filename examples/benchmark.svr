@@ -1,0 +1,12 @@
+// Benchmark sederhana: fibonacci rekursif.
+// Jalankan dengan build rilis:
+//   cargo build --release
+//   time ./target/release/svara examples/benchmark.svr
+fungsi fib(n) {
+    jika n < 2 {
+        kembali n
+    }
+    kembali fib(n - 1) + fib(n - 2)
+}
+
+cetak("fib(27) =", fib(27))

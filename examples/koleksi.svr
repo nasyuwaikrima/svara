@@ -1,0 +1,20 @@
+// Daftar, kamus, indeks, dan iterasi koleksi.
+variabel buah = ["apel", "jeruk", "mangga"]
+untuk b dalam buah {
+    cetak("-", b)
+}
+
+variabel stok = { apel: 10, jeruk: 5, mangga: 8 }
+untuk nama dalam stok {
+    cetak(nama, ":", stok[nama])
+}
+
+stok["apel"] += 2
+cetak("Stok apel sekarang:", stok["apel"])
+cetak("Jumlah jenis buah:", panjang(stok))
+cetak("Buah terakhir:", buah[-1])
+
+variabel baru = []
+dorong(baru, "durian")
+dorong(baru, "salak")
+cetak("Buah baru:", baru)
