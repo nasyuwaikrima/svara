@@ -1,33 +1,9 @@
 use crate::ast::{Ekspresi, OperatorBiner, Pernyataan};
 use crate::galat::Galat;
+use crate::nilai::Nilai;
 use crate::stdlib::{jalankan_modul_berkas, jalankan_server_http};
 use std::collections::{HashMap, HashSet};
-use std::fmt;
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Nilai {
-    Angka(f64),
-    Teks(String),
-    Logika(bool),
-    Kosong,
-}
-
-impl fmt::Display for Nilai {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Nilai::Angka(n) => {
-                if n.fract() == 0.0 {
-                    write!(f, "{}", *n as i64)
-                } else {
-                    write!(f, "{}", n)
-                }
-            }
-            Nilai::Teks(s) => write!(f, "{}", s),
-            Nilai::Logika(b) => write!(f, "{}", if *b { "benar" } else { "salah" }),
-            Nilai::Kosong => write!(f, "kosong"),
-        }
-    }
-}
+use std::rc::Rc;
 
 #[derive(Clone)]
 struct EntriMemori {
@@ -37,8 +13,8 @@ struct EntriMemori {
 
 #[derive(Clone)]
 struct DefinisiFungsi {
-    parameter: Vec<String>,
-    blok: Vec<Pernyataan>,
+    parameter: Rc<[String]>,
+    blok: Rc<Vec<Pernyataan>>,
 }
 
 enum KontrolAlur {
@@ -48,7 +24,7 @@ enum KontrolAlur {
 
 pub struct Evaluator {
     tumpukan_scope: Vec<HashMap<String, EntriMemori>>,
-    daftar_fungsi: HashMap<String, DefinisiFungsi>,
+    daftar_fungsi: HashMap<String, Rc<DefinisiFungsi>>,
     modul_aktif: HashSet<String>,
 }
 
@@ -142,7 +118,7 @@ impl Evaluator {
                     nama
                 ));
             }
-            Pernyataan::EkspresiPernyataan(expr) => {
+            Pernyataan::Ekspresi(expr) => {
                 self.evaluasi_ekspresi(expr)?;
             }
             Pernyataan::Jika {
@@ -188,10 +164,10 @@ impl Evaluator {
             } => {
                 self.daftar_fungsi.insert(
                     nama.clone(),
-                    DefinisiFungsi {
-                        parameter: parameter.clone(),
-                        blok: blok.clone(),
-                    },
+                    Rc::new(DefinisiFungsi {
+                        parameter: Rc::from(parameter.clone()),
+                        blok: Rc::from(blok.clone()),
+                    }),
                 );
             }
             Pernyataan::Kembali(ekspresi_opt) => {
@@ -246,7 +222,7 @@ impl Evaluator {
         }
 
         self.tumpukan_scope.push(scope_lokal);
-        let hasil_eksekusi = self.eksekusi_blok(&definisi.blok);
+        let hasil_eksekusi = self.eksekusi_blok(definisi.blok.as_slice());
         self.tumpukan_scope.pop();
 
         match hasil_eksekusi? {
@@ -258,7 +234,7 @@ impl Evaluator {
     fn evaluasi_ekspresi(&mut self, ekspresi: &Ekspresi) -> Result<Nilai, String> {
         match ekspresi {
             Ekspresi::Angka(n) => Ok(Nilai::Angka(*n)),
-            Ekspresi::Teks(s) => Ok(Nilai::Teks(s.clone())),
+            Ekspresi::Teks(s) => Ok(Nilai::teks(s)),
             Ekspresi::Logika(b) => Ok(Nilai::Logika(*b)),
             Ekspresi::Negasi(ekspresi) => match self.evaluasi_ekspresi(ekspresi)? {
                 Nilai::Angka(n) => Ok(Nilai::Angka(-n)),
@@ -304,8 +280,10 @@ impl Evaluator {
                     let port = match nilai_argumen[0] {
                         Nilai::Angka(p) => p as u16,
                         _ => {
-                            return Err("Argumen pertama http_server harus angka port (misal 8080)"
-                                .to_string());
+                            return Err(
+                                "Argumen pertama http_server harus angka port (misal 8080)"
+                                    .to_string(),
+                            );
                         }
                     };
                     let nama_handler = nilai_argumen[1].to_string();
@@ -313,7 +291,7 @@ impl Evaluator {
                     jalankan_server_http(port, |metode, jalur| {
                         let res = self.panggil_fungsi_pengguna(
                             &nama_handler,
-                            vec![Nilai::Teks(metode), Nilai::Teks(jalur)],
+                            vec![Nilai::teks(metode), Nilai::teks(jalur)],
                         )?;
                         Ok(res.to_string())
                     })?;
@@ -361,10 +339,10 @@ impl Evaluator {
                         Ok(Nilai::Logika(a != b))
                     }
                     (Nilai::Teks(a), OperatorBiner::Tambah, b) => {
-                        Ok(Nilai::Teks(format!("{}{}", a, b)))
+                        Ok(Nilai::teks(format!("{}{}", a, b)))
                     }
                     (a, OperatorBiner::Tambah, Nilai::Teks(b)) => {
-                        Ok(Nilai::Teks(format!("{}{}", a, b)))
+                        Ok(Nilai::teks(format!("{}{}", a, b)))
                     }
                     (Nilai::Teks(a), OperatorBiner::SamaSama, Nilai::Teks(b)) => {
                         Ok(Nilai::Logika(a == b))

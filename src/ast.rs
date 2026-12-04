@@ -43,7 +43,7 @@ pub enum Pernyataan {
         nama: String,
         nilai: Ekspresi,
     },
-    EkspresiPernyataan(Ekspresi),
+    Ekspresi(Ekspresi),
     Jika {
         kondisi: Ekspresi,
         blok_jika: Vec<Pernyataan>,

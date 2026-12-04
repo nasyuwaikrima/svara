@@ -1,6 +1,14 @@
 [package]
 name = "svara"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
+description = "Bahasa pemrograman dinamis berbahasa Indonesia yang cepat dan mudah dipakai"
+license = "MIT"
 
 [dependencies]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

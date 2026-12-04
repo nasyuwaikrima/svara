@@ -153,7 +153,7 @@ impl Parser {
             JenisToken::Identitas(_) => {
                 if self.intip_berikutnya().jenis == JenisToken::KurungBuka {
                     let expr = self.urai_ekspresi()?;
-                    Ok(Pernyataan::EkspresiPernyataan(expr))
+                    Ok(Pernyataan::Ekspresi(expr))
                 } else {
                     let nama = self.ambil_identitas("Nama variabel tidak valid")?;
                     self.harapkan(

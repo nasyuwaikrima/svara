@@ -1,4 +1,4 @@
-use crate::evaluator::Nilai;
+use crate::nilai::Nilai;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -22,7 +22,7 @@ pub fn jalankan_modul_berkas(nama_fungsi: &str, args: &[Nilai]) -> Result<Option
             let jalur = args[0].to_string();
             let isi = fs::read_to_string(&jalur)
                 .map_err(|e| format!("Gagal membaca file '{}': {}", jalur, e))?;
-            Ok(Some(Nilai::Teks(isi)))
+            Ok(Some(Nilai::teks(isi)))
         }
         "berkas_ada" => {
             if args.len() != 1 {
