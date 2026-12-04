@@ -1,6 +1,8 @@
-// Program Svara pertama!
-tetap bahasa = "Svara v0.1"
-tetap status = "Berjalan di VPS"
+// Uji coba Lexer Svara
+tetap harga = 15000
+tetap jumlah = 3
+tetap total = harga * jumlah
 
-cetak(bahasa)
-cetak(status)
+jika total > 30000 {
+    cetak("Dapat diskon!")
+}

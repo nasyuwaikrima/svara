@@ -1,55 +1,49 @@
-use std::collections::HashMap;
+mod lexer;
+mod token;
+
+use lexer::Lexer;
 use std::env;
 use std::fs;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
-        eprintln!("Penggunaan: svara <nama_file.svr>");
+        eprintln!("Penggunaan: svara [--token] <nama_file.svr>");
         return;
     }
 
-    let nama_file = &args[1];
-    let isi_kode = fs::read_to_string(nama_file)
-        .expect("Gagal membaca file! Pastikan file .svr ada.");
-
-    let mut memori: HashMap<String, String> = HashMap::new();
-
-    for (nomor_baris, baris) in isi_kode.lines().enumerate() {
-        let baris = baris.trim();
-
-        if baris.is_empty() || baris.starts_with("//") {
-            continue;
-        }
-
-        if baris.starts_with("tetap ") {
-            let sisa = &baris[6..];
-            if let Some((kunci, nilai)) = sisa.split_once('=') {
-                let nama_var = kunci.trim().to_string();
-                let nilai_bersih = nilai.trim().trim_matches('"').to_string();
-                memori.insert(nama_var, nilai_bersih);
-            } else {
-                eprintln!("Galat di baris {}: Sintaks 'tetap' harus pakai '='", nomor_baris + 1);
-                return;
-            }
-        } else if baris.starts_with("cetak(") && baris.ends_with(')') {
-            let dalam_kurung = &baris[6..baris.len() - 1].trim();
-
-            if dalam_kurung.starts_with('"') && dalam_kurung.ends_with('"') {
-                println!("{}", dalam_kurung.trim_matches('"'));
-            } else if let Some(isi_var) = memori.get(*dalam_kurung) {
-                println!("{}", isi_var);
-            } else {
-                eprintln!(
-                    "Galat di baris {}: Variabel '{}' belum dideklarasikan!",
-                    nomor_baris + 1,
-                    dalam_kurung
-                );
-                return;
-            }
-        } else {
-            eprintln!("Galat di baris {}: Perintah tidak dikenal -> '{}'", nomor_baris + 1, baris);
+    let (mode_token, nama_file) = if args[1] == "--token" {
+        if args.len() < 3 {
+            eprintln!("Harap tentukan nama file .svr");
             return;
+        }
+        (true, &args[2])
+    } else {
+        (false, &args[1])
+    };
+
+    let isi_kode = match fs::read_to_string(nama_file) {
+        Ok(isi) => isi,
+        Err(_) => {
+            eprintln!("Galat: Gagal membaca file '{}'", nama_file);
+            return;
+        }
+    };
+
+    let mut lexer = Lexer::baru(&isi_kode);
+    match lexer.tokenisasi() {
+        Ok(tokens) => {
+            if mode_token {
+                for t in &tokens {
+                    println!("Baris {:02} | {:?}", t.baris, t.jenis);
+                }
+            } else {
+                println!("Lexer sukses memindai {} token dari '{}'.", tokens.len(), nama_file);
+                println!("Gunakan 'cargo run -- --token {}' untuk melihat daftar token.", nama_file);
+            }
+        }
+        Err(pesan_galat) => {
+            eprintln!("{}", pesan_galat);
         }
     }
 }
