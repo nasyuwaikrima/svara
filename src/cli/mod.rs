@@ -1,7 +1,4 @@
-use crate::bahasa::lexer::Lexer;
-use crate::bahasa::parser::Parser;
-use crate::diagnostik::Galat;
-use crate::runtime::evaluator::Evaluator;
+use crate::mesin::Mesin;
 use std::fs;
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
@@ -68,15 +65,13 @@ fn baca_berkas(jalur: &str) -> String {
 }
 
 fn jalankan_berkas(sumber: &str, jalur_dasar: Option<PathBuf>) {
-    let hasil = (|| -> Result<(), Galat> {
-        let tokens = Lexer::baru(sumber).tokenisasi()?;
-        let program = Parser::baru(tokens).urai_program()?;
-        let mut evaluator = Evaluator::baru();
-        if let Some(jalur) = jalur_dasar {
-            evaluator.atur_jalur_dasar(jalur);
-        }
-        evaluator.jalankan(&program)
-    })();
+    let hasil = {
+        let mut mesin = match jalur_dasar {
+            Some(jalur) => Mesin::dengan_jalur_dasar(jalur),
+            None => Mesin::baru(),
+        };
+        mesin.jalankan(sumber)
+    };
 
     if let Err(galat) = hasil {
         galat.cetak(sumber);
@@ -85,7 +80,7 @@ fn jalankan_berkas(sumber: &str, jalur_dasar: Option<PathBuf>) {
 }
 
 fn tampilkan_token(sumber: &str) {
-    match Lexer::baru(sumber).tokenisasi() {
+    match Mesin::baru().tokenisasi(sumber) {
         Ok(tokens) => {
             for token in &tokens {
                 println!(
@@ -102,18 +97,16 @@ fn tampilkan_token(sumber: &str) {
 }
 
 fn tampilkan_ast(sumber: &str) {
-    let hasil = (|| -> Result<(), Galat> {
-        let tokens = Lexer::baru(sumber).tokenisasi()?;
-        let program = Parser::baru(tokens).urai_program()?;
-        for pernyataan in &program {
-            println!("{:#?}", pernyataan);
+    match Mesin::baru().urai(sumber) {
+        Ok(program) => {
+            for pernyataan in &program {
+                println!("{:#?}", pernyataan);
+            }
         }
-        Ok(())
-    })();
-
-    if let Err(galat) = hasil {
-        galat.cetak(sumber);
-        std::process::exit(1);
+        Err(galat) => {
+            galat.cetak(sumber);
+            std::process::exit(1);
+        }
     }
 }
 
@@ -123,7 +116,7 @@ fn repl() {
     println!("Ekspresi yang diketik langsung akan ditampilkan hasilnya.\n");
 
     let stdin = io::stdin();
-    let mut evaluator = Evaluator::baru();
+    let mut mesin = Mesin::baru();
     let mut buffer = String::new();
 
     loop {
@@ -140,7 +133,7 @@ fn repl() {
 
         if dibaca == 0 {
             if !buffer.trim().is_empty() {
-                evaluasi_interaktif(&mut evaluator, &buffer);
+                evaluasi_interaktif(&mut mesin, &buffer);
             }
             println!();
             break;
@@ -163,20 +156,14 @@ fn repl() {
         if seimbang(&buffer) {
             let sumber = std::mem::take(&mut buffer);
             if !sumber.trim().is_empty() {
-                evaluasi_interaktif(&mut evaluator, &sumber);
+                evaluasi_interaktif(&mut mesin, &sumber);
             }
         }
     }
 }
 
-fn evaluasi_interaktif(evaluator: &mut Evaluator, sumber: &str) {
-    let hasil = (|| -> Result<(), Galat> {
-        let tokens = Lexer::baru(sumber).tokenisasi()?;
-        let program = Parser::baru(tokens).urai_program()?;
-        evaluator.jalankan_interaktif(&program)
-    })();
-
-    if let Err(galat) = hasil {
+fn evaluasi_interaktif(mesin: &mut Mesin, sumber: &str) {
+    if let Err(galat) = mesin.jalankan_interaktif(sumber) {
         galat.cetak(sumber);
     }
 }

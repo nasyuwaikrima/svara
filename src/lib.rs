@@ -15,17 +15,16 @@
 pub mod bahasa;
 pub mod cli;
 pub mod diagnostik;
+pub mod mesin;
 pub mod runtime;
 
-use bahasa::{lexer::Lexer, parser::Parser};
 use diagnostik::Galat;
-use runtime::evaluator::Evaluator;
+use mesin::Mesin;
 use std::path::PathBuf;
 
 /// Urai sumber menjadi daftar pernyataan tanpa mengeksekusinya.
 pub fn urai_sumber(sumber: &str) -> Result<Vec<bahasa::ast::Pernyataan>, Galat> {
-    let token = Lexer::baru(sumber).tokenisasi()?;
-    Parser::baru(token).urai_program()
+    Mesin::baru().urai(sumber)
 }
 
 /// Jalankan sumber Svara dengan evaluator baru.
@@ -33,10 +32,9 @@ pub fn urai_sumber(sumber: &str) -> Result<Vec<bahasa::ast::Pernyataan>, Galat> 
 /// `jalur_dasar` menentukan folder untuk menyelesaikan `impor` relatif. Bila
 /// `None`, folder kerja saat ini yang dipakai.
 pub fn jalankan_sumber(sumber: &str, jalur_dasar: Option<PathBuf>) -> Result<(), Galat> {
-    let program = urai_sumber(sumber)?;
-    let mut evaluator = Evaluator::baru();
-    if let Some(jalur) = jalur_dasar {
-        evaluator.atur_jalur_dasar(jalur);
-    }
-    evaluator.jalankan(&program)
+    let mut mesin = match jalur_dasar {
+        Some(jalur) => Mesin::dengan_jalur_dasar(jalur),
+        None => Mesin::baru(),
+    };
+    mesin.jalankan(sumber)
 }
