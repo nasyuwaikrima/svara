@@ -54,6 +54,47 @@ impl Evaluator {
         }
     }
 
+    /// Jalankan program dalam mode interaktif: hasil ekspresi level atas
+    /// dicetak otomatis (kecuali `kosong`), sementara state tetap hidup.
+    pub fn jalankan_interaktif(&mut self, program: &[Pernyataan]) -> Result<(), Galat> {
+        for pernyataan in program {
+            if let Pernyataan::Ekspresi(ekspresi) = pernyataan {
+                match self.evaluasi_ekspresi(ekspresi) {
+                    Ok(nilai) => {
+                        if !matches!(nilai, Nilai::Kosong) {
+                            println!("{}", nilai);
+                        }
+                    }
+                    Err(pesan) => return Err(Galat::runtime(pesan)),
+                }
+                continue;
+            }
+
+            match self
+                .eksekusi_pernyataan(pernyataan)
+                .map_err(Galat::runtime)?
+            {
+                KontrolAlur::Normal => {}
+                KontrolAlur::Hentikan => {
+                    return Err(Galat::runtime(
+                        "Galat Alur: 'hentikan' hanya boleh dipakai di dalam perulangan",
+                    ));
+                }
+                KontrolAlur::LanjutUlang => {
+                    return Err(Galat::runtime(
+                        "Galat Alur: 'lanjut' hanya boleh dipakai di dalam perulangan",
+                    ));
+                }
+                KontrolAlur::Kembali(_) => {
+                    return Err(Galat::runtime(
+                        "Galat Alur: 'kembali' hanya boleh dipakai di dalam fungsi",
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Eksekusi blok dalam scope baru, lalu buang scope tersebut.
     /// Dipakai untuk blok `jika`/`selainnya`/`ulang` agar variabel yang
     /// dideklarasikan di dalam blok tidak bocor ke luar.

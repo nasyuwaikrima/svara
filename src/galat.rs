@@ -27,6 +27,31 @@ pub struct Galat {
 }
 
 impl Galat {
+    /// Cetak galat ke stderr beserta cuplikan baris dan penanda kolom.
+    pub fn cetak(&self, sumber: &str) {
+        eprintln!("{}", self);
+
+        let (Some(baris), Some(kolom)) = (self.baris, self.kolom) else {
+            return;
+        };
+
+        let Some(teks) = sumber.lines().nth(baris.saturating_sub(1)) else {
+            return;
+        };
+
+        let nomor = baris.to_string();
+        let padding = " ".repeat(nomor.len());
+        // Hitung lebar kolom dengan tab dianggap 4 spasi agar caret tetap sejajar.
+        let lebar_caret: usize = teks
+            .chars()
+            .take(kolom.saturating_sub(1))
+            .map(|c| if c == '\t' { 4 } else { 1 })
+            .sum();
+
+        eprintln!(" {} | {}", nomor, teks.replace('\t', "    "));
+        eprintln!(" {} | {}^", padding, " ".repeat(lebar_caret));
+    }
+
     pub fn leksikal(pesan: impl Into<String>, baris: usize, kolom: usize) -> Self {
         Self {
             jenis: JenisGalat::Leksikal,

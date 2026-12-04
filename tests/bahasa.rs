@@ -1,5 +1,6 @@
 use std::fs;
-use std::process::{Command, Output};
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
 
 fn jalankan(nama: &str, kode: &str) -> Output {
     let berkas =
@@ -17,6 +18,25 @@ fn jalankan(nama: &str, kode: &str) -> Output {
 
 fn teks(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).to_string()
+}
+
+fn jalankan_dengan_stdin(args: &[&str], masukan: &str) -> Output {
+    let mut anak = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("gagal menjalankan biner svara");
+
+    anak.stdin
+        .as_mut()
+        .expect("stdin anak tidak tersedia")
+        .write_all(masukan.as_bytes())
+        .expect("gagal menulis ke stdin anak");
+
+    anak.wait_with_output()
+        .expect("gagal menunggu proses svara")
 }
 
 #[test]
@@ -265,6 +285,41 @@ fn coba_tangkap_dan_lempar() {
         teks(&hasil.stdout),
         "sebelum\ntertangkap: ada masalah\nindeks: Galat Indeks: Indeks 5 di luar batas daftar (panjang 1)\n"
     );
+}
+
+#[test]
+fn cli_versi_bantuan_dan_stdin() {
+    let versi = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg("--version")
+        .output()
+        .expect("gagal menjalankan --version");
+    assert!(versi.status.success());
+    assert!(teks(&versi.stdout).contains("Svara 0.2.0"));
+
+    let bantuan = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg("--help")
+        .output()
+        .expect("gagal menjalankan --help");
+    assert!(bantuan.status.success());
+    assert!(teks(&bantuan.stdout).contains("Penggunaan:"));
+
+    let stdin = jalankan_dengan_stdin(&[], "cetak(\"dari stdin\", 1 + 2)\n");
+    assert!(stdin.status.success());
+    assert_eq!(teks(&stdin.stdout), "dari stdin 3\n");
+}
+
+#[test]
+fn repl_menyimpan_state_dan_menampilkan_ekspresi() {
+    let hasil = jalankan_dengan_stdin(
+        &["repl"],
+        "1 + 2\nvariabel x = 5\nx * 2\nfungsi kuadrat(n) {\n  kembali n * n\n}\nkuadrat(x)\n:keluar\n",
+    );
+
+    assert!(hasil.status.success());
+    let stdout = teks(&hasil.stdout);
+    assert!(stdout.contains("3"));
+    assert!(stdout.contains("10"));
+    assert!(stdout.contains("25"));
 }
 
 #[test]
