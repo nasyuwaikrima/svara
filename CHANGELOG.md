@@ -39,6 +39,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 - Blok `jika`/`selainnya`/perulangan memakai scope sendiri.
 - Profil rilis memakai LTO, satu codegen unit, strip, dan `panic = "abort"`.
 - Biner keluar dengan kode `1` saat terjadi galat.
+- Struktur crate dipisah menjadi library, front-end `bahasa`, runtime, CLI,
+  dan fasad `Mesin`.
+- Manajemen scope dikurung dalam tipe `Lingkungan`.
+- Pustaka bawaan dipecah per domain dan memakai registri penangan.
+- Dokumentasi arsitektur ditambahkan di `ARCHITECTURE.md`.
 
 ### Diperbaiki
 

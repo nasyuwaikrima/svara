@@ -398,6 +398,25 @@ svara> x * 2
 svara> :keluar
 ```
 
+## Sebagai Library
+
+Svara adalah crate library sekaligus biner. API cepatnya:
+
+```rust
+// sekali jalan
+svara::jalankan_sumber("cetak(\"halo\")", None).unwrap();
+
+// state persisten
+let mut mesin = svara::mesin::Mesin::baru();
+mesin.jalankan("variabel x = 21").unwrap();
+mesin.jalankan("cetak(x * 2)").unwrap();
+
+// hanya urai tanpa eksekusi
+let program = svara::urai_sumber("cetak(1 + 2)").unwrap();
+```
+
+Untuk kebutuhan lanjutan, lapisan `bahasa` dan `runtime` bisa diakses langsung.
+
 ## Diagnostik
 
 Galat leksikal dan sintaks menampilkan posisi serta cuplikan kode:
@@ -412,20 +431,40 @@ Galat Sintaks di baris 3, kolom 16: Diharapkan ')' penutup argumen fungsi
 
 ```text
 src/
-  main.rs       Titik masuk
-  cli.rs        Argumen CLI dan REPL
-  lexer.rs      Tokenisasi
-  token.rs      Jenis token
-  parser.rs     Parser recursive-descent
-  ast.rs        Definisi AST
-  evaluator.rs  Interpreter
-  nilai.rs      Tipe nilai runtime
-  stdlib.rs     Fungsi bawaan dan modul
-  galat.rs      Diagnostik berposisi
+  main.rs              Biner tipis
+  lib.rs               API publik
+  mesin.rs             Fasad pipeline dan state
+  diagnostik.rs        Galat berposisi
+  bahasa/
+    mod.rs
+    token.rs           Jenis token
+    lexer.rs           Tokenisasi
+    ast.rs             Definisi AST
+    parser.rs          Parser recursive-descent
+  runtime/
+    mod.rs
+    nilai.rs           Tipe nilai runtime
+    lingkungan.rs      Manajemen scope
+    evaluator.rs       Interpreter
+    bawaan/
+      mod.rs           Registri penangan
+      inti.rs          cetak, konversi, tipe
+      koleksi.rs       daftar, kamus, rentang
+      teks.rs          operasi teks
+      matematika.rs    matematika dan acak
+      berkas.rs        modul svara:berkas
+      http.rs          modul svara:http
+      io.rs            output aman broken pipe
+      util.rs          validasi argumen
+  cli/
+    mod.rs             Argumen, berkas/stdin, dan REPL
 tests/
-  bahasa.rs     Tes integrasi end-to-end
-examples/       Contoh program
+  bahasa.rs            Tes integrasi end-to-end
+examples/              Contoh program
 ```
+
+Penjelasan lengkap batas lapisan, invariant, dan resep ekstensi ada di
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Performa
 
