@@ -9,6 +9,10 @@ pub enum Ekspresi {
         operator: OperatorBiner,
         kanan: Box<Ekspresi>,
     },
+    PanggilFungsi {
+        nama: String,
+        argumen: Vec<Ekspresi>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -37,10 +41,20 @@ pub enum Pernyataan {
         nama: String,
         nilai: Ekspresi,
     },
-    Cetak(Ekspresi),
+    EkspresiPernyataan(Ekspresi),
     Jika {
         kondisi: Ekspresi,
         blok_jika: Vec<Pernyataan>,
         blok_selainnya: Option<Vec<Pernyataan>>,
     },
+    Ulang {
+        kondisi: Ekspresi,
+        blok: Vec<Pernyataan>,
+    },
+    DeklarasiFungsi {
+        nama: String,
+        parameter: Vec<String>,
+        blok: Vec<Pernyataan>,
+    },
+    Kembali(Option<Ekspresi>),
 }

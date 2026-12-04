@@ -1,15 +1,13 @@
-// Sistem Kasir Sederhana pakai Svara!
-tetap harga_kopi = 18000
-tetap jumlah = 3
-variabel total = harga_kopi * jumlah
+// Uji coba Fungsi Rekursif & Perulangan di Svara!
+fungsi faktorial(n) {
+    jika n < 2 {
+        kembali 1
+    }
+    kembali n * faktorial(n - 1)
+}
 
-cetak("Subtotal belanja: Rp" + total)
-
-jika total > 50000 {
-    tetap diskon = 5000
-    total = total - diskon
-    cetak("Selamat! Anda dapat diskon Rp" + diskon)
-    cetak("Total bayar akhir: Rp" + total)
-} selainnya {
-    cetak("Belanja di atas Rp50.000 untuk dapat diskon.")
+variabel i = 1
+ulang i < 6 {
+    cetak("Faktorial dari", i, "adalah", faktorial(i))
+    i = i + 1
 }
