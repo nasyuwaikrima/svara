@@ -1,0 +1,12 @@
+// Modul bantuan matematika sederhana.
+fungsi kuadrat(x) {
+    kembali x * x
+}
+
+fungsi pangkat_dua(n) {
+    variabel hasil = 1
+    untuk variabel i = 0; i < n; i += 1 {
+        hasil *= 2
+    }
+    kembali hasil
+}

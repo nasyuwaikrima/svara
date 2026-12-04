@@ -1,0 +1,5 @@
+// Contoh impor modul dari berkas .svr lain.
+impor "math.svr"
+
+cetak("kuadrat(7) =", kuadrat(7))
+cetak("2^10 =", pangkat_dua(10))
