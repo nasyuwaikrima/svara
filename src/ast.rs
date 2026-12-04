@@ -90,4 +90,10 @@ pub enum Pernyataan {
     Kembali(Option<Ekspresi>),
     Hentikan,
     Lanjut,
+    Coba {
+        blok: Vec<Pernyataan>,
+        nama_galat: String,
+        blok_tangkap: Vec<Pernyataan>,
+    },
+    Lempar(Ekspresi),
 }

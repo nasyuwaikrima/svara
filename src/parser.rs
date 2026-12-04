@@ -124,6 +124,28 @@ impl Parser {
                 self.maju();
                 Ok(Pernyataan::Lanjut)
             }
+            JenisToken::Coba => {
+                self.maju();
+                let blok = self.urai_blok()?;
+                self.lewati_baris_baru();
+                self.harapkan(
+                    JenisToken::Tangkap,
+                    "Diharapkan 'tangkap' setelah blok 'coba'",
+                )?;
+                let nama_galat =
+                    self.ambil_identitas("Diharapkan nama variabel setelah 'tangkap'")?;
+                let blok_tangkap = self.urai_blok()?;
+                Ok(Pernyataan::Coba {
+                    blok,
+                    nama_galat,
+                    blok_tangkap,
+                })
+            }
+            JenisToken::Lempar => {
+                self.maju();
+                let nilai = self.urai_ekspresi()?;
+                Ok(Pernyataan::Lempar(nilai))
+            }
             JenisToken::Fungsi => {
                 self.maju();
                 let nama = self.ambil_identitas("Diharapkan nama fungsi setelah 'fungsi'")?;

@@ -210,6 +210,32 @@ impl Evaluator {
             }
             Pernyataan::Hentikan => return Ok(KontrolAlur::Hentikan),
             Pernyataan::Lanjut => return Ok(KontrolAlur::LanjutUlang),
+            Pernyataan::Coba {
+                blok,
+                nama_galat,
+                blok_tangkap,
+            } => match self.eksekusi_blok_berscope(blok) {
+                Ok(kontrol) => return Ok(kontrol),
+                Err(pesan) => {
+                    self.tumpukan_scope.push(HashMap::new());
+                    if let Some(scope) = self.tumpukan_scope.last_mut() {
+                        scope.insert(
+                            nama_galat.clone(),
+                            EntriMemori {
+                                nilai: Nilai::teks(pesan),
+                                konstan: false,
+                            },
+                        );
+                    }
+                    let hasil = self.eksekusi_blok_berscope(blok_tangkap);
+                    self.tumpukan_scope.pop();
+                    return hasil;
+                }
+            },
+            Pernyataan::Lempar(ekspresi) => {
+                let nilai = self.evaluasi_ekspresi(ekspresi)?;
+                return Err(nilai.to_string());
+            }
             Pernyataan::DeklarasiFungsi {
                 nama,
                 parameter,

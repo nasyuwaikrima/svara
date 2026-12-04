@@ -13,6 +13,9 @@ pub enum JenisToken {
     Kembali,   // kembali
     Hentikan,  // hentikan
     Lanjut,    // lanjut
+    Coba,      // coba
+    Tangkap,   // tangkap
+    Lempar,    // lempar
     Benar,     // benar
     Salah,     // salah
     Kosong,    // kosong

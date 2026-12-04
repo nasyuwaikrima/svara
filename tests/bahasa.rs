@@ -243,6 +243,31 @@ fn indeks_di_luar_batas_galat() {
 }
 
 #[test]
+fn coba_tangkap_dan_lempar() {
+    let hasil = jalankan(
+        "coba",
+        "coba {\n\
+             cetak(\"sebelum\")\n\
+             lempar \"ada masalah\"\n\
+             cetak(\"tidak tercetak\")\n\
+         } tangkap pesan {\n\
+             cetak(\"tertangkap:\", pesan)\n\
+         }\n\
+         coba {\n\
+             cetak([1][5])\n\
+         } tangkap e {\n\
+             cetak(\"indeks:\", e)\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "sebelum\ntertangkap: ada masalah\nindeks: Galat Indeks: Indeks 5 di luar batas daftar (panjang 1)\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("halo.svr")
