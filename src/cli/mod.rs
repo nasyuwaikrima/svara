@@ -84,22 +84,33 @@ fn jalankan_berkas(sumber: &str, jalur_dasar: Option<PathBuf>) {
 
 fn perintah_install(args: &[String]) {
     let mut folder: Option<PathBuf> = None;
+    let mut prefix: Option<PathBuf> = None;
     let mut i = 0;
 
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" => {
-                println!("Penggunaan: svara install [--dir <folder>]");
+                println!("Penggunaan: svara install [opsi]");
+                println!("  --dir <folder>      pasang langsung ke folder ini");
+                println!("  --prefix <folder>   pasang ke <folder>/bin");
                 println!("Default: $HOME/.local/bin");
                 return;
             }
-            "--dir" | "-d" => {
+            "--dir" | "--bin-dir" | "-d" => {
                 i += 1;
                 let Some(nilai) = args.get(i) else {
                     eprintln!("Galat: '{}' membutuhkan nama folder", args[i - 1]);
                     std::process::exit(2);
                 };
                 folder = Some(PathBuf::from(nilai));
+            }
+            "--prefix" => {
+                i += 1;
+                let Some(nilai) = args.get(i) else {
+                    eprintln!("Galat: '--prefix' membutuhkan nama folder");
+                    std::process::exit(2);
+                };
+                prefix = Some(PathBuf::from(nilai));
             }
             lain => {
                 eprintln!("Galat: argumen install tidak dikenal '{}'", lain);
@@ -110,7 +121,13 @@ fn perintah_install(args: &[String]) {
         i += 1;
     }
 
+    if folder.is_some() && prefix.is_some() {
+        eprintln!("Galat: pakai salah satu, '--dir' atau '--prefix'");
+        std::process::exit(2);
+    }
+
     let folder = folder
+        .or_else(|| prefix.map(|jalur| jalur.join("bin")))
         .or_else(|| {
             std::env::var_os("HOME")
                 .map(PathBuf::from)
@@ -121,13 +138,32 @@ fn perintah_install(args: &[String]) {
     match pasang_biner(&folder) {
         Ok(tujuan) => {
             println!("Svara {} terpasang di {}", VERSI, tujuan.display());
-            println!("Pastikan {} ada di dalam PATH.", folder.display());
+            if ada_di_path(&folder) {
+                println!("Folder {} sudah ada di PATH.", folder.display());
+            } else {
+                println!("Tambahkan folder ini ke PATH:");
+                println!("  export PATH=\"{}:$PATH\"", folder.display());
+                println!("Atau jalankan ./install.sh dari repo untuk mengatur PATH otomatis.");
+            }
         }
         Err(pesan) => {
             eprintln!("Galat: gagal memasang Svara: {}", pesan);
             std::process::exit(1);
         }
     }
+}
+
+fn ada_di_path(folder: &Path) -> bool {
+    let Ok(target) = fs::canonicalize(folder) else {
+        return false;
+    };
+
+    std::env::var_os("PATH")
+        .map(|jalur| {
+            std::env::split_paths(&jalur)
+                .any(|kandidat| fs::canonicalize(kandidat).is_ok_and(|jalur| jalur == target))
+        })
+        .unwrap_or(false)
 }
 
 fn pasang_biner(folder: &Path) -> Result<PathBuf, String> {
