@@ -1,0 +1,25 @@
+// Fungsi sebagai nilai, closure, dan operasi koleksi tingkat tinggi.
+
+fungsi buat_penghitung() {
+    variabel n = 0
+    kembali fungsi() {
+        n += 1
+        kembali n
+    }
+}
+
+variabel penghitung = buat_penghitung()
+cetak(penghitung())
+cetak(penghitung())
+
+variabel angka = [1, 2, 3, 4, 5]
+cetak("kuadrat:", peta(angka, fungsi(x) { kembali x * x }))
+cetak("genap:", saring(angka, fungsi(x) { kembali x % 2 == 0 }))
+cetak("jumlah:", lipat(angka, 0, fungsi(total, x) { kembali total + x }))
+
+fungsi terapkan_dua_kali(f, x) {
+    kembali f(f(x))
+}
+
+cetak("tambah dua:", terapkan_dua_kali(fungsi(x) { kembali x + 1 }, 10))
+cetak("kali:", panggil(fungsi(a, b) { kembali a * b }, 6, 7))

@@ -22,6 +22,10 @@ pub enum Ekspresi {
         nama: String,
         argumen: Vec<Ekspresi>,
     },
+    FungsiAnonim {
+        parameter: Vec<String>,
+        blok: Vec<Pernyataan>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -108,4 +112,8 @@ pub enum Pernyataan {
         blok_tangkap: Vec<Pernyataan>,
     },
     Lempar(Ekspresi),
+    Uji {
+        nama: String,
+        blok: Vec<Pernyataan>,
+    },
 }

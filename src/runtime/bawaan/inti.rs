@@ -1,5 +1,5 @@
 use super::io::{tulis_stdout, tulis_stdout_tanpa_baris};
-use super::util::butuh;
+use super::util::{butuh, butuh_teks};
 use crate::runtime::nilai::Nilai;
 
 pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, String> {
@@ -72,6 +72,21 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                 }
             };
             Nilai::Logika(logika)
+        }
+        "tegaskan" => {
+            butuh(args, 2, "tegaskan")?;
+            match &args[0] {
+                Nilai::Logika(true) => Nilai::Kosong,
+                Nilai::Logika(false) => {
+                    return Err(butuh_teks(&args[1], "tegaskan")?.to_string());
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: argumen pertama 'tegaskan' harus logika, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
         }
         _ => return Ok(None),
     };

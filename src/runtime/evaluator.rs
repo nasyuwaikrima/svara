@@ -5,18 +5,13 @@ use crate::diagnostik::Galat;
 use crate::runtime::bawaan::{
     jalankan_modul_berkas, jalankan_server_http, panggil_bawaan, tulis_stdout,
 };
+use crate::runtime::fungsi::Fungsi;
 use crate::runtime::lingkungan::Lingkungan;
 use crate::runtime::nilai::Nilai;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-
-#[derive(Clone)]
-struct DefinisiFungsi {
-    parameter: Rc<[String]>,
-    blok: Rc<Vec<Pernyataan>>,
-}
 
 enum KontrolAlur {
     Normal,
@@ -25,9 +20,16 @@ enum KontrolAlur {
     LanjutUlang,
 }
 
+/// Hasil satu blok `uji` yang dijalankan lewat mode pengujian.
+#[derive(Debug, Clone)]
+pub struct HasilUji {
+    pub nama: String,
+    pub lulus: bool,
+    pub pesan: Option<String>,
+}
+
 pub struct Evaluator {
     lingkungan: Lingkungan,
-    daftar_fungsi: HashMap<String, Rc<DefinisiFungsi>>,
     modul_aktif: HashSet<String>,
     tumpukan_modul: Vec<PathBuf>,
     berkas_dimuat: HashSet<PathBuf>,
@@ -38,7 +40,6 @@ impl Evaluator {
         let jalur_dasar = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         Self {
             lingkungan: Lingkungan::baru(),
-            daftar_fungsi: HashMap::new(),
             modul_aktif: HashSet::new(),
             tumpukan_modul: vec![jalur_dasar],
             berkas_dimuat: HashSet::new(),
@@ -104,6 +105,60 @@ impl Evaluator {
             }
         }
         Ok(())
+    }
+
+    /// Jalankan program dalam mode pengujian. Pernyataan biasa tetap
+    /// dijalankan sebagai persiapan, sedangkan setiap blok `uji` dijalankan
+    /// terpisah dan kegagalannya dicatat tanpa menghentikan uji berikutnya.
+    pub fn jalankan_uji(&mut self, program: &[Pernyataan]) -> Result<Vec<HasilUji>, Galat> {
+        let mut hasil = Vec::new();
+
+        for pernyataan in program {
+            if let Pernyataan::Uji { nama, blok } = pernyataan {
+                match self.eksekusi_blok_berscope(blok) {
+                    Ok(KontrolAlur::Normal) => hasil.push(HasilUji {
+                        nama: nama.clone(),
+                        lulus: true,
+                        pesan: None,
+                    }),
+                    Ok(_) => hasil.push(HasilUji {
+                        nama: nama.clone(),
+                        lulus: false,
+                        pesan: Some("blok uji tidak boleh memakai kendali alur".to_string()),
+                    }),
+                    Err(pesan) => hasil.push(HasilUji {
+                        nama: nama.clone(),
+                        lulus: false,
+                        pesan: Some(pesan),
+                    }),
+                }
+                continue;
+            }
+
+            match self
+                .eksekusi_pernyataan(pernyataan)
+                .map_err(Galat::runtime)?
+            {
+                KontrolAlur::Normal => {}
+                KontrolAlur::Hentikan => {
+                    return Err(Galat::runtime(
+                        "Galat Alur: 'hentikan' hanya boleh dipakai di dalam perulangan",
+                    ));
+                }
+                KontrolAlur::LanjutUlang => {
+                    return Err(Galat::runtime(
+                        "Galat Alur: 'lanjut' hanya boleh dipakai di dalam perulangan",
+                    ));
+                }
+                KontrolAlur::Kembali(_) => {
+                    return Err(Galat::runtime(
+                        "Galat Alur: 'kembali' hanya boleh dipakai di dalam fungsi",
+                    ));
+                }
+            }
+        }
+
+        Ok(hasil)
     }
 
     /// Muat dan jalankan berkas `.svr` lain sebagai modul. Modul dijalankan
@@ -340,14 +395,16 @@ impl Evaluator {
                 parameter,
                 blok,
             } => {
-                self.daftar_fungsi.insert(
-                    nama.clone(),
-                    Rc::new(DefinisiFungsi {
-                        parameter: Rc::from(parameter.clone()),
-                        blok: Rc::from(blok.clone()),
-                    }),
+                let fungsi = Fungsi::baru(
+                    Some(nama),
+                    parameter.clone(),
+                    blok.clone(),
+                    self.lingkungan.clone(),
                 );
+                self.lingkungan
+                    .deklarasikan(nama, Nilai::Fungsi(Rc::new(fungsi)), false);
             }
+            Pernyataan::Uji { .. } => {} // hanya dijalankan lewat mode pengujian
             Pernyataan::Kembali(ekspresi_opt) => {
                 let val = match ekspresi_opt {
                     Some(expr) => self.evaluasi_ekspresi(expr)?,
@@ -452,27 +509,50 @@ impl Evaluator {
         nama: &str,
         nilai_argumen: Vec<Nilai>,
     ) -> Result<Nilai, String> {
-        let definisi = self
-            .daftar_fungsi
-            .get(nama)
-            .cloned()
+        let nilai = self
+            .cari_variabel(nama)
             .ok_or_else(|| format!("Galat: Fungsi '{}' tidak ditemukan!", nama))?;
+        self.panggil_nilai(&nilai, nilai_argumen)
+    }
 
-        if nilai_argumen.len() != definisi.parameter.len() {
+    fn panggil_nilai(&mut self, nilai: &Nilai, nilai_argumen: Vec<Nilai>) -> Result<Nilai, String> {
+        let Nilai::Fungsi(fungsi) = nilai else {
+            return Err(format!(
+                "Galat Tipe: Nilai bertipe '{}' bukan fungsi",
+                nilai.tipe()
+            ));
+        };
+        self.panggil_definisi(Rc::clone(fungsi), nilai_argumen)
+    }
+
+    fn panggil_definisi(
+        &mut self,
+        fungsi: Rc<Fungsi>,
+        nilai_argumen: Vec<Nilai>,
+    ) -> Result<Nilai, String> {
+        let nama = fungsi.nama_tampilan().to_string();
+
+        if nilai_argumen.len() != fungsi.jumlah_parameter() {
             return Err(format!(
                 "Galat Argumen: Fungsi '{}' membutuhkan {} argumen, tetapi diberikan {}",
                 nama,
-                definisi.parameter.len(),
+                fungsi.jumlah_parameter(),
                 nilai_argumen.len()
             ));
         }
 
+        // Fungsi berjalan di lingkungan leksikal tempat ia dibuat. Scope
+        // parameter baru ditumpuk di atasnya, lalu lingkungan pemanggil
+        // dipulihkan setelah selesai (termasuk saat terjadi galat).
+        let lingkungan_pemanggil =
+            std::mem::replace(&mut self.lingkungan, fungsi.lingkungan().clone());
         self.lingkungan.dorong_scope();
-        for (param, val) in definisi.parameter.iter().zip(nilai_argumen) {
+        for (param, val) in fungsi.parameter().iter().zip(nilai_argumen) {
             self.lingkungan.deklarasikan(param, val, false);
         }
-        let hasil_eksekusi = self.eksekusi_blok(definisi.blok.as_slice());
-        self.lingkungan.buang_scope();
+
+        let hasil_eksekusi = self.eksekusi_blok(fungsi.blok());
+        self.lingkungan = lingkungan_pemanggil;
 
         match hasil_eksekusi? {
             KontrolAlur::Kembali(val) => Ok(val),
@@ -488,12 +568,85 @@ impl Evaluator {
         }
     }
 
+    /// Fungsi bawaan yang butuh memanggil fungsi lain: `panggil`, `peta`,
+    /// `saring`, dan `lipat`. Ditaruh di evaluator karena butuh akses ke
+    /// mekanisme pemanggilan dan lingkungan.
+    fn panggil_khusus(&mut self, nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, String> {
+        match nama {
+            "panggil" => {
+                if args.is_empty() {
+                    return Err(
+                        "Galat Argumen: 'panggil' membutuhkan fungsi dan argumen".to_string()
+                    );
+                }
+                let hasil = self.panggil_nilai(&args[0], args[1..].to_vec())?;
+                Ok(Some(hasil))
+            }
+            "peta" | "saring" => {
+                if args.len() != 2 {
+                    return Err(format!(
+                        "Galat Argumen: '{}' membutuhkan 2 argumen, diberikan {}",
+                        nama,
+                        args.len()
+                    ));
+                }
+                let item = self.item_iterasi(args[0].clone())?;
+                let fungsi = args[1].clone();
+                let mut hasil = Vec::with_capacity(item.len());
+
+                for nilai in item {
+                    let dipetakan = self.panggil_nilai(&fungsi, vec![nilai.clone()])?;
+                    if nama == "peta" {
+                        hasil.push(dipetakan);
+                    } else {
+                        match dipetakan {
+                            Nilai::Logika(true) => hasil.push(nilai),
+                            Nilai::Logika(false) => {}
+                            lain => {
+                                return Err(format!(
+                                    "Galat Tipe: fungsi 'saring' harus mengembalikan logika, bukan '{}'",
+                                    lain.tipe()
+                                ));
+                            }
+                        }
+                    }
+                }
+
+                Ok(Some(Nilai::daftar(hasil)))
+            }
+            "lipat" => {
+                if args.len() != 3 {
+                    return Err(format!(
+                        "Galat Argumen: 'lipat' membutuhkan 3 argumen, diberikan {}",
+                        args.len()
+                    ));
+                }
+                let item = self.item_iterasi(args[0].clone())?;
+                let mut akumulasi = args[1].clone();
+                let fungsi = args[2].clone();
+
+                for nilai in item {
+                    akumulasi = self.panggil_nilai(&fungsi, vec![akumulasi, nilai])?;
+                }
+
+                Ok(Some(akumulasi))
+            }
+            _ => Ok(None),
+        }
+    }
+
     fn evaluasi_ekspresi(&mut self, ekspresi: &Ekspresi) -> Result<Nilai, String> {
         match ekspresi {
             Ekspresi::Angka(n) => Ok(Nilai::Angka(*n)),
             Ekspresi::Teks(s) => Ok(Nilai::teks(s)),
             Ekspresi::Logika(b) => Ok(Nilai::Logika(*b)),
             Ekspresi::Kosong => Ok(Nilai::Kosong),
+            Ekspresi::FungsiAnonim { parameter, blok } => Ok(Nilai::Fungsi(Rc::new(Fungsi::baru(
+                None,
+                parameter.clone(),
+                blok.clone(),
+                self.lingkungan.clone(),
+            )))),
             Ekspresi::Daftar(isi) => {
                 let mut nilai = Vec::with_capacity(isi.len());
                 for ekspresi in isi {
@@ -530,12 +683,24 @@ impl Evaluator {
                     nilai_argumen.push(self.evaluasi_ekspresi(arg)?);
                 }
 
-                // 1. Fungsi bawaan inti
+                // 1. Variabel yang berisi fungsi (termasuk closure)
+                if let Some(nilai) = self.cari_variabel(nama)
+                    && matches!(nilai, Nilai::Fungsi(_))
+                {
+                    return self.panggil_nilai(&nilai, nilai_argumen);
+                }
+
+                // 2. Fungsi bawaan yang butuh memanggil fungsi lain
+                if let Some(hasil) = self.panggil_khusus(nama, &nilai_argumen)? {
+                    return Ok(hasil);
+                }
+
+                // 3. Fungsi bawaan inti
                 if let Some(hasil) = panggil_bawaan(nama, &nilai_argumen)? {
                     return Ok(hasil);
                 }
 
-                // 2. Modul svara:berkas
+                // 4. Modul svara:berkas
                 if nama.starts_with("berkas_") {
                     if !self.modul_aktif.contains("svara:berkas") {
                         return Err("Galat: Harap tambahkan 'impor \"svara:berkas\"' sebelum memakai fungsi berkas!".to_string());

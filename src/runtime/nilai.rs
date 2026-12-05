@@ -1,3 +1,4 @@
+use crate::runtime::fungsi::Fungsi;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
@@ -16,6 +17,7 @@ pub enum Nilai {
     Kosong,
     Daftar(Rc<RefCell<Vec<Nilai>>>),
     Kamus(Rc<RefCell<HashMap<String, Nilai>>>),
+    Fungsi(Rc<Fungsi>),
 }
 
 impl Nilai {
@@ -71,6 +73,7 @@ impl Nilai {
             Nilai::Kosong => "kosong",
             Nilai::Daftar(_) => "daftar",
             Nilai::Kamus(_) => "kamus",
+            Nilai::Fungsi(_) => "fungsi",
         }
     }
 
@@ -211,6 +214,7 @@ impl Nilai {
                         })
                 }
             }
+            (Nilai::Fungsi(a), Nilai::Fungsi(b)) => Rc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -275,6 +279,7 @@ impl fmt::Display for Nilai {
             Nilai::Teks(s) => write!(f, "{}", s),
             Nilai::Logika(b) => write!(f, "{}", if *b { "benar" } else { "salah" }),
             Nilai::Kosong => write!(f, "kosong"),
+            Nilai::Fungsi(fungsi) => write!(f, "<fungsi {}>", fungsi.nama_tampilan()),
             Nilai::Daftar(_) | Nilai::Kamus(_) => write!(f, "{}", self.representasi()),
         }
     }

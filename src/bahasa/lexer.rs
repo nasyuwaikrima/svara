@@ -430,6 +430,7 @@ impl Lexer {
                         "coba" => JenisToken::Coba,
                         "tangkap" => JenisToken::Tangkap,
                         "lempar" => JenisToken::Lempar,
+                        "uji" => JenisToken::Uji,
                         "benar" => JenisToken::Benar,
                         "salah" => JenisToken::Salah,
                         "kosong" => JenisToken::Kosong,

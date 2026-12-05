@@ -7,5 +7,6 @@
 
 pub mod bawaan;
 pub mod evaluator;
+pub mod fungsi;
 mod lingkungan;
 pub mod nilai;

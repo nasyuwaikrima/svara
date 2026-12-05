@@ -18,6 +18,7 @@ pub enum JenisToken {
     Coba,      // coba
     Tangkap,   // tangkap
     Lempar,    // lempar
+    Uji,       // uji
     Benar,     // benar
     Salah,     // salah
     Kosong,    // kosong

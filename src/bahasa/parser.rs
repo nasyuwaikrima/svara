@@ -147,6 +147,22 @@ impl Parser {
                 let nilai = self.urai_ekspresi()?;
                 Ok(Pernyataan::Lempar(nilai))
             }
+            JenisToken::Uji => {
+                self.maju();
+                let tok = self.maju();
+                let nama = match tok.jenis {
+                    JenisToken::Teks(nama) => nama,
+                    _ => {
+                        return Err(Galat::sintaks(
+                            "Diharapkan nama uji berupa teks, misalnya uji \"nama\" { ... }",
+                            tok.baris,
+                            tok.kolom,
+                        ));
+                    }
+                };
+                let blok = self.urai_blok()?;
+                Ok(Pernyataan::Uji { nama, blok })
+            }
             JenisToken::Fungsi => {
                 self.maju();
                 let nama = self.ambil_identitas("Diharapkan nama fungsi setelah 'fungsi'")?;
@@ -589,6 +605,29 @@ impl Parser {
             JenisToken::Benar => Ok(Ekspresi::Logika(true)),
             JenisToken::Salah => Ok(Ekspresi::Logika(false)),
             JenisToken::Kosong => Ok(Ekspresi::Kosong),
+            JenisToken::Fungsi => {
+                self.harapkan(
+                    JenisToken::KurungBuka,
+                    "Diharapkan '(' setelah 'fungsi' anonim",
+                )?;
+                let mut parameter = Vec::new();
+                if self.intip().jenis != JenisToken::KurungTutup {
+                    loop {
+                        parameter.push(self.ambil_identitas("Nama parameter fungsi tidak valid")?);
+                        if self.intip().jenis == JenisToken::Koma {
+                            self.maju();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                self.harapkan(
+                    JenisToken::KurungTutup,
+                    "Diharapkan ')' setelah daftar parameter",
+                )?;
+                let blok = self.urai_blok()?;
+                Ok(Ekspresi::FungsiAnonim { parameter, blok })
+            }
             JenisToken::KurungSikuBuka => self.urai_daftar(),
             JenisToken::KurawalBuka => self.urai_kamus(),
             JenisToken::Identitas(nama) => {
