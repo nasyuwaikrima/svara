@@ -1,0 +1,29 @@
+// Uji bawaan Svara. Jalankan dengan:
+//   svara uji examples/uji.svr
+
+fungsi tambah(a, b) {
+    kembali a + b
+}
+
+fungsi bagi(a, b) {
+    jika b == 0 {
+        lempar "pembagian dengan nol"
+    }
+    kembali a / b
+}
+
+uji "tambah bilangan" {
+    tegaskan(tambah(2, 3) == 5, "2 + 3 harus 5")
+    tegaskan(tambah(-1, 1) == 0, "bilangan berlawanan harus nol")
+}
+
+uji "bagi dan galat" {
+    tegaskan(bagi(10, 2) == 5, "10 / 2 harus 5")
+
+    coba {
+        bagi(1, 0)
+        tegaskan(salah, "pembagian nol seharusnya melempar galat")
+    } tangkap pesan {
+        tegaskan(pesan == "pembagian dengan nol", "pesan galat tidak sesuai")
+    }
+}

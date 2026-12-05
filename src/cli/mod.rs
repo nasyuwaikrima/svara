@@ -26,6 +26,9 @@ pub fn jalankan() {
         "-h" | "--help" => cetak_bantuan(),
         "-V" | "--version" => println!("Svara {}", VERSI),
         "repl" => repl(),
+        "uji" | "test" => perintah_uji(&args[1..]),
+        "init" | "inisialisasi" => perintah_init(&args[1..]),
+        "install" | "pasang" => perintah_install(&args[1..]),
         "--token" | "--ast" => {
             if args.len() < 2 {
                 eprintln!("Galat: '{}' membutuhkan nama berkas .svr", args[0]);
@@ -75,6 +78,282 @@ fn jalankan_berkas(sumber: &str, jalur_dasar: Option<PathBuf>) {
 
     if let Err(galat) = hasil {
         galat.cetak(sumber);
+        std::process::exit(1);
+    }
+}
+
+fn perintah_install(args: &[String]) {
+    let mut folder: Option<PathBuf> = None;
+    let mut i = 0;
+
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!("Penggunaan: svara install [--dir <folder>]");
+                println!("Default: $HOME/.local/bin");
+                return;
+            }
+            "--dir" | "-d" => {
+                i += 1;
+                let Some(nilai) = args.get(i) else {
+                    eprintln!("Galat: '{}' membutuhkan nama folder", args[i - 1]);
+                    std::process::exit(2);
+                };
+                folder = Some(PathBuf::from(nilai));
+            }
+            lain => {
+                eprintln!("Galat: argumen install tidak dikenal '{}'", lain);
+                eprintln!("Jalankan 'svara install --help'.");
+                std::process::exit(2);
+            }
+        }
+        i += 1;
+    }
+
+    let folder = folder
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .map(|home| home.join(".local").join("bin"))
+        })
+        .unwrap_or_else(|| PathBuf::from(".local/bin"));
+
+    match pasang_biner(&folder) {
+        Ok(tujuan) => {
+            println!("Svara {} terpasang di {}", VERSI, tujuan.display());
+            println!("Pastikan {} ada di dalam PATH.", folder.display());
+        }
+        Err(pesan) => {
+            eprintln!("Galat: gagal memasang Svara: {}", pesan);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn pasang_biner(folder: &Path) -> Result<PathBuf, String> {
+    let sumber = std::env::current_exe()
+        .map_err(|e| format!("tidak bisa menemukan biner saat ini: {}", e))?;
+    fs::create_dir_all(folder)
+        .map_err(|e| format!("tidak bisa membuat folder '{}': {}", folder.display(), e))?;
+
+    let nama = if cfg!(windows) { "svara.exe" } else { "svara" };
+    let tujuan = folder.join(nama);
+
+    if let (Ok(asli), Ok(lama)) = (fs::canonicalize(&sumber), fs::canonicalize(&tujuan))
+        && asli == lama
+    {
+        return Ok(tujuan);
+    }
+
+    let sementara = folder.join(format!(".svara-{}.tmp", std::process::id()));
+    fs::copy(&sumber, &sementara).map_err(|e| format!("tidak bisa menyalin biner: {}", e))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&sementara, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("tidak bisa mengatur izin biner: {}", e))?;
+    }
+
+    if tujuan.exists() {
+        fs::remove_file(&tujuan).map_err(|e| format!("tidak bisa mengganti biner lama: {}", e))?;
+    }
+
+    if let Err(e) = fs::rename(&sementara, &tujuan) {
+        let _ = fs::remove_file(&sementara);
+        return Err(format!("tidak bisa menyelesaikan pemasangan: {}", e));
+    }
+
+    Ok(tujuan)
+}
+
+fn perintah_init(args: &[String]) {
+    let mut folder: Option<PathBuf> = None;
+    let mut i = 0;
+
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                println!("Penggunaan: svara init [folder]");
+                println!("Membuat modul.svr, utama.svr, uji.svr, dan README.md.");
+                return;
+            }
+            opsi if opsi.starts_with('-') => {
+                eprintln!("Galat: opsi init tidak dikenal '{}'", opsi);
+                std::process::exit(2);
+            }
+            lain => {
+                if folder.is_some() {
+                    eprintln!("Galat: 'svara init' hanya menerima satu folder");
+                    std::process::exit(2);
+                }
+                folder = Some(PathBuf::from(lain));
+            }
+        }
+        i += 1;
+    }
+
+    let folder = folder.unwrap_or_else(|| PathBuf::from("."));
+    let penanda = folder.join("utama.svr");
+
+    if penanda.exists() {
+        eprintln!(
+            "Galat: '{}' sudah ada; folder ini tampaknya sudah berisi proyek Svara",
+            penanda.display()
+        );
+        std::process::exit(1);
+    }
+
+    if let Err(e) = fs::create_dir_all(&folder) {
+        eprintln!(
+            "Galat: tidak bisa membuat folder '{}': {}",
+            folder.display(),
+            e
+        );
+        std::process::exit(1);
+    }
+
+    let berkas = [
+        ("modul.svr", ISI_MODUL),
+        ("utama.svr", ISI_UTAMA),
+        ("uji.svr", ISI_UJI),
+        ("README.md", ISI_README),
+    ];
+
+    for (nama, isi) in berkas {
+        let jalur = folder.join(nama);
+        if let Err(e) = fs::write(&jalur, isi) {
+            eprintln!("Galat: tidak bisa menulis '{}': {}", jalur.display(), e);
+            std::process::exit(1);
+        }
+    }
+
+    println!("Proyek Svara dibuat di {}", folder.display());
+    println!();
+    println!("  cd {}", folder.display());
+    println!("  svara utama.svr      # jalankan");
+    println!("  svara uji            # jalankan uji");
+}
+
+const ISI_MODUL: &str = "// Modul contoh: fungsi yang bisa diimpor berkas lain.
+fungsi sapa(nama) {
+    kembali \"Halo, \" + nama + \"!\"
+}
+";
+
+const ISI_UTAMA: &str = "// Titik masuk program.
+impor \"modul.svr\"
+
+cetak(sapa(\"dunia\"))
+";
+
+const ISI_UJI: &str = "// Uji bawaan Svara. Jalankan dengan: svara uji
+impor \"modul.svr\"
+
+uji \"sapa memakai nama\" {
+    tegaskan(sapa(\"Svara\") == \"Halo, Svara!\", \"sapa harus memakai nama yang diberikan\")
+}
+";
+
+const ISI_README: &str = "# Proyek Svara
+
+Dibuat dengan `svara init`.
+
+```bash
+svara utama.svr
+svara uji
+```
+
+- `modul.svr` berisi fungsi yang bisa diimpor.
+- `utama.svr` adalah titik masuk program.
+- `uji.svr` berisi blok `uji` dan `tegaskan`.
+";
+
+fn perintah_uji(args: &[String]) {
+    let mut berkas: Option<PathBuf> = None;
+
+    for arg in args {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                println!("Penggunaan: svara uji [berkas.svr]");
+                println!("Tanpa argumen, Svara mencari uji.svr di folder saat ini.");
+                return;
+            }
+            opsi if opsi.starts_with('-') => {
+                eprintln!("Galat: opsi uji tidak dikenal '{}'", opsi);
+                std::process::exit(2);
+            }
+            lain => {
+                if berkas.is_some() {
+                    eprintln!("Galat: 'svara uji' hanya menerima satu berkas");
+                    std::process::exit(2);
+                }
+                berkas = Some(PathBuf::from(lain));
+            }
+        }
+    }
+
+    let berkas = berkas.unwrap_or_else(|| {
+        if Path::new("uji.svr").exists() {
+            PathBuf::from("uji.svr")
+        } else {
+            eprintln!("Galat: tidak ada uji.svr di folder ini");
+            eprintln!("Pakai: svara uji <berkas.svr>");
+            std::process::exit(2);
+        }
+    });
+
+    let sumber = baca_berkas(&berkas.to_string_lossy());
+    let dasar = berkas
+        .parent()
+        .map(Path::to_path_buf)
+        .filter(|jalur| !jalur.as_os_str().is_empty());
+
+    let hasil = {
+        let mut mesin = match dasar {
+            Some(jalur) => Mesin::dengan_jalur_dasar(jalur),
+            None => Mesin::baru(),
+        };
+        mesin.jalankan_uji(&sumber)
+    };
+
+    let hasil = match hasil {
+        Ok(hasil) => hasil,
+        Err(galat) => {
+            galat.cetak(&sumber);
+            std::process::exit(1);
+        }
+    };
+
+    if hasil.is_empty() {
+        eprintln!(
+            "Galat: tidak ada blok 'uji' di '{}'. Tambahkan misalnya: uji \"nama\" {{ ... }}",
+            berkas.display()
+        );
+        std::process::exit(1);
+    }
+
+    println!("Menguji {}...", berkas.display());
+    let mut gagal = 0;
+    for uji in &hasil {
+        if uji.lulus {
+            println!("  lulus  {}", uji.nama);
+        } else {
+            gagal += 1;
+            println!("  gagal  {}", uji.nama);
+            if let Some(pesan) = &uji.pesan {
+                for baris in pesan.lines() {
+                    println!("         {}", baris);
+                }
+            }
+        }
+    }
+
+    let lulus = hasil.len() - gagal;
+    println!();
+    println!("{} lulus, {} gagal", lulus, gagal);
+
+    if gagal > 0 {
         std::process::exit(1);
     }
 }
@@ -240,6 +519,9 @@ fn cetak_bantuan() {
          Penggunaan:\n\
          \x20 svara <berkas.svr>        Jalankan berkas program\n\
          \x20 svara repl                Mulai REPL interaktif\n\
+         \x20 svara uji [berkas]        Jalankan blok uji (default: uji.svr)\n\
+         \x20 svara init [folder]       Buat kerangka proyek Svara\n\
+         \x20 svara install [--dir d]   Pasang biner Svara ke folder\n\
          \x20 svara --token <berkas>    Tampilkan token hasil lexer\n\
          \x20 svara --ast <berkas>      Tampilkan AST hasil parser\n\
          \x20 svara --help              Tampilkan bantuan ini\n\

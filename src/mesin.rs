@@ -9,7 +9,7 @@ use crate::bahasa::lexer::Lexer;
 use crate::bahasa::parser::Parser;
 use crate::bahasa::token::Token;
 use crate::diagnostik::Galat;
-use crate::runtime::evaluator::Evaluator;
+use crate::runtime::evaluator::{Evaluator, HasilUji};
 use std::path::PathBuf;
 
 pub struct Mesin {
@@ -60,5 +60,11 @@ impl Mesin {
     pub fn jalankan_interaktif(&mut self, sumber: &str) -> Result<(), Galat> {
         let program = self.urai(sumber)?;
         self.evaluator.jalankan_interaktif(&program)
+    }
+
+    /// Jalankan blok `uji` di dalam sumber dan kembalikan hasil tiap uji.
+    pub fn jalankan_uji(&mut self, sumber: &str) -> Result<Vec<HasilUji>, Galat> {
+        let program = self.urai(sumber)?;
+        self.evaluator.jalankan_uji(&program)
     }
 }

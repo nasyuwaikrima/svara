@@ -452,7 +452,7 @@ fn cli_versi_bantuan_dan_stdin() {
         .output()
         .expect("gagal menjalankan --version");
     assert!(versi.status.success());
-    assert!(teks(&versi.stdout).contains("Svara 0.2.0"));
+    assert!(teks(&versi.stdout).contains("Svara 0.3.0"));
 
     let bantuan = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("--help")
@@ -489,4 +489,151 @@ fn contoh_halo_berjalan() {
 
     assert!(hasil.status.success());
     assert!(teks(&hasil.stdout).contains("Faktorial dari 5 adalah 120"));
+}
+
+#[test]
+fn closure_fungsi_anonim_dan_operasi_tingkat_tinggi() {
+    let hasil = jalankan(
+        "closure",
+        "fungsi buat_penghitung() {\n\
+             variabel n = 0\n\
+             kembali fungsi() {\n\
+                 n += 1\n\
+                 kembali n\n\
+             }\n\
+         }\n\
+         variabel c = buat_penghitung()\n\
+         cetak(c())\n\
+         cetak(c())\n\
+         variabel d = buat_penghitung()\n\
+         cetak(d())\n\
+         cetak(peta([1, 2, 3], fungsi(x) { kembali x * 2 }))\n\
+         cetak(saring([1, 2, 3, 4], fungsi(x) { kembali x % 2 == 0 }))\n\
+         cetak(lipat([1, 2, 3], 0, fungsi(a, b) { kembali a + b }))\n\
+         fungsi dua_kali(f, x) { kembali f(f(x)) }\n\
+         cetak(dua_kali(fungsi(x) { kembali x + 1 }, 5))\n\
+         cetak(panggil(fungsi(a, b) { kembali a * b }, 6, 7))\n\
+         cetak(tipe(c))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "1\n2\n1\n[2, 4, 6]\n[2, 4]\n6\n7\n42\nfungsi\n"
+    );
+}
+
+#[test]
+fn blok_uji_dilewati_saat_program_biasa() {
+    let hasil = jalankan(
+        "uji_normal",
+        "cetak(\"mulai\")\n\
+         uji \"tidak dijalankan\" {\n\
+             tegaskan(salah, \"blok uji tidak boleh jalan di mode biasa\")\n\
+         }\n\
+         cetak(\"selesai\")\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "mulai\nselesai\n");
+}
+
+#[test]
+fn cli_uji_melaporkan_lulus_dan_gagal() {
+    let folder = std::env::temp_dir().join(format!("svara_uji_cli_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).expect("gagal membuat folder uji CLI");
+
+    fs::write(
+        folder.join("uji.svr"),
+        "uji \"benar\" { tegaskan(1 + 1 == 2, \"salah\") }\n",
+    )
+    .expect("gagal menulis uji.svr");
+
+    let lulus = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg("uji")
+        .current_dir(&folder)
+        .output()
+        .expect("gagal menjalankan svara uji");
+    assert!(lulus.status.success());
+    assert!(teks(&lulus.stdout).contains("1 lulus, 0 gagal"));
+
+    fs::write(
+        folder.join("gagal.svr"),
+        "uji \"salah\" { tegaskan(1 == 2, \"satu bukan dua\") }\n",
+    )
+    .expect("gagal menulis gagal.svr");
+
+    let gagal = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args(["uji", "gagal.svr"])
+        .current_dir(&folder)
+        .output()
+        .expect("gagal menjalankan svara uji gagal");
+    assert!(!gagal.status.success());
+    assert!(teks(&gagal.stdout).contains("satu bukan dua"));
+    assert!(teks(&gagal.stdout).contains("0 lulus, 1 gagal"));
+
+    let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn cli_init_membuat_proyek_yang_langsung_jalan() {
+    let folder = std::env::temp_dir().join(format!("svara_init_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+
+    let init = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args(["init", folder.to_str().expect("folder bukan UTF-8")])
+        .output()
+        .expect("gagal menjalankan svara init");
+    assert!(init.status.success());
+    assert!(folder.join("modul.svr").exists());
+    assert!(folder.join("utama.svr").exists());
+    assert!(folder.join("uji.svr").exists());
+
+    let jalan = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg("utama.svr")
+        .current_dir(&folder)
+        .output()
+        .expect("gagal menjalankan proyek hasil init");
+    assert!(jalan.status.success());
+    assert_eq!(teks(&jalan.stdout), "Halo, dunia!\n");
+
+    let uji = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg("uji")
+        .current_dir(&folder)
+        .output()
+        .expect("gagal menjalankan uji proyek hasil init");
+    assert!(uji.status.success());
+    assert!(teks(&uji.stdout).contains("1 lulus, 0 gagal"));
+
+    let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn cli_install_menyalin_biner() {
+    let folder = std::env::temp_dir().join(format!("svara_instal_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+
+    let install = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args([
+            "install",
+            "--dir",
+            folder.to_str().expect("folder bukan UTF-8"),
+        ])
+        .output()
+        .expect("gagal menjalankan svara install");
+    assert!(install.status.success());
+    assert!(teks(&install.stdout).contains("terpasang di"));
+
+    let tujuan = folder.join(if cfg!(windows) { "svara.exe" } else { "svara" });
+    assert!(tujuan.is_file());
+
+    let versi = Command::new(&tujuan)
+        .arg("--version")
+        .output()
+        .expect("gagal menjalankan biner hasil install");
+    assert!(versi.status.success());
+    assert!(teks(&versi.stdout).contains("Svara 0.3.0"));
+
+    let _ = fs::remove_dir_all(&folder);
 }
