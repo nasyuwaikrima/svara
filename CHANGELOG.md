@@ -3,6 +3,25 @@
 Semua perubahan penting pada Svara dicatat di berkas ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [0.3.1] - 2026-12-05
+
+### Ditambahkan
+
+- `install.sh`, installer mandiri seperti bahasa besar: build otomatis,
+  `--prefix`, `--bin-dir`, `--no-path`, `--uninstall`, `--quiet`, dan bantuan.
+- Installer mendeteksi shell, menambahkan `PATH` secara idempoten, dan
+  memverifikasi biner hasil pemasangan.
+- `Makefile` dengan target `build`, `install`, `uninstall`, `test`, dan `clean`.
+- `svara install` sekarang memeriksa apakah folder tujuan sudah ada di `PATH`
+  dan menampilkan perintah `export` yang tepat bila belum.
+- `svara install` menerima `--prefix <folder>` selain `--dir`/`--bin-dir`.
+
+### Diubah
+
+- Dokumentasi instalasi menampilkan jalur cepat `./install.sh`, `make install`,
+  dan `cargo install --path .`.
+- Versi naik menjadi 0.3.1.
+
 ## [0.3.0] - 2026-12-05
 
 ### Ditambahkan

@@ -19,7 +19,7 @@ Halo, dunia!
 
 ## Status
 
-- Versi: **0.3.0**
+- Versi: **0.3.1**
 - Model eksekusi: interpreter tree-walking
 - Tipe: dinamis (angka, teks, logika, kosong, daftar, kamus, fungsi)
 - Lisensi: MIT
@@ -32,7 +32,8 @@ Halo, dunia!
   framework eksternal.
 - **Operasi koleksi tingkat tinggi** `peta`, `saring`, `lipat`, dan `panggil`.
 - **Server HTTP bawaan** lewat `svara:http`, cukup satu berkas `.svr`.
-- **Satu biner tanpa dependensi runtime**, mudah dipasang dengan `svara install`.
+- **Satu biner tanpa dependensi runtime**, dipasang lewat `./install.sh` atau
+  `svara install`.
 - **Diagnostik berposisi** dengan cuplikan baris dan penanda kolom.
 
 ## Fitur
@@ -59,26 +60,54 @@ Halo, dunia!
 
 Butuh Rust stable (edition 2024).
 
+### Cara cepat
+
+Dari folder repo Svara:
+
 ```bash
-git clone <url-repo-svara>
-cd svara
-cargo build --release
+cd ~/svara
+./install.sh
+source ~/.bashrc
+svara --version
 ```
 
-Pasang biner ke `$HOME/.local/bin`:
+Installer akan membangun biner rilis bila belum ada, memasangnya ke
+`~/.local/bin/svara`, dan menambahkan folder itu ke `PATH` secara idempoten.
+Tidak perlu sudo untuk instalasi per-user.
+
+Opsi lain:
 
 ```bash
+./install.sh --prefix /usr/local     # butuh sudo saat menulis
+./install.sh --prefix ~/bin --no-path
+./install.sh --uninstall
+./install.sh --help
+```
+
+Atau lewat Make:
+
+```bash
+make install
+make install PREFIX=/usr/local
+make uninstall
+```
+
+### Cara manual
+
+```bash
+cargo build --release
 ./target/release/svara install
 ```
 
-Atau pilih folder lain:
+Atau cara idiomatis Rust:
 
 ```bash
-./target/release/svara install --dir ~/bin
+cargo install --path .
 ```
 
 Pastikan folder tujuan ada di `PATH`. Biner juga bisa dipakai langsung dari
-`target/release/svara` tanpa dipasang.
+`target/release/svara` tanpa dipasang—tetapi perintah itu harus dijalankan dari
+folder repo, bukan dari `~`.
 
 ## Mulai Cepat
 
@@ -501,7 +530,7 @@ svara <berkas.svr>        Jalankan berkas
 svara repl                Mulai REPL
 svara uji [berkas]        Jalankan blok uji (default: uji.svr)
 svara init [folder]       Buat kerangka proyek Svara
-svara install [--dir d]   Pasang biner ke folder (default: ~/.local/bin)
+svara install [--dir|--prefix <d>]  Pasang biner (default: ~/.local/bin)
 svara --token <berkas>    Tampilkan token lexer
 svara --ast <berkas>      Tampilkan AST
 svara --help              Bantuan
@@ -516,7 +545,7 @@ Di REPL, ekspresi langsung ditampilkan hasilnya dan state tersimpan antar baris:
 
 ```text
 $ svara repl
-Svara 0.3.0 — REPL interaktif
+Svara 0.3.1 — REPL interaktif
 
 svara> 1 + 2
 3
@@ -558,6 +587,8 @@ Galat Sintaks di baris 3, kolom 16: Diharapkan ')' penutup argumen fungsi
 ## Struktur Proyek
 
 ```text
+install.sh             Installer mandiri (build, pasang, atur PATH)
+Makefile               Target build/install/uninstall/test
 src/
   main.rs              Biner tipis
   lib.rs               API publik
