@@ -29,6 +29,7 @@ main.rs
               │     └── parser
               └── runtime
                     ├── nilai
+                    ├── fungsi
                     ├── lingkungan
                     ├── evaluator
                     └── bawaan
@@ -46,15 +47,16 @@ main.rs
 
 | Modul | Tanggung jawab |
 |-------|----------------|
-| `cli` | Parsing argumen, mode berkas/stdin/REPL, pencetakan diagnostik |
-| `mesin` | Fasad pipeline: tokenisasi, parsing, eksekusi, state persisten |
+| `cli` | Parsing argumen, mode berkas/stdin/REPL, `init`, `uji`, `install`, dan diagnostik |
+| `mesin` | Fasad pipeline: tokenisasi, parsing, eksekusi, state persisten, mode uji |
 | `bahasa::token` | Enum token dan posisi baris/kolom |
 | `bahasa::lexer` | Sumber teks menjadi token |
 | `bahasa::ast` | Bentuk pohon sintaks |
 | `bahasa::parser` | Token menjadi AST dengan recursive descent |
-| `runtime::nilai` | Representasi nilai, indeks, koleksi, dan representasi teks |
-| `runtime::lingkungan` | Tumpukan scope, deklarasi, pencarian, dan mutasi variabel |
-| `runtime::evaluator` | Eksekusi AST, kontrol alur, pemanggilan fungsi, impor modul |
+| `runtime::nilai` | Representasi nilai, indeks, koleksi, fungsi, dan representasi teks |
+| `runtime::fungsi` | Definisi fungsi, parameter, blok, dan lingkungan tangkapan closure |
+| `runtime::lingkungan` | Tumpukan scope berbasis `Rc`, deklarasi, pencarian, mutasi |
+| `runtime::evaluator` | Eksekusi AST, kontrol alur, pemanggilan fungsi, impor, mode uji |
 | `runtime::bawaan` | Registri fungsi bawaan dan modul `svara:*` |
 | `diagnostik` | Galat berposisi dan format cuplikan sumber |
 
@@ -81,14 +83,48 @@ oleh REPL.
 
 - Scope global tidak pernah dibuang; `Lingkungan::buang_scope` menjaga invariant
   ini.
+- Setiap scope dibungkus `Rc<RefCell<...>>`. Salinan `Lingkungan` berbagi scope,
+  sehingga closure menangkap variabel secara leksikal dan melihat mutasinya.
+- Pemanggilan fungsi menyimpan lingkungan pemanggil, memasang lingkungan
+  tangkapan fungsi plus scope parameter, lalu memulihkan lingkungan pemanggil
+  bahkan ketika terjadi galat.
 - Konstanta hanya bisa diperiksa saat mutasi, sehingga `Lingkungan::ubah`
   adalah satu-satunya pintu perubahan nilai.
 - `panggil_bawaan` mengembalikan `Ok(None)` untuk nama yang tidak dikenal;
   evaluator lalu mencoba modul dan fungsi pengguna.
 - Modul `svara:*` diaktifkan lewat `modul_aktif`; impor berkas pengguna dicatat
   di `berkas_dimuat` agar tidak dieksekusi dua kali.
+- Blok `uji` dilewati pada eksekusi normal dan hanya dijalankan oleh
+  `Evaluator::jalankan_uji`. Kegagalan satu uji dicatat tanpa menghentikan uji
+  berikutnya.
 - Koleksi bersiklus dibatasi saat representasi dan penyalinan untuk mencegah
   rekursi tak terbatas.
+
+## Fungsi dan Closure
+
+Deklarasi `fungsi` tidak lagi hanya mendaftarkan nama di tabel global. Evaluator
+membuat `Nilai::Fungsi` yang menyimpan parameter, blok, dan salinan
+`Lingkungan` saat deklarasi. Karena scope memakai `Rc`, salinan itu berbagi isi
+dengan lingkungan asal.
+
+Saat fungsi dipanggil:
+
+1. Lingkungan pemanggil disimpan sementara.
+2. Lingkungan tangkapan fungsi dipasang, lalu scope parameter didorong.
+3. Blok fungsi dieksekusi.
+4. Lingkungan pemanggil dipulihkan, termasuk bila eksekusi menghasilkan galat.
+
+Fungsi anonim memakai jalur yang sama dengan `nama: None`. Pemanggilan seperti
+`f(1)` mencari `Nilai::Fungsi` pada variabel lebih dulu, baru mencoba fungsi
+khusus (`panggil`, `peta`, `saring`, `lipat`), pustaka bawaan, dan modul.
+
+## Mode Uji
+
+`Pernyataan::Uji` adalah node AST tersendiri. `Evaluator::jalankan_uji`
+menjalankan pernyataan persiapan seperti biasa, lalu mengeksekusi setiap blok
+uji dalam scope sendiri. Assertion `tegaskan` sengaja memakai jalur galat
+runtime yang sama dengan `lempar`, sehingga `coba`/`tangkap` di dalam uji tetap
+bekerja.
 
 ## Resep Ekstensi
 

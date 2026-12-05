@@ -3,6 +3,42 @@
 Semua perubahan penting pada Svara dicatat di berkas ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [0.3.0] - 2026-12-05
+
+### Ditambahkan
+
+- Fungsi sebagai nilai: fungsi bisa disimpan di variabel, dikirim sebagai
+  argumen, dan dikembalikan dari fungsi lain.
+- Fungsi anonim dengan sintaks `fungsi(x) { ... }`.
+- Closure leksikal; variabel yang ditangkap dibaca dan diubah lewat scope
+  bersama, sehingga pola penghitung dan state pribadi bisa dibuat.
+- Tipe runtime baru `fungsi`, termasuk `tipe()`, perbandingan identitas, dan
+  representasi teks.
+- Fungsi tingkat tinggi `panggil`, `peta`, `saring`, dan `lipat`.
+- Blok uji bawaan `uji "nama" { ... }` dan assertion `tegaskan(kondisi, pesan)`.
+- Perintah `svara uji [berkas]` dengan laporan lulus/gagal dan kode keluar `1`
+  bila ada kegagalan.
+- Perintah `svara init [folder]` untuk membuat `modul.svr`, `utama.svr`,
+  `uji.svr`, dan `README.md`.
+- Perintah `svara install [--dir <folder>]` untuk memasang biner, default ke
+  `$HOME/.local/bin`.
+- Alias CLI `pasang`, `inisialisasi`, dan `test`.
+- Contoh `examples/closure.svr` dan `examples/uji.svr`.
+
+### Diubah
+
+- Deklarasi fungsi kini mengikat nama di lingkungan leksikal, bukan di tabel
+  global terpisah. Fungsi di dalam blok tidak lagi bocor ke luar blok.
+- Pemanggilan `nama(...)` mencari nilai fungsi pada variabel lebih dulu, lalu
+  fungsi khusus, pustaka bawaan, dan modul.
+- Scope `Lingkungan` memakai `Rc<RefCell<...>>` agar bisa ditangkap closure.
+- Versi naik menjadi 0.3.0; dokumentasi CLI, README, dan arsitektur diperbarui.
+
+### Diperbaiki
+
+- Pemanggilan fungsi memulihkan lingkungan pemanggil dengan benar, termasuk
+  ketika fungsi menghasilkan galat.
+
 ## [0.2.0] - 2026-12-04
 
 ### Ditambahkan
