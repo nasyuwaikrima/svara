@@ -670,7 +670,184 @@ impl Evaluator {
 
                 Ok(Some(akumulasi))
             }
+            "setiap" => {
+                if args.len() != 2 {
+                    return Err(format!(
+                        "Galat Argumen: 'setiap' membutuhkan 2 argumen, diberikan {}",
+                        args.len()
+                    ));
+                }
+                let item = self.item_iterasi(args[0].clone())?;
+                let fungsi = args[1].clone();
+                for nilai in item {
+                    self.panggil_nilai(&fungsi, vec![nilai])?;
+                }
+                Ok(Some(Nilai::Kosong))
+            }
+            "temukan" | "temukan_indeks" => {
+                if args.len() != 2 {
+                    return Err(format!(
+                        "Galat Argumen: '{}' membutuhkan 2 argumen, diberikan {}",
+                        nama,
+                        args.len()
+                    ));
+                }
+                let item = self.item_iterasi(args[0].clone())?;
+                let fungsi = args[1].clone();
+                for (indeks, nilai) in item.into_iter().enumerate() {
+                    if self.panggil_predikat(&fungsi, nilai.clone(), nama)? {
+                        return Ok(Some(if nama == "temukan" {
+                            nilai
+                        } else {
+                            Nilai::Angka(indeks as f64)
+                        }));
+                    }
+                }
+                Ok(Some(if nama == "temukan" {
+                    Nilai::Kosong
+                } else {
+                    Nilai::Angka(-1.0)
+                }))
+            }
+            "hitung_saring" => {
+                if args.len() != 2 {
+                    return Err(format!(
+                        "Galat Argumen: 'hitung_saring' membutuhkan 2 argumen, diberikan {}",
+                        args.len()
+                    ));
+                }
+                let item = self.item_iterasi(args[0].clone())?;
+                let fungsi = args[1].clone();
+                let mut jumlah = 0;
+                for nilai in item {
+                    if self.panggil_predikat(&fungsi, nilai, "hitung_saring")? {
+                        jumlah += 1;
+                    }
+                }
+                Ok(Some(Nilai::Angka(jumlah as f64)))
+            }
+            "ambil_selama" | "buang_selama" => {
+                if args.len() != 2 {
+                    return Err(format!(
+                        "Galat Argumen: '{}' membutuhkan 2 argumen, diberikan {}",
+                        nama,
+                        args.len()
+                    ));
+                }
+                let item = self.item_iterasi(args[0].clone())?;
+                let fungsi = args[1].clone();
+                let mut hasil = Vec::new();
+                let mut membuang = nama == "buang_selama";
+
+                for nilai in item {
+                    if membuang {
+                        if self.panggil_predikat(&fungsi, nilai.clone(), nama)? {
+                            continue;
+                        }
+                        membuang = false;
+                        hasil.push(nilai);
+                    } else if nama == "ambil_selama" {
+                        if !self.panggil_predikat(&fungsi, nilai.clone(), nama)? {
+                            break;
+                        }
+                        hasil.push(nilai);
+                    } else {
+                        hasil.push(nilai);
+                    }
+                }
+
+                Ok(Some(Nilai::daftar(hasil)))
+            }
+            "peta_datar" => {
+                if args.len() != 2 {
+                    return Err(format!(
+                        "Galat Argumen: 'peta_datar' membutuhkan 2 argumen, diberikan {}",
+                        args.len()
+                    ));
+                }
+                let item = self.item_iterasi(args[0].clone())?;
+                let fungsi = args[1].clone();
+                let mut hasil = Vec::new();
+                for nilai in item {
+                    let dipetakan = self.panggil_nilai(&fungsi, vec![nilai])?;
+                    hasil.extend(self.item_iterasi(dipetakan)?);
+                }
+                Ok(Some(Nilai::daftar(hasil)))
+            }
+            "urutkan_dengan" => {
+                if args.len() != 2 {
+                    return Err(format!(
+                        "Galat Argumen: 'urutkan_dengan' membutuhkan 2 argumen, diberikan {}",
+                        args.len()
+                    ));
+                }
+                let item = self.item_iterasi(args[0].clone())?;
+                let fungsi = args[1].clone();
+                let mut pasangan = Vec::with_capacity(item.len());
+
+                for nilai in item {
+                    let kunci = self.panggil_nilai(&fungsi, vec![nilai.clone()])?;
+                    if !matches!(kunci, Nilai::Angka(_) | Nilai::Teks(_)) {
+                        return Err(format!(
+                            "Galat Tipe: kunci 'urutkan_dengan' harus angka atau teks, bukan '{}'",
+                            kunci.tipe()
+                        ));
+                    }
+                    pasangan.push((kunci, nilai));
+                }
+
+                pasangan.sort_by(|(kiri, _), (kanan, _)| match (kiri, kanan) {
+                    (Nilai::Angka(a), Nilai::Angka(b)) => {
+                        a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                    }
+                    (Nilai::Teks(a), Nilai::Teks(b)) => a.cmp(b),
+                    _ => std::cmp::Ordering::Equal,
+                });
+
+                Ok(Some(Nilai::daftar(
+                    pasangan.into_iter().map(|(_, nilai)| nilai).collect(),
+                )))
+            }
+            "kelompokkan" => {
+                if args.len() != 2 {
+                    return Err(format!(
+                        "Galat Argumen: 'kelompokkan' membutuhkan 2 argumen, diberikan {}",
+                        args.len()
+                    ));
+                }
+                let item = self.item_iterasi(args[0].clone())?;
+                let fungsi = args[1].clone();
+                let mut kelompok: HashMap<String, Vec<Nilai>> = HashMap::new();
+
+                for nilai in item {
+                    let kunci = self.panggil_nilai(&fungsi, vec![nilai.clone()])?;
+                    kelompok.entry(kunci.to_string()).or_default().push(nilai);
+                }
+
+                Ok(Some(Nilai::kamus(
+                    kelompok
+                        .into_iter()
+                        .map(|(kunci, isi)| (kunci, Nilai::daftar(isi)))
+                        .collect(),
+                )))
+            }
             _ => Ok(None),
+        }
+    }
+
+    fn panggil_predikat(
+        &mut self,
+        fungsi: &Nilai,
+        item: Nilai,
+        nama: &str,
+    ) -> Result<bool, String> {
+        match self.panggil_nilai(fungsi, vec![item])? {
+            Nilai::Logika(nilai) => Ok(nilai),
+            lain => Err(format!(
+                "Galat Tipe: fungsi '{}' harus mengembalikan logika, bukan '{}'",
+                nama,
+                lain.tipe()
+            )),
         }
     }
 

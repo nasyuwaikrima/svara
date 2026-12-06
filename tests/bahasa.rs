@@ -635,6 +635,31 @@ fn utilitas_koleksi_tambahan() {
 }
 
 #[test]
+fn pembantu_koleksi_tingkat_tinggi() {
+    let hasil = jalankan(
+        "koleksi_fungsi",
+        "setiap([1, 2], fungsi(x) { cetak(\"item\", x) })\n\
+         cetak(temukan([1, 2, 3], fungsi(x) { kembali x > 1 }))\n\
+         cetak(temukan_indeks([1, 2, 3], fungsi(x) { kembali x > 1 }))\n\
+         cetak(temukan([1, 2], fungsi(x) { kembali x > 9 }))\n\
+         cetak(hitung_saring([1, 2, 3, 4], fungsi(x) { kembali x % 2 == 0 }))\n\
+         cetak(ambil_selama([1, 2, 3, 1], fungsi(x) { kembali x < 3 }))\n\
+         cetak(buang_selama([1, 2, 3, 1], fungsi(x) { kembali x < 3 }))\n\
+         cetak(peta_datar([1, 2], fungsi(x) { kembali [x, x * x] }))\n\
+         cetak(urutkan_dengan([{n: \"b\", u: 2}, {n: \"a\", u: 3}], fungsi(o) { kembali o.n }))\n\
+         cetak(kelompokkan([1, 2, 3, 4], fungsi(x) { kembali x % 2 == 0 ? \"genap\" : \"ganjil\" }))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "item 1\nitem 2\n2\n1\nkosong\n2\n[1, 2]\n[3, 1]\n[1, 1, 2, 4]\n\
+         [{\"n\": \"a\", \"u\": 3}, {\"n\": \"b\", \"u\": 2}]\n\
+         {\"ganjil\": [1, 3], \"genap\": [2, 4]}\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
