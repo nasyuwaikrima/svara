@@ -196,7 +196,7 @@ pub fn jalankan_modul_berkas(nama_fungsi: &str, args: &[Nilai]) -> Result<Option
             for bagian in args {
                 jalur.push(butuh_teks(bagian, "berkas_gabung")?);
             }
-            Ok(Some(Nilai::teks(jalur.to_string_lossy().to_string())))
+            Ok(Some(Nilai::teks(jalur.to_string_lossy())))
         }
         _ => Ok(None),
     }

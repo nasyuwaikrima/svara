@@ -120,7 +120,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 
 fn hex_decode(teks: &str) -> Result<Vec<u8>, String> {
     let karakter: Vec<char> = teks.chars().filter(|c| !c.is_whitespace()).collect();
-    if karakter.len() % 2 != 0 {
+    if !karakter.len().is_multiple_of(2) {
         return Err("Galat Kode: jumlah digit hex harus genap".to_string());
     }
 
