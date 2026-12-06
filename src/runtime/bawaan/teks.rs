@@ -289,10 +289,14 @@ fn format_teks(template: &str, nilai: &[Nilai]) -> Result<String, String> {
                 .position(|&k| k == '}')
                 .map(|offset| posisi + 1 + offset)
                 .ok_or_else(|| "Galat Format: placeholder '{' tidak ditutup".to_string())?;
-            let nama: String = karakter[posisi + 1..akhir].iter().collect();
-            let nama = nama.trim();
+            let isi: String = karakter[posisi + 1..akhir].iter().collect();
+            let isi = isi.trim();
+            let (nama, spesifikasi) = match isi.split_once(':') {
+                Some((nama, spesifikasi)) => (nama.trim(), spesifikasi),
+                None => (isi, ""),
+            };
             let pengganti = placeholder(nama, nilai, &mut posisi_otomatis)?;
-            hasil.push_str(&pengganti.to_string());
+            hasil.push_str(&format_nilai(&pengganti, spesifikasi)?);
             posisi = akhir + 1;
             continue;
         }
@@ -311,6 +315,93 @@ fn format_teks(template: &str, nilai: &[Nilai]) -> Result<String, String> {
     }
 
     Ok(hasil)
+}
+
+fn format_nilai(nilai: &Nilai, spesifikasi: &str) -> Result<String, String> {
+    if spesifikasi.is_empty() {
+        return Ok(nilai.to_string());
+    }
+
+    let karakter: Vec<char> = spesifikasi.chars().collect();
+    let mut posisi = 0;
+    let mut pengisi = ' ';
+    let mut rata = None;
+
+    if let Some(&awal) = karakter.first()
+        && matches!(awal, '<' | '>' | '^')
+    {
+        rata = Some(awal);
+        posisi = 1;
+    } else if karakter.len() >= 2 && matches!(karakter[1], '<' | '>' | '^') {
+        pengisi = karakter[0];
+        rata = Some(karakter[1]);
+        posisi = 2;
+    }
+
+    let sisa: String = karakter[posisi..].iter().collect();
+    if sisa.is_empty() {
+        return Err(format!(
+            "Galat Format: spesifikasi '{}' tidak lengkap",
+            spesifikasi
+        ));
+    }
+
+    let (lebar_teks, presisi_teks) = match sisa.split_once('.') {
+        Some((lebar, presisi)) => (lebar, Some(presisi)),
+        None => (sisa.as_str(), None),
+    };
+
+    let lebar = if lebar_teks.is_empty() {
+        None
+    } else {
+        Some(
+            lebar_teks
+                .parse::<usize>()
+                .map_err(|_| format!("Galat Format: lebar '{}' bukan angka valid", lebar_teks))?,
+        )
+    };
+
+    let presisi = match presisi_teks {
+        Some(teks) => Some(
+            teks.parse::<usize>()
+                .map_err(|_| format!("Galat Format: presisi '{}' bukan angka valid", teks))?,
+        ),
+        None => None,
+    };
+
+    if presisi.is_some() && !matches!(nilai, Nilai::Angka(_)) {
+        return Err("Galat Format: presisi hanya berlaku untuk angka".to_string());
+    }
+
+    let mut teks = match (nilai, presisi) {
+        (Nilai::Angka(angka), Some(presisi)) => format!("{:.*}", presisi, angka),
+        _ => nilai.to_string(),
+    };
+
+    if let Some(lebar) = lebar {
+        let panjang = teks.chars().count();
+        if panjang < lebar {
+            let total = lebar - panjang;
+            let rata = rata.unwrap_or(if matches!(nilai, Nilai::Angka(_)) {
+                '>'
+            } else {
+                '<'
+            });
+            let (kiri, kanan) = match rata {
+                '>' => (total, 0),
+                '^' => (total / 2, total - total / 2),
+                _ => (0, total),
+            };
+            teks = format!(
+                "{}{}{}",
+                std::iter::repeat_n(pengisi, kiri).collect::<String>(),
+                teks,
+                std::iter::repeat_n(pengisi, kanan).collect::<String>()
+            );
+        }
+    }
+
+    Ok(teks)
 }
 
 fn placeholder(nama: &str, nilai: &[Nilai], posisi_otomatis: &mut usize) -> Result<Nilai, String> {

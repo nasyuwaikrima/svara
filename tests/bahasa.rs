@@ -1168,6 +1168,30 @@ fn entri_dan_dari_entri_kamus() {
 }
 
 #[test]
+fn format_lebar_perataan_dan_presisi() {
+    let hasil = jalankan(
+        "format_spesifikasi",
+        "cetak(format(\"|{:.2}|{:.0}|\", 3.14159, 2.6))\n\
+         cetak(format(\"|{:>8}|{:<8}|{:*^9}|\", \"abc\", \"abc\", \"abc\"))\n\
+         cetak(format(\"|{:6}|{:6}|\", 42, \"ab\"))\n\
+         cetak(format(\"{0:>4}-{1:<4}\", \"a\", \"b\"))\n\
+         cetak(format(\"{nama:^7}\", {nama: \"Svara\"}))\n\
+         coba { format(\"{:x}\", 1) } tangkap e { cetak(e) }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "|3.14|3|\n\
+         |     abc|abc     |***abc***|\n\
+         |    42|ab    |\n\
+         \x20  a-b   \n\
+         \x20Svara \n\
+         Galat Format: lebar 'x' bukan angka valid\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

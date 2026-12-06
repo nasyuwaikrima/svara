@@ -477,6 +477,20 @@ tersedia `tegaskan_sama(nilai, harapan[, pesan])` dan
 | `tegaskan_sama(a, b[, p])`| Lempar galat bila `a != b`                   |
 | `tegaskan_isi(x[, p])`    | Lempar galat bila `x` kosong                 |
 
+Templat `format` mendukung placeholder posisional `{}`, berindeks `{0}`, dan
+bernama `{nama}`. Spesifikasi setelah `:` mengatur lebar, perataan, pengisi,
+dan presisi angka:
+
+```svara
+format("{:.2}", 3.14159)        // "3.14"
+format("|{:>6}|{:<6}|", "ab", "ab") // "|    ab|ab    |"
+format("{:*^7}", "abc")         // "**abc**"
+format("{nama:>8}", { nama: "Svara" }) // "   Svara"
+```
+
+Perataan: `<` kiri, `>` kanan, `^` tengah; karakter sebelum perataan menjadi
+pengisi. Angka tanpa perataan otomatis rata kanan, teks rata kiri.
+
 ### Teks
 
 | Fungsi                          | Keterangan                          |
