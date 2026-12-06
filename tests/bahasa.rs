@@ -688,6 +688,37 @@ fn acak_pilih_daftar_kosong_galat() {
 }
 
 #[test]
+fn json_urai_dan_tulis() {
+    let hasil = jalankan(
+        "json",
+        "variabel j = json_urai(\"{\\\"nama\\\":\\\"Svara\\\",\\\"versi\\\":1,\\\"aktif\\\":true,\\\"daftar\\\":[1,2,null],\\\"nested\\\":{\\\"x\\\":1.5}}\")\n\
+         cetak(j.nama, j.versi, j.aktif, j.daftar, j.nested.x)\n\
+         cetak(json_tulis({b: 2, a: [1, \"x\", benar, kosong]}))\n\
+         cetak(json_tulis_indah({a: 1, b: [2, 3]}))\n\
+         cetak(json_urai(\"[1, 2, 3]\"), json_urai(\"\\\"halo\\\\u0021\\\"\"))\n\
+         cetak(json_tulis(json_urai(\"{\\\"angka\\\":-1.25e2}\")))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "Svara 1 benar [1, 2, kosong] 1.5\n\
+         {\"a\":[1,\"x\",true,null],\"b\":2}\n\
+         {\n  \"a\": 1,\n  \"b\": [\n    2,\n    3\n  ]\n}\n\
+         [1, 2, 3] halo!\n\
+         {\"angka\":-125}\n"
+    );
+}
+
+#[test]
+fn json_tidak_valid_galat() {
+    let hasil = jalankan("json_galat", "cetak(json_urai(\"{a: 1}\"))\n");
+
+    assert!(!hasil.status.success());
+    assert!(teks(&hasil.stderr).contains("Galat JSON"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
