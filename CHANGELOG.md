@@ -3,6 +3,62 @@
 Semua perubahan penting pada Svara dicatat di berkas ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [0.4.0] - 2026-12-06
+
+Rilis ini memperluas bahasa, pustaka bawaan, dan CLI secara besar-besaran
+tanpa menambah dependensi eksternal.
+
+### Ditambahkan
+
+- Operator pangkat `**` (right-associative) dan compound assignment `**=`.
+- Ekspresi ternary `kondisi ? benar : salah`.
+- Blok `akhirnya` pada `coba`, termasuk `coba { } akhirnya { }` tanpa `tangkap`.
+- Nilai bawaan parameter fungsi, dievaluasi saat panggilan dan boleh merujuk
+  parameter sebelumnya.
+- Literal daftar, kamus, dan panggilan fungsi multi-baris dengan trailing comma.
+- Pembantu teks: `kapital`, `judul`, `ulangi`, `hitung`, `ganti_sekali`,
+  `pad_kiri`, `pad_kanan`, `potong_kiri`, `potong_kanan`, `pecah_baris`,
+  `kode_karakter`, `karakter`, dan templat `format`.
+- Pembantu koleksi: `pertama`, `terakhir`, `maksimum`, `minimum`, `unik`,
+  `ratakan`, `irisan`, `gabungan`, `selisih`, `zip`, `enumerasi`, `ambil`,
+  `buang`, `hapus_kunci`, `ambil_kunci`, dan `gabung_kamus`.
+- Pembantu koleksi tingkat tinggi: `setiap`, `temukan`, `temukan_indeks`,
+  `hitung_saring`, `ambil_selama`, `buang_selama`, `peta_datar`,
+  `urutkan_dengan`, dan `kelompokkan`.
+- `rentang(n)` sebagai pintasan `rentang(0, n)`.
+- Matematika tambahan: `pi`, `e`, `log`, `log10`, `eksp`, `sin`, `cos`, `tan`,
+  `asin`, `acos`, `atan`, `atan2`, `ke_derajat`, `ke_radian`, `faktorial`,
+  `gcd`, `lcm`, `tanda`, `batasi`, `pecahan`, dan `acak_pilih`.
+- JSON bawaan: `json_urai`, `json_tulis`, dan `json_tulis_indah`, termasuk
+  escape Unicode dan pasangan surrogate.
+- Encoding bawaan: `base64_encode`, `base64_decode`, `hex_encode`, dan
+  `hex_decode`.
+- Pembantu sistem: `argumen`, `lingkungan_ambil`, `lingkungan_semua`, `tidur`,
+  `nama_os`, dan `arsitektur`.
+- Assertion tambahan: `tegaskan_sama` dan `tegaskan_isi`.
+- Modul berkas diperluas: `berkas_info`, `berkas_buat_folder`,
+  `berkas_hapus_folder`, `berkas_hapus_pohon`, `berkas_salin`, `berkas_pindah`,
+  `berkas_nama`, `berkas_folder`, `berkas_ekstensi`, dan `berkas_gabung`.
+- Respons HTTP bisa memakai status kustom, header, dan body terstruktur.
+- Perintah CLI `eval`, `check`, dan `run`, serta alias `periksa` dan
+  `jalankan`.
+- Argumen baris perintah diteruskan ke program dan dibaca lewat `argumen()`,
+  dengan pemisah `--`.
+- `svara uji` menerima banyak berkas/folder dan menjelajah `.svr` secara
+  rekursif, lalu menampilkan total gabungan.
+- Contoh `examples/fitur_baru.svr` dan `examples/json.svr`.
+
+### Diubah
+
+- Versi naik menjadi 0.4.0.
+- Registri bawaan dipecah menjadi modul `json`, `kode`, dan `sistem`.
+- Galat sintaks pada argumen yang tidak ditutup kini menunjuk token penutup
+  yang sebenarnya.
+
+### Diperbaiki
+
+- Seluruh lint `cargo clippy --all-targets -- -D warnings` bersih.
+
 ## [0.3.1] - 2026-12-05
 
 ### Ditambahkan

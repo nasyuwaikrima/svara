@@ -37,6 +37,9 @@ main.rs
                           ├── koleksi
                           ├── teks
                           ├── matematika
+                          ├── json
+                          ├── kode
+                          ├── sistem
                           ├── berkas
                           ├── http
                           ├── io
@@ -47,16 +50,16 @@ main.rs
 
 | Modul | Tanggung jawab |
 |-------|----------------|
-| `cli` | Parsing argumen, mode berkas/stdin/REPL, `init`, `uji`, `install`, dan diagnostik |
-| `mesin` | Fasad pipeline: tokenisasi, parsing, eksekusi, state persisten, mode uji |
+| `cli` | Parsing argumen, mode berkas/stdin/REPL, `eval`, `check`, `run`, `init`, `uji`, `install`, dan diagnostik |
+| `mesin` | Fasad pipeline: tokenisasi, parsing, eksekusi, state persisten, argumen program, mode uji |
 | `bahasa::token` | Enum token dan posisi baris/kolom |
 | `bahasa::lexer` | Sumber teks menjadi token |
 | `bahasa::ast` | Bentuk pohon sintaks |
 | `bahasa::parser` | Token menjadi AST dengan recursive descent |
 | `runtime::nilai` | Representasi nilai, indeks, koleksi, fungsi, dan representasi teks |
-| `runtime::fungsi` | Definisi fungsi, parameter, blok, dan lingkungan tangkapan closure |
+| `runtime::fungsi` | Definisi fungsi, parameter (termasuk nilai bawaan), blok, dan lingkungan tangkapan closure |
 | `runtime::lingkungan` | Tumpukan scope berbasis `Rc`, deklarasi, pencarian, mutasi |
-| `runtime::evaluator` | Eksekusi AST, kontrol alur, pemanggilan fungsi, impor, mode uji |
+| `runtime::evaluator` | Eksekusi AST, kontrol alur, pemanggilan fungsi, impor, fungsi tingkat tinggi, mode uji |
 | `runtime::bawaan` | Registri fungsi bawaan dan modul `svara:*` |
 | `diagnostik` | Galat berposisi dan format cuplikan sumber |
 
@@ -92,6 +95,13 @@ oleh REPL.
   adalah satu-satunya pintu perubahan nilai.
 - `panggil_bawaan` mengembalikan `Ok(None)` untuk nama yang tidak dikenal;
   evaluator lalu mencoba modul dan fungsi pengguna.
+- Fungsi tingkat tinggi yang butuh memanggil kembali nilai Svara ditangani di
+  `Evaluator::panggil_khusus` sebelum registri bawaan, karena hanya evaluator
+  yang bisa mengeksekusi `Nilai::Fungsi`.
+- Argumen baris perintah disimpan di evaluator dan hanya dibaca lewat builtin
+  `argumen()`; runtime tidak pernah menyentuh `std::env::args` secara langsung.
+- Parser mengizinkan baris baru di dalam `[...]`, `{...}`, dan daftar argumen
+  `(...)`, termasuk trailing comma, tanpa mengubah aturan akhir pernyataan.
 - Modul `svara:*` diaktifkan lewat `modul_aktif`; impor berkas pengguna dicatat
   di `berkas_dimuat` agar tidak dieksekusi dua kali.
 - Blok `uji` dilewati pada eksekusi normal dan hanya dijalankan oleh
@@ -142,8 +152,10 @@ bekerja.
 1. Pilih modul yang sesuai di `runtime::bawaan`.
 2. Tambah arm di `panggil` modul tersebut.
 3. Bila perlu, tambah helper di `util`.
-4. Daftarkan otomatis lewat registri modul—tidak perlu mengubah `mod.rs`.
-5. Tambah tes dan dokumentasi tabel bawaan.
+4. Daftarkan modul baru di array registri `mod.rs` bila membuat berkas baru.
+5. Bila fungsi perlu memanggil kembali nilai Svara (fungsi tingkat tinggi),
+   tangani di `Evaluator::panggil_khusus`, bukan di registri bawaan.
+6. Tambah tes dan dokumentasi tabel bawaan.
 
 ### Menambah modul `svara:*`
 

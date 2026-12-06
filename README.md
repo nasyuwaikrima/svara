@@ -19,7 +19,7 @@ Halo, dunia!
 
 ## Status
 
-- Versi: **0.3.1**
+- Versi: **0.4.0**
 - Model eksekusi: interpreter tree-walking
 - Tipe: dinamis (angka, teks, logika, kosong, daftar, kamus, fungsi)
 - Lisensi: MIT
@@ -31,6 +31,7 @@ Halo, dunia!
 - **Uji bawaan** lewat blok `uji`, `tegaskan`, dan perintah `svara uji`—tanpa
   framework eksternal.
 - **Operasi koleksi tingkat tinggi** `peta`, `saring`, `lipat`, dan `panggil`.
+- **JSON, Base64, dan hex bawaan** tanpa dependensi eksternal.
 - **Server HTTP bawaan** lewat `svara:http`, cukup satu berkas `.svr`.
 - **Satu biner tanpa dependensi runtime**, dipasang lewat `./install.sh` atau
   `svara install`.
@@ -39,20 +40,26 @@ Halo, dunia!
 ## Fitur
 
 - Variabel mutable (`variabel`) dan konstanta (`tetap`)
-- Fungsi, rekursi, parameter, dan scope lokal
+- Fungsi, rekursi, parameter (termasuk nilai bawaan), dan scope lokal
 - Fungsi anonim, fungsi sebagai nilai, dan closure leksikal
-- Operasi tingkat tinggi `panggil`, `peta`, `saring`, dan `lipat`
-- Percabangan `jika` / `selainnya` / `selainnya jika`
+- Operasi tingkat tinggi `panggil`, `peta`, `saring`, `lipat`, dan pembantu
+  koleksi lain seperti `setiap`, `temukan`, `kelompokkan`, dan `urutkan_dengan`
+- Percabangan `jika` / `selainnya` / `selainnya jika` serta ekspresi ternary
 - Perulangan `ulang`, `untuk` C-style, dan `untuk ... dalam`
 - `hentikan` dan `lanjut`
-- Operator aritmetika, perbandingan, logika short-circuit, dan compound assignment
+- Operator aritmetika, perbandingan, logika short-circuit, pangkat `**`,
+  dan compound assignment (termasuk `**=`)
 - Daftar `[...]`, kamus `{...}`, indeks (termasuk indeks negatif), dan indeks bersarang
-- Penanganan galat `coba` / `tangkap` / `lempar`
-- Uji bawaan dengan blok `uji` dan `tegaskan`
-- Pustaka bawaan untuk teks, matematika, koleksi, file, waktu, dan angka acak
+- Literal dan panggilan multi-baris dengan trailing comma
+- Penanganan galat `coba` / `tangkap` / `akhirnya` / `lempar`
+- Uji bawaan dengan blok `uji` dan assertion `tegaskan`, `tegaskan_sama`,
+  `tegaskan_isi`
+- Pustaka bawaan untuk teks, matematika, koleksi, JSON, encoding, sistem, file,
+  waktu, dan angka acak
 - Modul `svara:berkas`, `svara:http`, dan impor berkas `.svr` lain
 - REPL interaktif dengan state persisten
-- CLI `init`, `uji`, `install`, dan `repl`
+- CLI `eval`, `check`, `run`, `init`, `uji`, `install`, dan `repl`, dengan
+  argumen program lewat `argumen()`
 - Diagnostik berposisi: baris, kolom, cuplikan kode, dan penanda `^`
 - Build rilis dengan LTO dan `codegen-units = 1`
 
@@ -123,7 +130,11 @@ svara uji
 # contoh bahasa
 svara examples/halo.svr
 svara examples/closure.svr
+svara examples/fitur_baru.svr
+svara examples/json.svr
 svara uji examples/uji.svr
+svara eval "cetak(2 ** 10)"
+svara check utama.svr
 svara repl
 ```
 
@@ -171,22 +182,26 @@ Escape string yang didukung: `\n`, `\t`, `\r`, `\0`, `\"`, dan `\\`.
 
 | Kategori        | Operator                                  |
 |-----------------|-------------------------------------------|
-| Aritmetika      | `+`, `-`, `*`, `/`, `%`                   |
+| Aritmetika      | `+`, `-`, `*`, `/`, `%`, `**`              |
 | Perbandingan    | `==`, `!=`, `<`, `<=`, `>`, `>=`          |
 | Logika          | `dan`/`&&`, `atau`/`||`, `tidak`/`!`      |
-| Penugasan       | `=`, `+=`, `-=`, `*=`, `/=`, `%=`         |
+| Penugasan       | `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `**=`   |
 | Unary           | `-`, `+`, `tidak`/`!`                     |
+| Ternary         | `kondisi ? nilai_benar : nilai_salah`     |
 
 `+` juga menggabungkan teks, daftar, dan kamus. Operator `dan`/`atau` memakai
-short-circuit.
+short-circuit. `**` mengikat lebih kuat daripada unary dan bersifat
+right-associative, sehingga `2 ** 3 ** 2` sama dengan `2 ** 9`.
 
 ```svara
 cetak(2 + 3 * 4)          // 14
 cetak(10 % 3)             // 1
+cetak(2 ** 10)            // 1024
 cetak(7 >= 7 dan 2 < 3)   // benar
 cetak(tidak salah)        // benar
 cetak("a" + 1)            // a1
 cetak([1] + [2, 3])       // [1, 2, 3]
+cetak(10 % 2 == 0 ? "genap" : "ganjil") // genap
 ```
 
 ### Percabangan
@@ -275,8 +290,37 @@ fungsi faktorial(n) {
 cetak(faktorial(5)) // 120
 ```
 
+Parameter bisa diberi nilai bawaan. Nilai bawaan dievaluasi saat fungsi
+dipanggil dan boleh merujuk parameter sebelumnya:
+
+```svara
+fungsi sapa(nama, salam = "Halo", tanda = "!") {
+    kembali format("{salam}, {nama}{tanda}")
+}
+
+cetak(sapa("dunia"))              // Halo, dunia!
+cetak(sapa("Svara", "Hai"))       // Hai, Svara!
+```
+
 Fungsi memakai scope lokal. Variabel yang dideklarasikan di dalam fungsi, blok
 `jika`, atau perulangan tidak bocor ke luar.
+
+### Literal Multi-baris
+
+Daftar, kamus, dan argumen fungsi boleh ditulis lintas baris, termasuk trailing
+comma:
+
+```svara
+variabel orang = [
+    { nama: "Ani", umur: 21 },
+    { nama: "Budi", umur: 19 },
+]
+
+cetak(
+    orang[0].nama,
+    orang[1].nama,
+)
+```
 
 ### Fungsi sebagai Nilai dan Closure
 
@@ -357,11 +401,23 @@ coba {
     cetak(bagi(10, 0))
 } tangkap pesan {
     cetak("Galat:", pesan)
+} akhirnya {
+    cetak("selesai")
 }
 ```
 
 `coba` menangkap galat runtime, termasuk galat tipe, indeks, dan hasil `lempar`.
-Galat dari fungsi yang dipanggil ikut terpropagasi.
+Galat dari fungsi yang dipanggil ikut terpropagasi. Blok `akhirnya` selalu
+dijalankan, baik `coba` berhasil maupun gagal, dan boleh dipakai tanpa
+`tangkap`:
+
+```svara
+coba {
+    cetak("kerja")
+} akhirnya {
+    cetak("bersih-bersih")
+}
+```
 
 ### Uji Bawaan
 
@@ -389,27 +445,34 @@ uji "galat pembagian" {
 ```
 
 ```bash
-svara uji              # mencari uji.svr di folder saat ini
+svara uji              # mencari uji.svr, lalu folder tests/
 svara uji uji.svr
+svara uji tests/       # semua .svr di dalam folder, rekursif
 ```
 
 Setiap blok dijalankan terpisah; satu kegagalan tidak menghentikan uji lainnya.
-Perintah keluar dengan kode `1` bila ada uji yang gagal.
+Perintah keluar dengan kode `1` bila ada uji yang gagal. Selain `tegaskan`,
+tersedia `tegaskan_sama(nilai, harapan[, pesan])` dan
+`tegaskan_isi(nilai[, pesan])` untuk memeriksa kesamaan dan nilai tidak kosong.
 
 ## Pustaka Bawaan
 
 ### Inti dan Konversi
 
-| Fungsi              | Keterangan                                      |
-|---------------------|-------------------------------------------------|
-| `cetak(...)`        | Cetak nilai dipisah spasi                       |
-| `masukan([prompt])` | Baca satu baris dari stdin                      |
-| `panjang(x)`        | Panjang teks, daftar, atau kamus                |
-| `tipe(x)`           | Nama tipe nilai                                 |
-| `ke_teks(x)`        | Konversi ke teks                                |
-| `ke_angka(x)`       | Konversi ke angka                               |
-| `ke_logika(x)`      | Konversi ke logika                              |
-| `tegaskan(k, pesan)`| Lempar galat bila `k` bukan `benar`             |
+| Fungsi                    | Keterangan                                   |
+|---------------------------|----------------------------------------------|
+| `cetak(...)`              | Cetak nilai dipisah spasi                    |
+| `masukan([prompt])`       | Baca satu baris dari stdin                   |
+| `panjang(x)`              | Panjang teks, daftar, atau kamus             |
+| `tipe(x)`                 | Nama tipe nilai                              |
+| `ke_teks(x)`              | Konversi ke teks                             |
+| `ke_angka(x)`             | Konversi ke angka                            |
+| `ke_logika(x)`            | Konversi ke logika                           |
+| `format(template, ...)`   | Isi placeholder `{}`, `{0}`, atau `{nama}`   |
+| `argumen()`               | Daftar argumen baris perintah program        |
+| `tegaskan(k, pesan)`      | Lempar galat bila `k` bukan `benar`          |
+| `tegaskan_sama(a, b[, p])`| Lempar galat bila `a != b`                   |
+| `tegaskan_isi(x[, p])`    | Lempar galat bila `x` kosong                 |
 
 ### Teks
 
@@ -419,6 +482,7 @@ Perintah keluar dengan kode `1` bila ada uji yang gagal.
 | `pisah(teks, pemisah)`          | Pecah teks menjadi daftar           |
 | `gabung(daftar, pemisah)`       | Gabung daftar menjadi teks          |
 | `ganti(teks, lama, baru)`       | Ganti semua kemunculan              |
+| `ganti_sekali(teks, lama, baru)`| Ganti kemunculan pertama            |
 | `cari(teks_atau_daftar, x)`     | Indeks karakter/item, atau `-1`     |
 | `berisi(teks, sub)`             | Apakah teks mengandung sub         |
 | `mulai_dengan(teks, awalan)`    | Cek awalan                         |
@@ -426,6 +490,16 @@ Perintah keluar dengan kode `1` bila ada uji yang gagal.
 | `pangkas(teks)`                 | Hapus spasi di awal/akhir           |
 | `huruf_besar(teks)`             | Ubah ke huruf besar                 |
 | `huruf_kecil(teks)`             | Ubah ke huruf kecil                 |
+| `kapital(teks)`                 | Huruf besar di awal                 |
+| `judul(teks)`                   | Huruf besar di awal setiap kata     |
+| `ulangi(teks, n)`               | Ulang teks sebanyak `n` kali        |
+| `hitung(teks, sub)`             | Hitung kemunculan substring         |
+| `pad_kiri(teks, lebar[, isi])`  | Tambah padding di kiri              |
+| `pad_kanan(teks, lebar[, isi])` | Tambah padding di kanan             |
+| `potong_kiri/kanan(teks, n)`    | Buang `n` karakter dari sisi        |
+| `pecah_baris(teks)`             | Pecah teks menjadi baris            |
+| `kode_karakter(karakter)`       | Kode Unicode karakter               |
+| `karakter(kode)`                | Karakter dari kode Unicode          |
 
 ### Matematika dan Waktu
 
@@ -439,8 +513,22 @@ Perintah keluar dengan kode `1` bila ada uji yang gagal.
 | `mutlak(x)`            | Nilai absolut                    |
 | `min(a, b)`            | Nilai minimum                    |
 | `maks(a, b)`           | Nilai maksimum                   |
+| `pi()`, `e()`          | Konstanta matematika             |
+| `log(x[, basis])`      | Logaritma natural atau basis     |
+| `log10(x)`, `eksp(x)`  | Logaritma basis 10, eksponensial |
+| `sin/cos/tan(x)`       | Trigonometri (radian)            |
+| `asin/acos/atan(x)`    | Invers trigonometri              |
+| `atan2(y, x)`          | Sudut dari koordinat             |
+| `ke_derajat(x)`        | Radian ke derajat                |
+| `ke_radian(x)`         | Derajat ke radian                |
+| `faktorial(n)`         | Faktorial bilangan bulat         |
+| `gcd(a, b)`, `lcm(a,b)`| FPB dan KPK bilangan bulat       |
+| `tanda(x)`             | `-1`, `0`, atau `1`              |
+| `batasi(x, a, b)`      | Batasi `x` ke rentang `[a, b]`   |
+| `pecahan(x)`           | Bagian desimal                   |
 | `acak()`               | Angka acak 0.0 sampai < 1.0      |
 | `acak_bulat(a, b)`     | Bilangan bulat acak a sampai b   |
+| `acak_pilih(daftar)`   | Pilih satu item acak             |
 | `waktu()`              | Detik epoch Unix                 |
 
 ### Koleksi
@@ -450,11 +538,23 @@ Perintah keluar dengan kode `1` bila ada uji yang gagal.
 | `dorong(daftar, x)`   | Tambah item ke akhir                   |
 | `sisip(daftar, i, x)` | Sisip item pada indeks                 |
 | `hapus(daftar, i)`    | Hapus dan kembalikan item              |
+| `pertama/terakhir(x)` | Item pertama atau terakhir             |
+| `maksimum/minimum(x)` | Nilai terbesar atau terkecil           |
+| `unik(daftar)`        | Item unik dengan urutan asli           |
+| `ratakan(daftar)`     | Ratakan daftar bersarang satu level    |
+| `irisan/gabungan/selisih` | Operasi himpunan antar daftar      |
+| `zip(a, b)`           | Pasangkan item menjadi `[a, b]`        |
+| `enumerasi(daftar)`   | Pasangan `[indeks, item]`              |
+| `ambil(daftar, n)`    | `n` item pertama                       |
+| `buang(daftar, n)`    | Buang `n` item pertama                 |
 | `kunci(kamus)`        | Daftar kunci (terurut)                 |
 | `nilai(kamus)`        | Daftar nilai sesuai urutan kunci       |
+| `ambil_kunci(m, k[, d])` | Ambil kunci dengan nilai bawaan     |
+| `hapus_kunci(m, k)`   | Hapus kunci dan kembalikan nilainya    |
+| `gabung_kamus(a, b)`  | Gabung dua kamus, kanan menang         |
 | `salin(x)`            | Salinan dalam (deep copy) koleksi      |
 | `ada(x, item)`        | Cek isi daftar, kunci kamus, substring |
-| `rentang(a, b[, c])`  | Daftar angka dari `a` sampai sebelum `b` |
+| `rentang([a,] b[, c])`| Daftar angka; `rentang(n)` = `0..n`    |
 | `urutkan(daftar)`     | Salinan terurut (angka atau teks)      |
 | `balik(x)`            | Salinan terbalik dari daftar/teks      |
 | `jumlah(daftar)`      | Jumlah seluruh angka                   |
@@ -468,8 +568,39 @@ Perintah keluar dengan kode `1` bila ada uji yang gagal.
 | `peta(koleksi, f)`          | Daftar hasil `f(item)`                          |
 | `saring(koleksi, f)`        | Daftar item yang `f(item)` bernilai `benar`     |
 | `lipat(koleksi, awal, f)`   | Lipat koleksi dengan `f(akumulasi, item)`       |
+| `setiap(koleksi, f)`        | Apakah semua item lolos predikat                |
+| `temukan(koleksi, f)`       | Item pertama yang lolos, atau `kosong`          |
+| `temukan_indeks(koleksi, f)`| Indeks pertama yang lolos, atau `-1`            |
+| `hitung_saring(koleksi, f)` | Jumlah item yang lolos                          |
+| `ambil_selama(koleksi, f)`  | Ambil item selama predikat benar                |
+| `buang_selama(koleksi, f)`  | Buang item selama predikat benar                |
+| `peta_datar(koleksi, f)`    | `peta` lalu ratakan hasil                       |
+| `urutkan_dengan(koleksi, f)`| Urutkan berdasarkan kunci `f(item)`             |
+| `kelompokkan(koleksi, f)`   | Kamus grup berdasarkan hasil `f(item)`          |
 
 `f` boleh berupa fungsi bernama, fungsi anonim, atau closure.
+
+### JSON dan Encoding
+
+| Fungsi                  | Keterangan                                |
+|-------------------------|-------------------------------------------|
+| `json_urai(teks)`       | Urai teks JSON menjadi nilai Svara        |
+| `json_tulis(nilai)`     | Serialisasi nilai menjadi JSON ringkas    |
+| `json_tulis_indah(nilai)`| Serialisasi JSON dengan indentasi        |
+| `base64_encode(teks)`   | Encode teks UTF-8 ke Base64               |
+| `base64_decode(teks)`   | Decode Base64 menjadi teks                |
+| `hex_encode(teks)`      | Encode teks UTF-8 ke hex                  |
+| `hex_decode(teks)`      | Decode hex menjadi teks                   |
+
+### Sistem
+
+| Fungsi                              | Keterangan                          |
+|-------------------------------------|-------------------------------------|
+| `lingkungan_ambil(kunci[, bawaan])` | Baca variabel lingkungan            |
+| `lingkungan_semua()`                | Semua variabel lingkungan sebagai kamus |
+| `tidur(milidetik)`                  | Tunda eksekusi                      |
+| `nama_os()`                         | Nama sistem operasi                 |
+| `arsitektur()`                      | Arsitektur CPU                      |
 
 ## Modul
 
@@ -487,7 +618,12 @@ cetak(berkas_daftar("."))
 ```
 
 Fungsi: `berkas_tulis`, `berkas_tambah`, `berkas_baca`, `berkas_ada`,
-`berkas_hapus`, `berkas_daftar`.
+`berkas_hapus`, `berkas_daftar`, `berkas_info`, `berkas_buat_folder`,
+`berkas_hapus_folder`, `berkas_hapus_pohon`, `berkas_salin`, `berkas_pindah`,
+`berkas_nama`, `berkas_folder`, `berkas_ekstensi`, dan `berkas_gabung`.
+
+`berkas_info` mengembalikan kamus berisi `jalur`, `ada`, `nama`, `folder`,
+`ekstensi`, dan bila ada `jenis`, `ukuran`, serta `waktu_ubah`.
 
 ### `svara:http`
 
@@ -504,7 +640,25 @@ fungsi tangani(metode, jalur) {
 http_server(8080, "tangani")
 ```
 
-Handler menerima `(metode, jalur)` dan mengembalikan teks respons.
+Handler menerima `(metode, jalur)` dan bisa mengembalikan:
+
+- teks: body dengan status `200`
+- `[status, body]`
+- kamus `{status: 201, headers: {"Content-Type": "application/json"}, body: "..."}`;
+  `tipe_konten` bisa dipakai sebagai jalan pintas header.
+
+```svara
+fungsi tangani(metode, jalur) {
+    jika jalur == "/api" {
+        kembali {
+            status: 201,
+            tipe_konten: "application/json",
+            body: json_tulis({ ok: benar }),
+        }
+    }
+    kembali [404, "tidak ditemukan"]
+}
+```
 
 ### Berkas `.svr` Lain
 
@@ -526,26 +680,38 @@ sekali, dan impor melingkar diabaikan dengan aman.
 ## CLI dan REPL
 
 ```text
-svara <berkas.svr>        Jalankan berkas
-svara repl                Mulai REPL
-svara uji [berkas]        Jalankan blok uji (default: uji.svr)
-svara init [folder]       Buat kerangka proyek Svara
+svara <berkas.svr> [arg ...]  Jalankan berkas
+svara run <berkas.svr> [arg ...]  Jalankan berkas dengan argumen eksplisit
+svara eval "<kode>"           Jalankan kode langsung
+svara check <berkas.svr>      Periksa sintaks tanpa menjalankan
+svara repl                    Mulai REPL
+svara uji [berkas|folder ...] Jalankan blok uji (default: uji.svr, lalu tests/)
+svara init [folder]           Buat kerangka proyek Svara
 svara install [--dir|--prefix <d>]  Pasang biner (default: ~/.local/bin)
-svara --token <berkas>    Tampilkan token lexer
-svara --ast <berkas>      Tampilkan AST
-svara --help              Bantuan
-svara --version           Versi
+svara --token <berkas>        Tampilkan token lexer
+svara --ast <berkas>          Tampilkan AST
+svara --help                  Bantuan
+svara --version               Versi
+```
+
+Argumen setelah nama berkas tersedia lewat `argumen()`. Gunakan `--` bila
+argumen program diawali tanda hubung:
+
+```bash
+svara skrip.svr halo dunia
+svara run skrip.svr -- --verbose -n 3
 ```
 
 `svara init` membuat `modul.svr`, `utama.svr`, `uji.svr`, dan `README.md` yang
-langsung bisa dijalankan. Alias Indonesia yang tersedia: `pasang` untuk
-`install`, `inisialisasi` untuk `init`, dan `test` untuk `uji`.
+langsung bisa dijalankan. Alias Indonesia yang tersedia: `jalankan` untuk `run`,
+`periksa` untuk `check`, `pasang` untuk `install`, `inisialisasi` untuk `init`,
+dan `test` untuk `uji`.
 
 Di REPL, ekspresi langsung ditampilkan hasilnya dan state tersimpan antar baris:
 
 ```text
 $ svara repl
-Svara 0.3.1 — REPL interaktif
+Svara 0.4.0 — REPL interaktif
 
 svara> 1 + 2
 3
@@ -579,9 +745,9 @@ Untuk kebutuhan lanjutan, lapisan `bahasa` dan `runtime` bisa diakses langsung.
 Galat leksikal dan sintaks menampilkan posisi serta cuplikan kode:
 
 ```text
-Galat Sintaks di baris 3, kolom 16: Diharapkan ')' penutup argumen fungsi
- 3 |   cetak("besar"
-   |                ^
+Galat Sintaks di baris 4, kolom 1: Diharapkan ')' penutup argumen fungsi
+ 4 | }
+   | ^
 ```
 
 ## Struktur Proyek
@@ -610,8 +776,11 @@ src/
       mod.rs           Registri penangan
       inti.rs          cetak, konversi, tipe, tegaskan
       koleksi.rs       daftar, kamus, rentang
-      teks.rs          operasi teks
+      teks.rs          operasi teks dan format
       matematika.rs    matematika dan acak
+      json.rs          pengurai dan penulis JSON
+      kode.rs          Base64 dan hex
+      sistem.rs        argumen, lingkungan, tidur, OS
       berkas.rs        modul svara:berkas
       http.rs          modul svara:http
       io.rs            output aman broken pipe
@@ -652,11 +821,11 @@ cargo fmt --check
 ## Roadmap
 
 - Span posisi untuk galat runtime
-- Argumen default dan fungsi variadik
+- Fungsi variadik dan parameter bernama
 - Paket manager dan registry modul
-- JSON parser/serializer tanpa dependensi
 - Optimasi bytecode/VM untuk beban kerja besar
-- Dukungan HTTP yang lebih lengkap (routing, header, status code)
+- Routing HTTP deklaratif dan middleware
+- Tipe statis opsional
 
 ## Lisensi
 
