@@ -849,6 +849,53 @@ impl Evaluator {
                         .collect(),
                 )))
             }
+            "peta_kamus" | "saring_kamus" => {
+                if args.len() != 2 {
+                    return Err(format!(
+                        "Galat Argumen: '{}' membutuhkan 2 argumen, diberikan {}",
+                        nama,
+                        args.len()
+                    ));
+                }
+                let isi = match &args[0] {
+                    Nilai::Kamus(kamus) => kamus.borrow().clone(),
+                    lain => {
+                        return Err(format!(
+                            "Galat Tipe: '{}' membutuhkan kamus, bukan '{}'",
+                            nama,
+                            lain.tipe()
+                        ));
+                    }
+                };
+                let fungsi = args[1].clone();
+                let mut kunci: Vec<String> = isi.keys().cloned().collect();
+                kunci.sort();
+                let mut hasil = HashMap::new();
+
+                for kunci in kunci {
+                    let nilai = isi[&kunci].clone();
+                    let hasil_panggil = self
+                        .panggil_nilai(&fungsi, vec![Nilai::teks(kunci.clone()), nilai.clone()])?;
+                    if nama == "peta_kamus" {
+                        hasil.insert(kunci, hasil_panggil);
+                    } else {
+                        match hasil_panggil {
+                            Nilai::Logika(true) => {
+                                hasil.insert(kunci, nilai);
+                            }
+                            Nilai::Logika(false) => {}
+                            lain => {
+                                return Err(format!(
+                                    "Galat Tipe: fungsi 'saring_kamus' harus mengembalikan logika, bukan '{}'",
+                                    lain.tipe()
+                                ));
+                            }
+                        }
+                    }
+                }
+
+                Ok(Some(Nilai::kamus(hasil)))
+            }
             _ => Ok(None),
         }
     }

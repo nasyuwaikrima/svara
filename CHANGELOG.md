@@ -29,7 +29,7 @@ tanpa menambah dependensi eksternal.
   `putar`.
 - Pembantu koleksi tingkat tinggi: `setiap`, `temukan`, `temukan_indeks`,
   `hitung_saring`, `ambil_selama`, `buang_selama`, `peta_datar`,
-  `urutkan_dengan`, dan `kelompokkan`.
+  `urutkan_dengan`, `kelompokkan`, `peta_kamus`, dan `saring_kamus`.
 - `rentang(n)` sebagai pintasan `rentang(0, n)`.
 - Matematika tambahan: `pi`, `e`, `log`, `log10`, `eksp`, `sin`, `cos`, `tan`,
   `asin`, `acos`, `atan`, `atan2`, `ke_derajat`, `ke_radian`, `faktorial`,

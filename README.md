@@ -607,6 +607,8 @@ Konversi memakai kalender Gregorian proleptik tanpa dependensi eksternal.
 | `peta_datar(koleksi, f)`    | `peta` lalu ratakan hasil                       |
 | `urutkan_dengan(koleksi, f)`| Urutkan berdasarkan kunci `f(item)`             |
 | `kelompokkan(koleksi, f)`   | Kamus grup berdasarkan hasil `f(item)`          |
+| `peta_kamus(kamus, f)`      | Kamus baru dari `f(kunci, nilai)`               |
+| `saring_kamus(kamus, f)`    | Kamus berisi entri yang `f(kunci, nilai)` benar |
 
 `f` boleh berupa fungsi bernama, fungsi anonim, atau closure.
 

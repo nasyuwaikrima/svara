@@ -1192,6 +1192,29 @@ fn format_lebar_perataan_dan_presisi() {
 }
 
 #[test]
+fn peta_dan_saring_kamus() {
+    let hasil = jalankan(
+        "peta_kamus",
+        "variabel m = {a: 1, b: 2, c: 3}\n\
+         cetak(peta_kamus(m, fungsi(k, v) { kembali v * 10 }))\n\
+         cetak(saring_kamus(m, fungsi(k, v) { kembali v % 2 == 1 }))\n\
+         cetak(peta_kamus({}, fungsi(k, v) { kembali v }))\n\
+         coba { peta_kamus([1], fungsi(k, v) { kembali v }) } tangkap e { cetak(e) }\n\
+         coba { saring_kamus(m, fungsi(k, v) { kembali 1 }) } tangkap e { cetak(e) }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "{\"a\": 10, \"b\": 20, \"c\": 30}\n\
+         {\"a\": 1, \"c\": 3}\n\
+         {}\n\
+         Galat Tipe: 'peta_kamus' membutuhkan kamus, bukan 'daftar'\n\
+         Galat Tipe: fungsi 'saring_kamus' harus mengembalikan logika, bukan 'angka'\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
