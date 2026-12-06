@@ -23,6 +23,8 @@ tanpa menambah dependensi eksternal.
 - Pembantu koleksi: `pertama`, `terakhir`, `maksimum`, `minimum`, `unik`,
   `ratakan`, `irisan`, `gabungan`, `selisih`, `zip`, `enumerasi`, `ambil`,
   `buang`, `hapus_kunci`, `ambil_kunci`, dan `gabung_kamus`.
+- Pembantu koleksi tambahan: `partisi`, `frekuensi`, `indeks_semua`, dan
+  `putar`.
 - Pembantu koleksi tingkat tinggi: `setiap`, `temukan`, `temukan_indeks`,
   `hitung_saring`, `ambil_selama`, `buang_selama`, `peta_datar`,
   `urutkan_dengan`, dan `kelompokkan`.

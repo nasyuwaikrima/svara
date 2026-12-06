@@ -550,6 +550,10 @@ tersedia `tegaskan_sama(nilai, harapan[, pesan])` dan
 | `enumerasi(daftar)`   | Pasangan `[indeks, item]`              |
 | `ambil(daftar, n)`    | `n` item pertama                       |
 | `buang(daftar, n)`    | Buang `n` item pertama                 |
+| `partisi(daftar, n)`  | Pecah menjadi potongan berukuran `n`   |
+| `frekuensi(daftar)`   | Kamus jumlah kemunculan tiap item      |
+| `indeks_semua(d, x)`  | Semua indeks tempat `x` muncul         |
+| `putar(daftar, n)`    | Putar item ke kiri sejauh `n`          |
 | `kunci(kamus)`        | Daftar kunci (terurut)                 |
 | `nilai(kamus)`        | Daftar nilai sesuai urutan kunci       |
 | `ambil_kunci(m, k[, d])` | Ambil kunci dengan nilai bawaan     |

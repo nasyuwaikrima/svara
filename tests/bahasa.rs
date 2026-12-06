@@ -1085,6 +1085,30 @@ fn encoding_url() {
 }
 
 #[test]
+fn utilitas_koleksi_partisi_frekuensi_indeks_dan_putar() {
+    let hasil = jalankan(
+        "koleksi_partisi",
+        "cetak(partisi([1, 2, 3, 4, 5], 2))\n\
+         cetak(partisi([], 3), partisi([1, 2], 5))\n\
+         cetak(frekuensi([\"a\", \"b\", \"a\", 1, 1, 1]))\n\
+         cetak(indeks_semua([1, 2, 1, 3, 1], 1), indeks_semua([1], 9))\n\
+         cetak(putar([1, 2, 3, 4], 1), putar([1, 2, 3, 4], -1), putar([], 2))\n\
+         coba { partisi([1], 0) } tangkap e { cetak(e) }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "[[1, 2], [3, 4], [5]]\n\
+         [] [[1, 2]]\n\
+         {\"1\": 3, \"a\": 2, \"b\": 1}\n\
+         [0, 2, 4] []\n\
+         [2, 3, 4, 1] [4, 1, 2, 3] []\n\
+         Galat Argumen: 'partisi' membutuhkan ukuran potongan positif\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

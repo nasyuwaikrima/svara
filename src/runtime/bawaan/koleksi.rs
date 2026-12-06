@@ -2,6 +2,7 @@ use super::util::{
     butuh, butuh_angka, butuh_bulat, butuh_daftar, butuh_daftar_angka, butuh_teks, rentang_potong,
 };
 use crate::runtime::nilai::Nilai;
+use std::collections::HashMap;
 
 pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, String> {
     let hasil = match nama {
@@ -212,6 +213,60 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                         kanan.tipe()
                     ));
                 }
+            }
+        }
+        "partisi" => {
+            butuh(args, 2, "partisi")?;
+            let isi = butuh_daftar(&args[0], "partisi")?;
+            let ukuran = butuh_bulat(&args[1], "partisi")?;
+            if ukuran <= 0 {
+                return Err(
+                    "Galat Argumen: 'partisi' membutuhkan ukuran potongan positif".to_string(),
+                );
+            }
+            let hasil = isi
+                .chunks(ukuran as usize)
+                .map(|bagian| Nilai::daftar(bagian.to_vec()))
+                .collect();
+            Nilai::daftar(hasil)
+        }
+        "frekuensi" => {
+            butuh(args, 1, "frekuensi")?;
+            let isi = butuh_daftar(&args[0], "frekuensi")?;
+            let mut hitung: HashMap<String, f64> = HashMap::new();
+            for item in isi {
+                *hitung.entry(item.to_string()).or_insert(0.0) += 1.0;
+            }
+            Nilai::kamus(
+                hitung
+                    .into_iter()
+                    .map(|(kunci, jumlah)| (kunci, Nilai::Angka(jumlah)))
+                    .collect(),
+            )
+        }
+        "indeks_semua" => {
+            butuh(args, 2, "indeks_semua")?;
+            let isi = butuh_daftar(&args[0], "indeks_semua")?;
+            Nilai::daftar(
+                isi.iter()
+                    .enumerate()
+                    .filter(|(_, item)| *item == &args[1])
+                    .map(|(indeks, _)| Nilai::Angka(indeks as f64))
+                    .collect(),
+            )
+        }
+        "putar" => {
+            butuh(args, 2, "putar")?;
+            let isi = butuh_daftar(&args[0], "putar")?;
+            let langkah = butuh_bulat(&args[1], "putar")?;
+            if isi.is_empty() {
+                Nilai::daftar(isi)
+            } else {
+                let panjang = isi.len() as i64;
+                let geser = langkah.rem_euclid(panjang) as usize;
+                let mut hasil = isi;
+                hasil.rotate_left(geser);
+                Nilai::daftar(hasil)
             }
         }
         "ada" => {
