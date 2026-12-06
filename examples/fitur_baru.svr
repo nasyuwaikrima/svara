@@ -1,5 +1,5 @@
 // Tur fitur baru Svara: parameter bawaan, format, ternary, pangkat,
-// operasi koleksi tingkat tinggi, JSON, dan encoding.
+// operasi koleksi tingkat tinggi, JSON, encoding, URL, dan tanggal UTC.
 
 fungsi sapa(nama, salam = "Halo", tanda = "!") {
     kembali format("{salam}, {nama}{tanda}", {salam: salam, nama: nama, tanda: tanda})
@@ -30,3 +30,21 @@ cetak("kelompok:", kelompokkan(orang, fungsi(o) { kembali o.umur >= 21 ? "dewasa
 variabel data = json_urai("{\"aplikasi\":\"Svara\",\"versi\":0.4,\"fitur\":[\"json\",\"format\",\"base64\"]}")
 cetak(json_tulis_indah(data))
 cetak("base64:", base64_encode("Svara"), "hex:", hex_encode("Svara"))
+cetak("url:", url_encode("halo dunia & Svara"))
+
+// Format dengan lebar, perataan, dan presisi.
+variabel baris = [
+    { nama: "Ani", nilai: 92.456 },
+    { nama: "Budi", nilai: 78.1 },
+]
+untuk b dalam baris {
+    cetak(format("{nama:<6}{nilai:>8.2}", b))
+}
+
+// Gabung kosong memberi nilai cadangan saat kunci tidak ada.
+variabel konfigurasi = { warna: "biru" }
+cetak(konfigurasi.ukuran ?? "sedang", konfigurasi.warna ?? "hitam")
+
+// Tanggal UTC tanpa dependensi eksternal.
+variabel sekarang = tanggal_utc(waktu())
+cetak(format("Sekarang: {teks} ({hari_minggu})", sekarang))

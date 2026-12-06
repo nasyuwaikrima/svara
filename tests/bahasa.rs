@@ -1215,6 +1215,32 @@ fn peta_dan_saring_kamus() {
 }
 
 #[test]
+fn contoh_fitur_baru_berjalan() {
+    let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg("examples/fitur_baru.svr")
+        .output()
+        .expect("gagal menjalankan contoh fitur_baru.svr");
+
+    assert!(hasil.status.success());
+    let keluaran = teks(&hasil.stdout);
+    assert!(keluaran.contains("2 ** 10 = 1024"));
+    assert!(keluaran.contains("url: halo%20dunia%20%26%20Svara"));
+    assert!(keluaran.contains("sedang biru"));
+    assert!(keluaran.contains("Sekarang: "));
+}
+
+#[test]
+fn contoh_json_berjalan() {
+    let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg("examples/json.svr")
+        .output()
+        .expect("gagal menjalankan contoh json.svr");
+
+    assert!(hasil.status.success());
+    assert!(teks(&hasil.stdout).contains("dibaca ulang: Ani"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
