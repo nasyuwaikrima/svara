@@ -192,6 +192,13 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
             })?;
             Nilai::teks(c.to_string())
         }
+        "format" => {
+            if args.is_empty() {
+                return Err("Galat Argumen: 'format' membutuhkan teks template".to_string());
+            }
+            let template = butuh_teks(&args[0], "format")?;
+            Nilai::teks(format_teks(template, &args[1..])?)
+        }
         _ => return Ok(None),
     };
 
@@ -220,6 +227,84 @@ fn judul(teks: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn format_teks(template: &str, nilai: &[Nilai]) -> Result<String, String> {
+    let karakter: Vec<char> = template.chars().collect();
+    let mut hasil = String::with_capacity(template.len());
+    let mut posisi = 0;
+    let mut posisi_otomatis = 0;
+
+    while posisi < karakter.len() {
+        let c = karakter[posisi];
+
+        if c == '{' {
+            if karakter.get(posisi + 1) == Some(&'{') {
+                hasil.push('{');
+                posisi += 2;
+                continue;
+            }
+
+            let akhir = karakter[posisi + 1..]
+                .iter()
+                .position(|&k| k == '}')
+                .map(|offset| posisi + 1 + offset)
+                .ok_or_else(|| "Galat Format: placeholder '{' tidak ditutup".to_string())?;
+            let nama: String = karakter[posisi + 1..akhir].iter().collect();
+            let nama = nama.trim();
+            let pengganti = placeholder(nama, nilai, &mut posisi_otomatis)?;
+            hasil.push_str(&pengganti.to_string());
+            posisi = akhir + 1;
+            continue;
+        }
+
+        if c == '}' {
+            if karakter.get(posisi + 1) == Some(&'}') {
+                hasil.push('}');
+                posisi += 2;
+                continue;
+            }
+            return Err("Galat Format: '}' tanpa pasangan".to_string());
+        }
+
+        hasil.push(c);
+        posisi += 1;
+    }
+
+    Ok(hasil)
+}
+
+fn placeholder(nama: &str, nilai: &[Nilai], posisi_otomatis: &mut usize) -> Result<Nilai, String> {
+    if nama.is_empty() {
+        let hasil = nilai.get(*posisi_otomatis).cloned().ok_or_else(|| {
+            format!(
+                "Galat Format: placeholder ke-{} tidak punya nilai",
+                *posisi_otomatis + 1
+            )
+        })?;
+        *posisi_otomatis += 1;
+        return Ok(hasil);
+    }
+
+    if let Ok(indeks) = nama.parse::<usize>() {
+        return nilai
+            .get(indeks)
+            .cloned()
+            .ok_or_else(|| format!("Galat Format: placeholder '{{{}}}' tidak punya nilai", nama));
+    }
+
+    for item in nilai {
+        if let Nilai::Kamus(kamus) = item
+            && let Some(hasil) = kamus.borrow().get(nama).cloned()
+        {
+            return Ok(hasil);
+        }
+    }
+
+    Err(format!(
+        "Galat Format: placeholder '{{{}}}' tidak ditemukan pada nilai",
+        nama
+    ))
 }
 
 fn pad(teks: &str, lebar: usize, isi: char, kiri: bool) -> String {

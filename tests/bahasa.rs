@@ -814,6 +814,31 @@ fn cli_eval_check_dan_run() {
 }
 
 #[test]
+fn format_template_posisional_dan_bernama() {
+    let hasil = jalankan(
+        "format",
+        "cetak(format(\"Halo {}, umur {}\", \"A\", 20))\n\
+         cetak(format(\"{1}-{0}-{0}\", \"a\", \"b\"))\n\
+         cetak(format(\"{nama} ({umur})\", {nama: \"Svara\", umur: 3}))\n\
+         cetak(format(\"{{literal}} {}\", benar))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "Halo A, umur 20\nb-a-a\nSvara (3)\n{literal} benar\n"
+    );
+}
+
+#[test]
+fn format_placeholder_tanpa_nilai_galat() {
+    let hasil = jalankan("format_galat", "cetak(format(\"Halo {}\"))\n");
+
+    assert!(!hasil.status.success());
+    assert!(teks(&hasil.stderr).contains("Galat Format"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
