@@ -32,8 +32,8 @@ tanpa menambah dependensi eksternal.
   `gcd`, `lcm`, `tanda`, `batasi`, `pecahan`, dan `acak_pilih`.
 - JSON bawaan: `json_urai`, `json_tulis`, dan `json_tulis_indah`, termasuk
   escape Unicode dan pasangan surrogate.
-- Encoding bawaan: `base64_encode`, `base64_decode`, `hex_encode`, dan
-  `hex_decode`.
+- Encoding bawaan: `base64_encode`, `base64_decode`, `hex_encode`,
+  `hex_decode`, `url_encode`, dan `url_decode`.
 - Pembantu sistem: `argumen`, `lingkungan_ambil`, `lingkungan_semua`, `tidur`,
   `nama_os`, dan `arsitektur`.
 - Assertion tambahan: `tegaskan_sama` dan `tegaskan_isi`.

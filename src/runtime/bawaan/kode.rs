@@ -33,6 +33,19 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                 .map_err(|_| "Galat Kode: hasil hex bukan teks UTF-8 yang valid".to_string())?;
             Nilai::teks(hasil)
         }
+        "url_encode" => {
+            butuh(args, 1, "url_encode")?;
+            let teks = butuh_teks(&args[0], "url_encode")?;
+            Nilai::teks(url_encode(teks))
+        }
+        "url_decode" => {
+            butuh(args, 1, "url_decode")?;
+            let teks = butuh_teks(&args[0], "url_decode")?;
+            let bytes = url_decode(teks)?;
+            let hasil = String::from_utf8(bytes)
+                .map_err(|_| "Galat Kode: hasil URL bukan teks UTF-8 yang valid".to_string())?;
+            Nilai::teks(hasil)
+        }
         _ => return Ok(None),
     };
 
@@ -118,6 +131,61 @@ fn hex_encode(bytes: &[u8]) -> String {
     hasil
 }
 
+fn url_encode(teks: &str) -> String {
+    let mut hasil = String::with_capacity(teks.len());
+    for byte in teks.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                hasil.push(byte as char);
+            }
+            _ => hasil.push_str(&format!("%{:02X}", byte)),
+        }
+    }
+    hasil
+}
+
+fn url_decode(teks: &str) -> Result<Vec<u8>, String> {
+    let bytes = teks.as_bytes();
+    let mut hasil = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' => {
+                if i + 2 >= bytes.len() {
+                    return Err("Galat Kode: escape URL '%' tidak lengkap".to_string());
+                }
+                let tinggi = (bytes[i + 1] as char).to_digit(16).ok_or_else(|| {
+                    format!(
+                        "Galat Kode: escape URL '%{}{}' tidak valid",
+                        bytes[i + 1] as char,
+                        bytes[i + 2] as char
+                    )
+                })?;
+                let rendah = (bytes[i + 2] as char).to_digit(16).ok_or_else(|| {
+                    format!(
+                        "Galat Kode: escape URL '%{}{}' tidak valid",
+                        bytes[i + 1] as char,
+                        bytes[i + 2] as char
+                    )
+                })?;
+                hasil.push(((tinggi << 4) | rendah) as u8);
+                i += 3;
+            }
+            b'+' => {
+                hasil.push(b' ');
+                i += 1;
+            }
+            byte => {
+                hasil.push(byte);
+                i += 1;
+            }
+        }
+    }
+
+    Ok(hasil)
+}
+
 fn hex_decode(teks: &str) -> Result<Vec<u8>, String> {
     let karakter: Vec<char> = teks.chars().filter(|c| !c.is_whitespace()).collect();
     if !karakter.len().is_multiple_of(2) {
@@ -158,5 +226,15 @@ mod tests {
         assert_eq!(hex_encode(b"Svara"), "5376617261");
         assert_eq!(hex_decode("5376617261").unwrap(), b"Svara");
         assert!(hex_decode("abc").is_err());
+    }
+
+    #[test]
+    fn url_bolak_balik() {
+        assert_eq!(url_encode("halo dunia!"), "halo%20dunia%21");
+        assert_eq!(url_encode("a+b&c=d"), "a%2Bb%26c%3Dd");
+        assert_eq!(url_decode("halo+dunia%21").unwrap(), b"halo dunia!");
+        assert_eq!(url_encode("ñ☃"), "%C3%B1%E2%98%83");
+        assert!(url_decode("%2").is_err());
+        assert!(url_decode("%zz").is_err());
     }
 }

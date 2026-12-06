@@ -1067,6 +1067,24 @@ fn operator_gabung_kosong() {
 }
 
 #[test]
+fn encoding_url() {
+    let hasil = jalankan(
+        "encoding_url",
+        "cetak(url_encode(\"halo dunia!\"), url_decode(\"halo+dunia%21\"))\n\
+         cetak(url_encode(\"a&b=c\"), url_decode(url_encode(\"ñ☃\")))\n\
+         coba { url_decode(\"%zz\") } tangkap e { cetak(e) }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "halo%20dunia%21 halo dunia!\n\
+         a%26b%3Dc ñ☃\n\
+         Galat Kode: escape URL '%zz' tidak valid\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

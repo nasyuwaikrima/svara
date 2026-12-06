@@ -594,6 +594,8 @@ tersedia `tegaskan_sama(nilai, harapan[, pesan])` dan
 | `base64_decode(teks)`   | Decode Base64 menjadi teks                |
 | `hex_encode(teks)`      | Encode teks UTF-8 ke hex                  |
 | `hex_decode(teks)`      | Decode hex menjadi teks                   |
+| `url_encode(teks)`      | Percent-encode teks untuk URL             |
+| `url_decode(teks)`      | Decode percent-encoding (`+` jadi spasi)  |
 
 ### Sistem
 
