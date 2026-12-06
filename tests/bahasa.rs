@@ -928,6 +928,36 @@ fn server_http_mengembalikan_status_dan_header() {
 }
 
 #[test]
+fn cli_uji_menemukan_banyak_berkas_dalam_folder() {
+    let folder = std::env::temp_dir().join(format!("svara_uji_folder_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    let sub = folder.join("tests");
+    fs::create_dir_all(sub.join("dalam")).expect("gagal membuat folder uji");
+
+    fs::write(
+        sub.join("satu.svr"),
+        "uji \"satu\" { tegaskan(1 + 1 == 2, \"salah\") }\n",
+    )
+    .expect("gagal menulis satu.svr");
+    fs::write(
+        sub.join("dalam/dua.svr"),
+        "uji \"dua\" { tegaskan(\"a\" == \"a\", \"salah\") }\n",
+    )
+    .expect("gagal menulis dua.svr");
+
+    let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args(["uji", sub.to_str().expect("folder bukan UTF-8")])
+        .output()
+        .expect("gagal menjalankan svara uji folder");
+
+    let _ = fs::remove_dir_all(&folder);
+    assert!(hasil.status.success());
+    let stdout = teks(&hasil.stdout);
+    assert!(stdout.contains("Menguji"));
+    assert!(stdout.contains("Total: 2 lulus, 0 gagal dari 2 berkas"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
