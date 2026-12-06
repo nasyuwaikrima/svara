@@ -986,6 +986,22 @@ fn operasi_kamus_hapus_ambil_dan_gabung() {
 }
 
 #[test]
+fn encoding_base64_dan_hex() {
+    let hasil = jalankan(
+        "encoding",
+        "cetak(base64_encode(\"Svara\"), base64_decode(\"U3ZhcmE=\"))\n\
+         cetak(hex_encode(\"Svara\"), hex_decode(\"5376617261\"))\n\
+         cetak(base64_encode(\"ñ☃\") == \"w7HimIM=\", base64_decode(base64_encode(\"halo dunia!\")))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "U3ZhcmE= Svara\n5376617261 Svara\nbenar halo dunia!\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

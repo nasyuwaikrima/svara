@@ -9,6 +9,7 @@ mod http;
 mod inti;
 mod io;
 mod json;
+mod kode;
 mod koleksi;
 mod matematika;
 mod sistem;
@@ -30,6 +31,7 @@ const REGISTRI: &[Penangan] = &[
     teks::panggil,
     matematika::panggil,
     json::panggil,
+    kode::panggil,
     sistem::panggil,
 ];
 
