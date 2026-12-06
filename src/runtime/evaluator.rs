@@ -3,7 +3,7 @@ use crate::bahasa::lexer::Lexer;
 use crate::bahasa::parser::Parser;
 use crate::diagnostik::Galat;
 use crate::runtime::bawaan::{
-    jalankan_modul_berkas, jalankan_server_http, panggil_bawaan, tulis_stdout,
+    ResponsHttp, jalankan_modul_berkas, jalankan_server_http, panggil_bawaan, tulis_stdout,
 };
 use crate::runtime::fungsi::Fungsi;
 use crate::runtime::lingkungan::Lingkungan;
@@ -980,7 +980,7 @@ impl Evaluator {
                             &nama_handler,
                             vec![Nilai::teks(metode), Nilai::teks(jalur)],
                         )?;
-                        Ok(res.to_string())
+                        respons_http(res)
                     })?;
                     return Ok(Nilai::Kosong);
                 }
@@ -1104,5 +1104,71 @@ impl Evaluator {
                 }
             }
         }
+    }
+}
+
+/// Ubah nilai hasil handler HTTP menjadi respons terstruktur.
+///
+/// Bentuk yang didukung:
+/// - teks: body dengan status 200
+/// - `[status, body]`
+/// - `{status: 201, headers: {...}, body: "..."}` atau `tipe_konten`
+fn respons_http(nilai: Nilai) -> Result<ResponsHttp, String> {
+    match nilai {
+        Nilai::Teks(body) => Ok(ResponsHttp::teks(body.to_string())),
+        Nilai::Kosong => Ok(ResponsHttp::teks("")),
+        Nilai::Daftar(daftar) => {
+            let isi = daftar.borrow();
+            if isi.len() != 2 {
+                return Err("Galat HTTP: respons daftar harus berbentuk [status, body]".to_string());
+            }
+            Ok(ResponsHttp {
+                status: status_http(&isi[0])?,
+                headers: Vec::new(),
+                body: isi[1].to_string(),
+            })
+        }
+        Nilai::Kamus(kamus) => {
+            let isi = kamus.borrow();
+            let status = match isi.get("status") {
+                Some(nilai) => status_http(nilai)?,
+                None => 200,
+            };
+            let body = isi
+                .get("body")
+                .map(|nilai| nilai.to_string())
+                .unwrap_or_default();
+            let mut headers = Vec::new();
+
+            if let Some(Nilai::Kamus(header)) = isi.get("headers") {
+                for (nama, nilai) in header.borrow().iter() {
+                    headers.push((nama.clone(), nilai.to_string()));
+                }
+            }
+            if let Some(nilai) = isi.get("tipe_konten") {
+                headers.push(("Content-Type".to_string(), nilai.to_string()));
+            }
+
+            Ok(ResponsHttp {
+                status,
+                headers,
+                body,
+            })
+        }
+        lain => Ok(ResponsHttp::teks(lain.to_string())),
+    }
+}
+
+fn status_http(nilai: &Nilai) -> Result<u16, String> {
+    match nilai {
+        Nilai::Angka(angka)
+            if angka.is_finite() && angka.fract() == 0.0 && (100.0..=599.0).contains(angka) =>
+        {
+            Ok(*angka as u16)
+        }
+        lain => Err(format!(
+            "Galat HTTP: status harus angka bulat 100-599, bukan '{}'",
+            lain
+        )),
     }
 }

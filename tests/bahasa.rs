@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Command, Output, Stdio};
 
 fn jalankan(nama: &str, kode: &str) -> Output {
@@ -867,6 +867,64 @@ fn modul_berkas_info_salin_pindah_dan_folder() {
         teks(&hasil.stdout),
         "benar\nbenar\nbenar berkas 4 data.txt txt\nbenar\nhalo\nbenar\nbenar\n"
     );
+}
+
+#[test]
+fn server_http_mengembalikan_status_dan_header() {
+    let pendengar = std::net::TcpListener::bind("127.0.0.1:0").expect("gagal memilih port");
+    let port = pendengar.local_addr().expect("gagal membaca port").port();
+    drop(pendengar);
+
+    let folder = std::env::temp_dir().join(format!("svara_http_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).expect("gagal membuat folder uji HTTP");
+    let berkas = folder.join("server.svr");
+    fs::write(
+        &berkas,
+        format!(
+            "impor \"svara:http\"\n\
+             fungsi handler(metode, jalur) {{\n\
+                 jika jalur == \"/json\" {{\n\
+                     kembali {{status: 201, headers: {{ \"Content-Type\": \"application/json\" }}, body: \"{{\\\"ok\\\":true}}\"}}\n\
+                 }}\n\
+                 kembali \"halo \" + jalur\n\
+             }}\n\
+             http_server({}, \"handler\")\n",
+            port
+        ),
+    )
+    .expect("gagal menulis server.svr");
+
+    let mut anak = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg(&berkas)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("gagal menjalankan server HTTP");
+
+    let mut koneksi = None;
+    for _ in 0..100 {
+        if let Ok(stream) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+            koneksi = Some(stream);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    let mut koneksi = koneksi.expect("server HTTP tidak menerima koneksi");
+    koneksi
+        .write_all(b"GET /json HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .expect("gagal mengirim permintaan HTTP");
+    let mut respons = String::new();
+    let _ = koneksi.read_to_string(&mut respons);
+
+    let _ = anak.kill();
+    let _ = anak.wait();
+    let _ = fs::remove_dir_all(&folder);
+
+    assert!(respons.starts_with("HTTP/1.1 201 Created"));
+    assert!(respons.contains("Content-Type: application/json"));
+    assert!(respons.ends_with("{\"ok\":true}"));
 }
 
 #[test]

@@ -18,7 +18,7 @@ mod util;
 use crate::runtime::nilai::Nilai;
 
 pub use berkas::jalankan_modul_berkas;
-pub use http::jalankan_server_http;
+pub use http::{ResponsHttp, jalankan_server_http};
 pub use io::tulis_stdout;
 
 type Penangan = fn(&str, &[Nilai]) -> Result<Option<Nilai>, String>;
