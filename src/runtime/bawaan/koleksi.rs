@@ -150,6 +150,70 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
             butuh(args, 1, "salin")?;
             args[0].salin()?
         }
+        "hapus_kunci" => {
+            butuh(args, 2, "hapus_kunci")?;
+            match &args[0] {
+                Nilai::Kamus(kamus) => {
+                    let kunci = args[1].to_string();
+                    kamus.borrow_mut().remove(&kunci).unwrap_or(Nilai::Kosong)
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'hapus_kunci' membutuhkan kamus, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        "ambil_kunci" => {
+            if !(2..=3).contains(&args.len()) {
+                return Err(format!(
+                    "Galat Argumen: 'ambil_kunci' membutuhkan 2 atau 3 argumen, diberikan {}",
+                    args.len()
+                ));
+            }
+            match &args[0] {
+                Nilai::Kamus(kamus) => {
+                    let kunci = args[1].to_string();
+                    kamus
+                        .borrow()
+                        .get(&kunci)
+                        .cloned()
+                        .or_else(|| args.get(2).cloned())
+                        .unwrap_or(Nilai::Kosong)
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'ambil_kunci' membutuhkan kamus, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        "gabung_kamus" => {
+            butuh(args, 2, "gabung_kamus")?;
+            match (&args[0], &args[1]) {
+                (Nilai::Kamus(kiri), Nilai::Kamus(kanan)) => {
+                    let mut hasil = kiri.borrow().clone();
+                    for (kunci, nilai) in kanan.borrow().iter() {
+                        hasil.insert(kunci.clone(), nilai.clone());
+                    }
+                    Nilai::kamus(hasil)
+                }
+                (kiri, _) if !matches!(kiri, Nilai::Kamus(_)) => {
+                    return Err(format!(
+                        "Galat Tipe: 'gabung_kamus' membutuhkan dua kamus, bukan '{}'",
+                        kiri.tipe()
+                    ));
+                }
+                (_, kanan) => {
+                    return Err(format!(
+                        "Galat Tipe: 'gabung_kamus' membutuhkan dua kamus, bukan '{}'",
+                        kanan.tipe()
+                    ));
+                }
+            }
+        }
         "ada" => {
             butuh(args, 2, "ada")?;
             match &args[0] {

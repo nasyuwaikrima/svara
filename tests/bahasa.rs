@@ -969,6 +969,23 @@ fn rentang_satu_argumen() {
 }
 
 #[test]
+fn operasi_kamus_hapus_ambil_dan_gabung() {
+    let hasil = jalankan(
+        "kamus_operasi",
+        "variabel m = {a: 1, b: 2}\n\
+         cetak(ambil_kunci(m, \"a\"), ambil_kunci(m, \"x\"), ambil_kunci(m, \"x\", 99))\n\
+         cetak(hapus_kunci(m, \"b\"), m)\n\
+         cetak(gabung_kamus({a: 1, b: 2}, {b: 3, c: 4}))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "1 kosong 99\n2 {\"a\": 1}\n{\"a\": 1, \"b\": 3, \"c\": 4}\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
