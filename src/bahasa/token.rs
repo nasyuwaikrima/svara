@@ -63,6 +63,7 @@ pub enum JenisToken {
     Titik,
     TitikDua,
     TitikKoma,
+    Tanya,
 
     AkhirBaris,
     AkhirFile,

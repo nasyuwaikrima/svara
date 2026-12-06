@@ -666,6 +666,15 @@ impl Evaluator {
                 let nilai_indeks = self.evaluasi_ekspresi(indeks)?;
                 nilai_objek.ambil_indeks(&nilai_indeks)
             }
+            Ekspresi::Kondisional {
+                kondisi,
+                jika_benar,
+                jika_salah,
+            } => match self.evaluasi_ekspresi(kondisi)? {
+                Nilai::Logika(true) => self.evaluasi_ekspresi(jika_benar),
+                Nilai::Logika(false) => self.evaluasi_ekspresi(jika_salah),
+                _ => Err("Galat Tipe: Kondisi ekspresi kondisional harus logika".to_string()),
+            },
             Ekspresi::Tidak(ekspresi) => match self.evaluasi_ekspresi(ekspresi)? {
                 Nilai::Logika(b) => Ok(Nilai::Logika(!b)),
                 _ => Err("Galat Tipe: Operator 'tidak' membutuhkan nilai logika".to_string()),

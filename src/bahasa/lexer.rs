@@ -236,6 +236,10 @@ impl Lexer {
                         awal_kolom,
                     );
                 }
+                '?' => {
+                    self.maju();
+                    self.dorong(&mut daftar_token, JenisToken::Tanya, awal_baris, awal_kolom);
+                }
                 ';' => {
                     self.maju();
                     self.dorong(

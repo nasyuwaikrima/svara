@@ -22,6 +22,11 @@ pub enum Ekspresi {
         nama: String,
         argumen: Vec<Ekspresi>,
     },
+    Kondisional {
+        kondisi: Box<Ekspresi>,
+        jika_benar: Box<Ekspresi>,
+        jika_salah: Box<Ekspresi>,
+    },
     FungsiAnonim {
         parameter: Vec<String>,
         blok: Vec<Pernyataan>,

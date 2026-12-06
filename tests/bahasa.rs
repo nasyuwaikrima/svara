@@ -495,6 +495,30 @@ fn operator_pangkat_dan_compound() {
 }
 
 #[test]
+fn ekspresi_kondisional_ternary() {
+    let hasil = jalankan(
+        "ternary",
+        "cetak(benar ? \"ya\" : \"tidak\")\n\
+         cetak(salah ? 1 : 2)\n\
+         variabel n = 7\n\
+         cetak(n % 2 == 0 ? \"genap\" : \"ganjil\")\n\
+         cetak(benar ? salah ? 1 : 2 : 3)\n\
+         cetak({ nilai: benar ? 10 : 20 })\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "ya\n2\nganjil\n2\n{\"nilai\": 10}\n");
+}
+
+#[test]
+fn kondisi_ternary_harus_logika() {
+    let hasil = jalankan("ternary_galat", "cetak(1 ? \"a\" : \"b\")\n");
+
+    assert!(!hasil.status.success());
+    assert!(teks(&hasil.stderr).contains("harus logika"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

@@ -445,7 +445,24 @@ impl Parser {
     }
 
     fn urai_ekspresi(&mut self) -> Result<Ekspresi, Galat> {
-        self.urai_atau()
+        let kondisi = self.urai_atau()?;
+
+        if self.intip().jenis == JenisToken::Tanya {
+            self.maju();
+            let jika_benar = self.urai_ekspresi()?;
+            self.harapkan(
+                JenisToken::TitikDua,
+                "Diharapkan ':' pada ekspresi kondisional",
+            )?;
+            let jika_salah = self.urai_ekspresi()?;
+            return Ok(Ekspresi::Kondisional {
+                kondisi: Box::new(kondisi),
+                jika_benar: Box::new(jika_benar),
+                jika_salah: Box::new(jika_salah),
+            });
+        }
+
+        Ok(kondisi)
     }
 
     fn urai_atau(&mut self) -> Result<Ekspresi, Galat> {
