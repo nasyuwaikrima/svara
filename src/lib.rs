@@ -16,6 +16,7 @@ pub mod bahasa;
 pub mod cli;
 pub mod diagnostik;
 pub mod mesin;
+pub mod natif;
 pub mod runtime;
 
 use diagnostik::Galat;

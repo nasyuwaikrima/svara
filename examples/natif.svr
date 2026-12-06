@@ -1,0 +1,21 @@
+// Contoh subset integer yang didukung backend natif M1.
+//
+// Kompilasi: svara native examples/natif.svr -o natif
+// Jalankan : ./natif
+
+fungsi faktorial(n) {
+    jika n <= 1 { kembali 1 }
+    kembali n * faktorial(n - 1)
+}
+
+fungsi jumlah(n) {
+    variabel total = 0
+    untuk variabel i = 1; i <= n; i = i + 1 {
+        total = total + i
+    }
+    kembali total
+}
+
+cetak("faktorial 5:", faktorial(5))
+cetak("jumlah 1..10:", jumlah(10))
+cetak("pangkat dan modulo:", 2 ** 3, 17 % 5)

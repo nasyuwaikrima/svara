@@ -3,6 +3,7 @@
 mod berkas;
 mod init;
 mod install;
+mod natif;
 mod repl;
 mod uji;
 
@@ -33,6 +34,7 @@ pub fn jalankan() {
         "-V" | "--version" => println!("Svara {}", VERSI),
         "repl" => repl::repl(),
         "uji" | "test" => uji::perintah_uji(&args[1..]),
+        "native" | "natif" => natif::perintah_native(&args[1..]),
         "init" | "inisialisasi" => init::perintah_init(&args[1..]),
         "install" | "pasang" => install::perintah_install(&args[1..]),
         "eval" | "-e" => {
@@ -102,6 +104,7 @@ fn cetak_bantuan() {
          \x20 svara run <berkas.svr>    Jalankan berkas dengan argumen\n\
          \x20 svara eval \"<kode>\"      Jalankan kode langsung\n\
          \x20 svara check <berkas.svr>  Periksa sintaks tanpa menjalankan\n\
+         \x20 svara native <berkas.svr> Kompilasi ke biner natif (M1)\n\
          \x20 svara repl                Mulai REPL interaktif\n\
          \x20 svara uji [berkas]        Jalankan blok uji (default: uji.svr)\n\
          \x20 svara init [folder]       Buat kerangka proyek Svara\n\

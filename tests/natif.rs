@@ -1,0 +1,242 @@
+//! Test end-to-end backend natif M1: kompilasi, lalu jalankan biner hasil.
+//!
+//! Test dilewati bila GNU `as`/`ld` tidak tersedia, karena milestone M1 masih
+//! memakai perkakas tersebut sebagai perakit dan penaut.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+fn teks(byte: &[u8]) -> String {
+    String::from_utf8_lossy(byte).into_owned()
+}
+
+fn perkakas_tersedia() -> bool {
+    let as_ada = Command::new("as")
+        .arg("--version")
+        .output()
+        .is_ok_and(|keluaran| keluaran.status.success());
+    let ld_ada = Command::new("ld")
+        .arg("--version")
+        .output()
+        .is_ok_and(|keluaran| keluaran.status.success());
+    as_ada && ld_ada
+}
+
+fn lewati_tanpa_perkakas() -> bool {
+    if perkakas_tersedia() {
+        false
+    } else {
+        eprintln!("dilewati: 'as' dan 'ld' tidak tersedia untuk backend natif M1");
+        true
+    }
+}
+
+struct Proyek {
+    folder: PathBuf,
+}
+
+impl Proyek {
+    fn baru(nama: &str) -> Self {
+        let folder =
+            std::env::temp_dir().join(format!("svara-natif-uji-{}-{}", std::process::id(), nama));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).expect("gagal membuat folder uji natif");
+        Self { folder }
+    }
+
+    fn kompilasi(&self, sumber: &str) -> (Output, PathBuf) {
+        let jalur_sumber = self.folder.join("program.svr");
+        fs::write(&jalur_sumber, sumber).expect("gagal menulis sumber uji");
+        let biner = self.folder.join("program");
+
+        let keluaran = Command::new(env!("CARGO_BIN_EXE_svara"))
+            .arg("native")
+            .arg(&jalur_sumber)
+            .arg("-o")
+            .arg(&biner)
+            .output()
+            .expect("gagal menjalankan 'svara native'");
+
+        (keluaran, biner)
+    }
+}
+
+impl Drop for Proyek {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+fn jalankan_natif(nama: &str, sumber: &str) -> Output {
+    let proyek = Proyek::baru(nama);
+    let (kompilasi, biner) = proyek.kompilasi(sumber);
+
+    assert!(
+        kompilasi.status.success(),
+        "kompilasi natif gagal: {}",
+        teks(&kompilasi.stderr)
+    );
+
+    Command::new(&biner)
+        .output()
+        .expect("gagal menjalankan biner natif")
+}
+
+#[test]
+fn biner_natif_mencetak_ekspresi_bulat() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif("ekspresi", "cetak(1 + 2 * 3)\n");
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "7\n");
+}
+
+#[test]
+fn biner_natif_mendukung_variabel_dan_kontrol_alur() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "kontrol",
+        "variabel x = 10\n\
+         x = x + 5\n\
+         jika x > 10 { cetak(\"besar\", x) } selainnya { cetak(\"kecil\") }\n\
+         variabel i = 0\n\
+         selama i < 3 {\n\
+             cetak(i)\n\
+             i = i + 1\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "besar 15\n0\n1\n2\n");
+}
+
+#[test]
+fn biner_natif_mendukung_fungsi_dan_rekursi() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "fungsi",
+        "fungsi faktorial(n) {\n\
+             jika n <= 1 { kembali 1 }\n\
+             kembali n * faktorial(n - 1)\n\
+         }\n\
+         fungsi tambah(a, b) { kembali a + b }\n\
+         cetak(faktorial(5))\n\
+         cetak(tambah(20, 22))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "120\n42\n");
+}
+
+#[test]
+fn biner_natif_mencetak_logika_dan_teks() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "tipe",
+        "cetak(benar, salah, 3 < 4, 2 == 2, tidak salah)\n\
+         cetak(\"halo\", \"dunia\")\n\
+         cetak(\"ñ☃\")\n\
+         variabel hasil = 9 > 4 ? \"ya\" : \"tidak\"\n\
+         cetak(hasil)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "benar salah benar benar benar\nhalo dunia\nñ☃\nya\n"
+    );
+}
+
+#[test]
+fn biner_natif_mendukung_aritmetika_bulat_dan_perulangan_c() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "aritmetika",
+        "cetak(8 / 2, 7 % 2, 2 ** 10, -8 / 2)\n\
+         variabel total = 0\n\
+         untuk variabel j = 0; j < 10; j = j + 1 {\n\
+             jika j == 3 { lanjut }\n\
+             jika j == 6 { hentikan }\n\
+             total = total + j\n\
+         }\n\
+         cetak(\"total\", total)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "4 1 1024 -4\ntotal 12\n");
+}
+
+#[test]
+fn biner_natif_memakai_fungsi_utama_sebagai_titik_masuk() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "utama",
+        "fungsi utama() {\n\
+             cetak(\"dari utama\")\n\
+             kembali 7\n\
+         }\n",
+    );
+
+    assert_eq!(teks(&hasil.stdout), "dari utama\n");
+    assert_eq!(hasil.status.code(), Some(7));
+}
+
+#[test]
+fn biner_natif_menolak_fitur_di_luar_subset() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("ditolak");
+    let (kompilasi, _) = proyek.kompilasi("cetak([1, 2])\n");
+
+    assert!(!kompilasi.status.success());
+    assert!(teks(&kompilasi.stderr).contains("belum didukung"));
+}
+
+#[test]
+fn contoh_natif_berjalan() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let jalur = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/natif.svr");
+    let sumber = fs::read_to_string(jalur).expect("gagal membaca examples/natif.svr");
+    let hasil = jalankan_natif("contoh", &sumber);
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "faktorial 5: 120\njumlah 1..10: 55\npangkat dan modulo: 8 2\n"
+    );
+}
+
+#[test]
+fn biner_natif_melaporkan_pembagian_dengan_nol() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif("bagi-nol", "cetak(1 / 0)\n");
+    assert!(!hasil.status.success());
+    assert_eq!(hasil.status.code(), Some(1));
+    assert!(teks(&hasil.stderr).contains("pembagian dengan nol"));
+}

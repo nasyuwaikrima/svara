@@ -1,0 +1,1074 @@
+//! Generator kode x86-64 untuk subset integer Svara (milestone M1).
+//!
+//! Semua nilai yang didukung berada di `%rax` selebar 64 bit. Nilai sementara
+//! disimpan di stack, sehingga pemanggilan fungsi tidak merusak operand yang
+//! belum dipakai. Setiap fungsi memakai ABI System V AMD64 dan frame yang
+//! selalu selaras 16 byte.
+
+use crate::bahasa::ast::{Ekspresi, OperatorBiner, Parameter, Pernyataan};
+use crate::diagnostik::Galat;
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
+
+/// Tipe statis yang dikenal backend M1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tipe {
+    Bilangan,
+    Logika,
+    Teks,
+    Kosong,
+}
+
+impl Tipe {
+    fn nama(self) -> &'static str {
+        match self {
+            Tipe::Bilangan => "bilangan",
+            Tipe::Logika => "logika",
+            Tipe::Teks => "teks",
+            Tipe::Kosong => "kosong",
+        }
+    }
+}
+
+struct Slot {
+    indeks: usize,
+    tipe: Tipe,
+}
+
+/// Keadaan satu fungsi: slot lokal, lingkup leksikal, dan konteks perulangan.
+struct Konteks {
+    slot: HashMap<String, Slot>,
+    slot_berikut: usize,
+    lingkup: Vec<HashSet<String>>,
+    perulangan: Vec<(String, String)>,
+    label_kembali: String,
+    tumpukan: usize,
+}
+
+impl Konteks {
+    fn baru(label_kembali: String, parameter: &[Parameter]) -> Self {
+        let mut konteks = Self {
+            slot: HashMap::new(),
+            slot_berikut: 0,
+            lingkup: vec![HashSet::new()],
+            perulangan: Vec::new(),
+            label_kembali,
+            tumpukan: 0,
+        };
+
+        for parameter in parameter {
+            let indeks = konteks.ambil_slot();
+            konteks.slot.insert(
+                parameter.nama.clone(),
+                Slot {
+                    indeks,
+                    tipe: Tipe::Bilangan,
+                },
+            );
+            konteks
+                .lingkup
+                .last_mut()
+                .expect("lingkup akar selalu ada")
+                .insert(parameter.nama.clone());
+        }
+
+        konteks
+    }
+
+    fn ambil_slot(&mut self) -> usize {
+        let indeks = self.slot_berikut;
+        self.slot_berikut += 1;
+        indeks
+    }
+
+    fn deklarasikan(&mut self, nama: &str, tipe: Tipe) -> Result<(), Galat> {
+        if self.slot.contains_key(nama) {
+            return Err(galat(format!(
+                "variabel '{}' dideklarasikan lebih dari sekali; backend natif M1 belum mendukung shadowing",
+                nama
+            )));
+        }
+
+        let indeks = self.ambil_slot();
+        self.slot.insert(nama.to_string(), Slot { indeks, tipe });
+        self.lingkup
+            .last_mut()
+            .expect("lingkup aktif selalu ada")
+            .insert(nama.to_string());
+        Ok(())
+    }
+
+    fn cari_slot(&self, nama: &str) -> Option<&Slot> {
+        let terlihat = self
+            .lingkup
+            .iter()
+            .rev()
+            .any(|lingkup| lingkup.contains(nama));
+        if terlihat { self.slot.get(nama) } else { None }
+    }
+
+    fn cari_tipe(&self, nama: &str) -> Option<Tipe> {
+        self.cari_slot(nama).map(|slot| slot.tipe)
+    }
+}
+
+fn galat(pesan: impl Into<String>) -> Galat {
+    Galat::kompilasi(pesan)
+}
+
+fn alamat_slot(indeks: usize) -> i64 {
+    -8 * (indeks as i64 + 1)
+}
+
+/// Penghasil assembly untuk satu unit kompilasi.
+struct Penghasil {
+    teks: String,
+    rodata: String,
+    nomor_label: usize,
+    nomor_teks: usize,
+    fungsi: HashMap<String, usize>,
+    ada_utama: bool,
+}
+
+pub(super) fn hasilkan(program: &[Pernyataan]) -> Result<String, Galat> {
+    let mut penghasil = Penghasil {
+        teks: String::new(),
+        rodata: String::new(),
+        nomor_label: 0,
+        nomor_teks: 0,
+        fungsi: HashMap::new(),
+        ada_utama: false,
+    };
+
+    let mut fungsi = Vec::new();
+    let mut level_atas = Vec::new();
+
+    for pernyataan in program {
+        match pernyataan {
+            Pernyataan::DeklarasiFungsi {
+                nama,
+                parameter,
+                blok,
+            } => {
+                if penghasil.fungsi.contains_key(nama) {
+                    return Err(galat(format!(
+                        "fungsi '{}' dideklarasikan lebih dari sekali",
+                        nama
+                    )));
+                }
+                penghasil.fungsi.insert(nama.clone(), parameter.len());
+                if nama == "utama" {
+                    penghasil.ada_utama = true;
+                }
+                fungsi.push((nama.as_str(), parameter.as_slice(), blok.as_slice()));
+            }
+            lain => level_atas.push(lain),
+        }
+    }
+
+    if penghasil.ada_utama && !level_atas.is_empty() {
+        return Err(galat(
+            "program yang mendefinisikan fungsi 'utama' tidak boleh memiliki pernyataan di level atas",
+        ));
+    }
+
+    if penghasil.ada_utama {
+        let aritas = penghasil.fungsi.get("utama").copied().unwrap_or(0);
+        if aritas != 0 {
+            return Err(galat(
+                "fungsi 'utama' pada backend natif M1 tidak boleh memiliki parameter",
+            ));
+        }
+    }
+
+    for (nama, parameter, blok) in fungsi {
+        penghasil.kompilasi_fungsi(&format!("__svara_fn_{}", nama), parameter, blok)?;
+    }
+
+    if !penghasil.ada_utama {
+        penghasil.kompilasi_utama_tanpa_parameter(&level_atas)?;
+    }
+
+    penghasil.emit_titik_masuk();
+    penghasil.emit_runtime();
+
+    let mut hasil = String::new();
+    hasil.push_str(".text\n");
+    hasil.push_str(&penghasil.teks);
+    hasil.push_str(&penghasil.rodata);
+    hasil.push_str(".section .note.GNU-stack,\"\",@progbits\n");
+    Ok(hasil)
+}
+
+impl Penghasil {
+    fn label_baru(&mut self, awalan: &str) -> String {
+        let nomor = self.nomor_label;
+        self.nomor_label += 1;
+        format!(".Lsvara_{}_{}", awalan, nomor)
+    }
+
+    fn simpan_teks(&mut self, teks: &str) -> String {
+        let label = format!("__svara_teks_{}", self.nomor_teks);
+        self.nomor_teks += 1;
+
+        let _ = writeln!(self.rodata, "  .align 8");
+        let _ = writeln!(self.rodata, "{}:", label);
+        let _ = writeln!(self.rodata, "  .quad {}", teks.len());
+
+        if teks.is_empty() {
+            let _ = writeln!(self.rodata, "  .byte 0");
+        } else {
+            let bytes = teks
+                .as_bytes()
+                .iter()
+                .map(|b| b.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(self.rodata, "  .byte {}", bytes);
+        }
+
+        label
+    }
+
+    fn kompilasi_fungsi(
+        &mut self,
+        label: &str,
+        parameter: &[Parameter],
+        blok: &[Pernyataan],
+    ) -> Result<(), Galat> {
+        if parameter.len() > 6 {
+            return Err(galat(format!(
+                "fungsi '{}' memiliki {} parameter; backend natif M1 mendukung maksimal 6",
+                label.trim_start_matches("__svara_fn_"),
+                parameter.len()
+            )));
+        }
+
+        for parameter in parameter {
+            if parameter.bawaan.is_some() {
+                return Err(galat(format!(
+                    "parameter bawaan '{}' belum didukung backend natif M1",
+                    parameter.nama
+                )));
+            }
+        }
+
+        let label_kembali = self.label_baru("kembali");
+        let mut konteks = Konteks::baru(label_kembali.clone(), parameter);
+        let mut isi = String::new();
+
+        for pernyataan in blok {
+            self.kompilasi_pernyataan(pernyataan, &mut konteks, &mut isi)?;
+        }
+
+        let jumlah_slot = konteks.slot_berikut;
+        self.bungkus_fungsi(label, parameter, jumlah_slot, &isi, &label_kembali);
+        Ok(())
+    }
+
+    fn kompilasi_utama_tanpa_parameter(&mut self, pernyataan: &[&Pernyataan]) -> Result<(), Galat> {
+        let label_kembali = self.label_baru("kembali");
+        let mut konteks = Konteks::baru(label_kembali.clone(), &[]);
+        let mut isi = String::new();
+
+        for pernyataan in pernyataan {
+            self.kompilasi_pernyataan(pernyataan, &mut konteks, &mut isi)?;
+        }
+
+        let jumlah_slot = konteks.slot_berikut;
+        self.bungkus_fungsi("__svara_utama", &[], jumlah_slot, &isi, &label_kembali);
+        Ok(())
+    }
+
+    fn bungkus_fungsi(
+        &mut self,
+        label: &str,
+        parameter: &[Parameter],
+        jumlah_slot: usize,
+        isi: &str,
+        label_kembali: &str,
+    ) {
+        let ukuran_frame = (jumlah_slot * 8).div_ceil(16) * 16;
+        let register = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"];
+
+        let _ = writeln!(self.teks, "{}:", label);
+        let _ = writeln!(self.teks, "  push %rbp");
+        let _ = writeln!(self.teks, "  mov %rsp, %rbp");
+        if ukuran_frame > 0 {
+            let _ = writeln!(self.teks, "  sub ${}, %rsp", ukuran_frame);
+        }
+
+        for (indeks, _) in parameter.iter().enumerate() {
+            let _ = writeln!(
+                self.teks,
+                "  mov {}, {}(%rbp)",
+                register[indeks],
+                alamat_slot(indeks)
+            );
+        }
+
+        self.teks.push_str(isi);
+        let _ = writeln!(self.teks, "  mov $0, %rax");
+        let _ = writeln!(self.teks, "{}:", label_kembali);
+        let _ = writeln!(self.teks, "  leave");
+        let _ = writeln!(self.teks, "  ret");
+    }
+
+    fn kompilasi_blok(
+        &mut self,
+        blok: &[Pernyataan],
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+        buka_lingkup: bool,
+    ) -> Result<(), Galat> {
+        if buka_lingkup {
+            konteks.lingkup.push(HashSet::new());
+        }
+
+        for pernyataan in blok {
+            self.kompilasi_pernyataan(pernyataan, konteks, keluaran)?;
+        }
+
+        if buka_lingkup {
+            konteks.lingkup.pop();
+        }
+
+        Ok(())
+    }
+
+    fn kompilasi_pernyataan(
+        &mut self,
+        pernyataan: &Pernyataan,
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<(), Galat> {
+        match pernyataan {
+            Pernyataan::DeklarasiTetap { nama, nilai }
+            | Pernyataan::DeklarasiVariabel { nama, nilai } => {
+                let tipe = self.kompilasi_ekspresi(nilai, konteks, keluaran)?;
+                if tipe == Tipe::Kosong {
+                    return Err(galat(format!(
+                        "variabel '{}' tidak bisa diisi nilai kosong",
+                        nama
+                    )));
+                }
+                konteks.deklarasikan(nama, tipe)?;
+                let indeks = konteks
+                    .cari_slot(nama)
+                    .expect("slot baru selalu bisa ditemukan")
+                    .indeks;
+                let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(indeks));
+            }
+            Pernyataan::UbahVariabel { nama, nilai } => {
+                let tipe_lama = konteks
+                    .cari_tipe(nama)
+                    .ok_or_else(|| galat(format!("variabel '{}' belum dideklarasikan", nama)))?;
+                let tipe_baru = self.kompilasi_ekspresi(nilai, konteks, keluaran)?;
+                if tipe_baru != tipe_lama {
+                    return Err(galat(format!(
+                        "variabel '{}' bertipe {}, tidak bisa diisi {}",
+                        nama,
+                        tipe_lama.nama(),
+                        tipe_baru.nama()
+                    )));
+                }
+                let indeks = konteks
+                    .cari_slot(nama)
+                    .expect("variabel yang dicari sudah terbukti ada")
+                    .indeks;
+                let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(indeks));
+            }
+            Pernyataan::Ekspresi(ekspresi) => {
+                self.kompilasi_ekspresi(ekspresi, konteks, keluaran)?;
+            }
+            Pernyataan::Jika {
+                kondisi,
+                blok_jika,
+                blok_selainnya,
+            } => {
+                let tipe = self.kompilasi_ekspresi(kondisi, konteks, keluaran)?;
+                if tipe != Tipe::Logika {
+                    return Err(galat(format!(
+                        "kondisi 'jika' harus logika, ditemukan {}",
+                        tipe.nama()
+                    )));
+                }
+
+                let label_selainnya = self.label_baru("selainnya");
+                let label_akhir = self.label_baru("akhir");
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  jz {}", label_selainnya);
+                self.kompilasi_blok(blok_jika, konteks, keluaran, true)?;
+                let _ = writeln!(keluaran, "  jmp {}", label_akhir);
+                let _ = writeln!(keluaran, "{}:", label_selainnya);
+                if let Some(blok) = blok_selainnya {
+                    self.kompilasi_blok(blok, konteks, keluaran, true)?;
+                }
+                let _ = writeln!(keluaran, "{}:", label_akhir);
+            }
+            Pernyataan::Ulang { kondisi, blok } => {
+                let label_mulai = self.label_baru("ulang");
+                let label_akhir = self.label_baru("akhir");
+                let _ = writeln!(keluaran, "{}:", label_mulai);
+                let tipe = self.kompilasi_ekspresi(kondisi, konteks, keluaran)?;
+                if tipe != Tipe::Logika {
+                    return Err(galat(format!(
+                        "kondisi 'ulang' harus logika, ditemukan {}",
+                        tipe.nama()
+                    )));
+                }
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  jz {}", label_akhir);
+                konteks
+                    .perulangan
+                    .push((label_mulai.clone(), label_akhir.clone()));
+                self.kompilasi_blok(blok, konteks, keluaran, true)?;
+                konteks.perulangan.pop();
+                let _ = writeln!(keluaran, "  jmp {}", label_mulai);
+                let _ = writeln!(keluaran, "{}:", label_akhir);
+            }
+            Pernyataan::Untuk {
+                inisialisasi,
+                kondisi,
+                langkah,
+                blok,
+            } => {
+                konteks.lingkup.push(HashSet::new());
+                if let Some(inisialisasi) = inisialisasi {
+                    self.kompilasi_pernyataan(inisialisasi.as_ref(), konteks, keluaran)?;
+                }
+
+                let label_mulai = self.label_baru("untuk");
+                let label_langkah = self.label_baru("langkah");
+                let label_akhir = self.label_baru("akhir");
+                let _ = writeln!(keluaran, "{}:", label_mulai);
+
+                if let Some(kondisi) = kondisi {
+                    let tipe = self.kompilasi_ekspresi(kondisi, konteks, keluaran)?;
+                    if tipe != Tipe::Logika {
+                        return Err(galat(format!(
+                            "kondisi 'untuk' harus logika, ditemukan {}",
+                            tipe.nama()
+                        )));
+                    }
+                    let _ = writeln!(keluaran, "  test %rax, %rax");
+                    let _ = writeln!(keluaran, "  jz {}", label_akhir);
+                }
+
+                konteks
+                    .perulangan
+                    .push((label_langkah.clone(), label_akhir.clone()));
+                self.kompilasi_blok(blok, konteks, keluaran, true)?;
+                konteks.perulangan.pop();
+
+                let _ = writeln!(keluaran, "{}:", label_langkah);
+                if let Some(langkah) = langkah {
+                    self.kompilasi_pernyataan(langkah.as_ref(), konteks, keluaran)?;
+                }
+                let _ = writeln!(keluaran, "  jmp {}", label_mulai);
+                let _ = writeln!(keluaran, "{}:", label_akhir);
+                konteks.lingkup.pop();
+            }
+            Pernyataan::Kembali(nilai) => {
+                match nilai {
+                    Some(ekspresi) => {
+                        let tipe = self.kompilasi_ekspresi(ekspresi, konteks, keluaran)?;
+                        if tipe != Tipe::Bilangan {
+                            return Err(galat(format!(
+                                "fungsi natif M1 hanya bisa mengembalikan bilangan, ditemukan {}",
+                                tipe.nama()
+                            )));
+                        }
+                    }
+                    None => {
+                        let _ = writeln!(keluaran, "  mov $0, %rax");
+                    }
+                }
+                let _ = writeln!(keluaran, "  jmp {}", konteks.label_kembali);
+            }
+            Pernyataan::Hentikan => {
+                let (_, label_akhir) =
+                    konteks.perulangan.last().cloned().ok_or_else(|| {
+                        galat("'hentikan' hanya boleh berada di dalam perulangan")
+                    })?;
+                let _ = writeln!(keluaran, "  jmp {}", label_akhir);
+            }
+            Pernyataan::Lanjut => {
+                let (label_lanjut, _) = konteks
+                    .perulangan
+                    .last()
+                    .cloned()
+                    .ok_or_else(|| galat("'lanjut' hanya boleh berada di dalam perulangan"))?;
+                let _ = writeln!(keluaran, "  jmp {}", label_lanjut);
+            }
+            Pernyataan::DeklarasiFungsi { .. } => {
+                return Err(galat(
+                    "fungsi bersarang belum didukung backend natif M1; pindahkan deklarasi ke level atas",
+                ));
+            }
+            lain => {
+                return Err(galat(format!(
+                    "pernyataan '{}' belum didukung backend natif M1",
+                    nama_pernyataan(lain)
+                )));
+            }
+        }
+
+        Ok(())
+    }
+
+    fn kompilasi_ekspresi(
+        &mut self,
+        ekspresi: &Ekspresi,
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Tipe, Galat> {
+        match ekspresi {
+            Ekspresi::Angka(angka) => {
+                let nilai = bulat_literal(*angka)?;
+                if (i32::MIN as i64..=i32::MAX as i64).contains(&nilai) {
+                    let _ = writeln!(keluaran, "  mov ${}, %rax", nilai);
+                } else {
+                    let _ = writeln!(keluaran, "  movabs ${}, %rax", nilai);
+                }
+                Ok(Tipe::Bilangan)
+            }
+            Ekspresi::Teks(teks) => {
+                let label = self.simpan_teks(teks);
+                let _ = writeln!(keluaran, "  lea {}(%rip), %rax", label);
+                Ok(Tipe::Teks)
+            }
+            Ekspresi::Logika(nilai) => {
+                let _ = writeln!(keluaran, "  mov ${}, %rax", i32::from(*nilai));
+                Ok(Tipe::Logika)
+            }
+            Ekspresi::Kosong => Err(galat("nilai 'kosong' belum didukung backend natif M1")),
+            Ekspresi::Identitas(nama) => {
+                let slot = konteks
+                    .cari_slot(nama)
+                    .ok_or_else(|| galat(format!("variabel '{}' belum dideklarasikan", nama)))?;
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot.indeks));
+                Ok(slot.tipe)
+            }
+            Ekspresi::Negasi(ekspresi) => {
+                let tipe = self.kompilasi_ekspresi(ekspresi, konteks, keluaran)?;
+                if tipe != Tipe::Bilangan {
+                    return Err(galat(format!(
+                        "operator '-' hanya berlaku untuk bilangan, ditemukan {}",
+                        tipe.nama()
+                    )));
+                }
+                let _ = writeln!(keluaran, "  neg %rax");
+                Ok(Tipe::Bilangan)
+            }
+            Ekspresi::Tidak(ekspresi) => {
+                let tipe = self.kompilasi_ekspresi(ekspresi, konteks, keluaran)?;
+                if tipe != Tipe::Logika {
+                    return Err(galat(format!(
+                        "operator 'tidak' hanya berlaku untuk logika, ditemukan {}",
+                        tipe.nama()
+                    )));
+                }
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  sete %al");
+                let _ = writeln!(keluaran, "  movzbq %al, %rax");
+                Ok(Tipe::Logika)
+            }
+            Ekspresi::OperasiBiner {
+                kiri,
+                operator,
+                kanan,
+            } => self.kompilasi_biner(kiri, operator, kanan, konteks, keluaran),
+            Ekspresi::PanggilFungsi { nama, argumen } => {
+                self.kompilasi_panggil(nama, argumen, konteks, keluaran)
+            }
+            Ekspresi::Kondisional {
+                kondisi,
+                jika_benar,
+                jika_salah,
+            } => {
+                let tipe_kondisi = self.kompilasi_ekspresi(kondisi, konteks, keluaran)?;
+                if tipe_kondisi != Tipe::Logika {
+                    return Err(galat(format!(
+                        "kondisi ekspresi '?:' harus logika, ditemukan {}",
+                        tipe_kondisi.nama()
+                    )));
+                }
+
+                let label_salah = self.label_baru("salah");
+                let label_akhir = self.label_baru("akhir");
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  jz {}", label_salah);
+                let tipe_benar = self.kompilasi_ekspresi(jika_benar, konteks, keluaran)?;
+                let _ = writeln!(keluaran, "  jmp {}", label_akhir);
+                let _ = writeln!(keluaran, "{}:", label_salah);
+                let tipe_salah = self.kompilasi_ekspresi(jika_salah, konteks, keluaran)?;
+                let _ = writeln!(keluaran, "{}:", label_akhir);
+
+                if tipe_benar != tipe_salah {
+                    return Err(galat(format!(
+                        "cabang '?:' bertipe berbeda: {} dan {}",
+                        tipe_benar.nama(),
+                        tipe_salah.nama()
+                    )));
+                }
+                if tipe_benar == Tipe::Kosong {
+                    return Err(galat("cabang '?:' tidak boleh bernilai kosong"));
+                }
+                Ok(tipe_benar)
+            }
+            Ekspresi::Daftar(_) | Ekspresi::Kamus(_) | Ekspresi::Indeks { .. } => Err(galat(
+                "daftar, kamus, dan indeks belum didukung backend natif M1",
+            )),
+            Ekspresi::FungsiAnonim { .. } => Err(galat(
+                "closure dan fungsi anonim belum didukung backend natif M1",
+            )),
+        }
+    }
+
+    fn kompilasi_biner(
+        &mut self,
+        kiri: &Ekspresi,
+        operator: &OperatorBiner,
+        kanan: &Ekspresi,
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Tipe, Galat> {
+        match operator {
+            OperatorBiner::Dan => {
+                let tipe = self.kompilasi_ekspresi(kiri, konteks, keluaran)?;
+                if tipe != Tipe::Logika {
+                    return Err(galat("operator 'dan' membutuhkan logika di kedua sisi"));
+                }
+                let label_salah = self.label_baru("dan_salah");
+                let label_akhir = self.label_baru("dan_akhir");
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  jz {}", label_salah);
+                let tipe = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
+                if tipe != Tipe::Logika {
+                    return Err(galat("operator 'dan' membutuhkan logika di kedua sisi"));
+                }
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  jz {}", label_salah);
+                let _ = writeln!(keluaran, "  mov $1, %rax");
+                let _ = writeln!(keluaran, "  jmp {}", label_akhir);
+                let _ = writeln!(keluaran, "{}:", label_salah);
+                let _ = writeln!(keluaran, "  mov $0, %rax");
+                let _ = writeln!(keluaran, "{}:", label_akhir);
+                Ok(Tipe::Logika)
+            }
+            OperatorBiner::Atau => {
+                let tipe = self.kompilasi_ekspresi(kiri, konteks, keluaran)?;
+                if tipe != Tipe::Logika {
+                    return Err(galat("operator 'atau' membutuhkan logika di kedua sisi"));
+                }
+                let label_benar = self.label_baru("atau_benar");
+                let label_akhir = self.label_baru("atau_akhir");
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  jnz {}", label_benar);
+                let tipe = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
+                if tipe != Tipe::Logika {
+                    return Err(galat("operator 'atau' membutuhkan logika di kedua sisi"));
+                }
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  jnz {}", label_benar);
+                let _ = writeln!(keluaran, "  mov $0, %rax");
+                let _ = writeln!(keluaran, "  jmp {}", label_akhir);
+                let _ = writeln!(keluaran, "{}:", label_benar);
+                let _ = writeln!(keluaran, "  mov $1, %rax");
+                let _ = writeln!(keluaran, "{}:", label_akhir);
+                Ok(Tipe::Logika)
+            }
+            OperatorBiner::GabungKosong => Err(galat(
+                "operator '??' belum didukung backend natif M1 karena tidak ada nilai null",
+            )),
+            OperatorBiner::SamaSama
+            | OperatorBiner::TidakSama
+            | OperatorBiner::LebihBesar
+            | OperatorBiner::LebihKecil
+            | OperatorBiner::LebihBesarSama
+            | OperatorBiner::LebihKecilSama => {
+                let tipe_kiri = self.kompilasi_ekspresi(kiri, konteks, keluaran)?;
+                if !matches!(tipe_kiri, Tipe::Bilangan | Tipe::Logika) {
+                    return Err(galat(format!(
+                        "perbandingan natif M1 hanya mendukung bilangan dan logika, ditemukan {}",
+                        tipe_kiri.nama()
+                    )));
+                }
+                self.dorong(konteks, keluaran);
+                let tipe_kanan = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
+                if tipe_kanan != tipe_kiri {
+                    return Err(galat(format!(
+                        "perbandingan membutuhkan tipe yang sama, ditemukan {} dan {}",
+                        tipe_kiri.nama(),
+                        tipe_kanan.nama()
+                    )));
+                }
+                self.tarik(konteks, keluaran);
+
+                let instruksi = match operator {
+                    OperatorBiner::SamaSama => "sete",
+                    OperatorBiner::TidakSama => "setne",
+                    OperatorBiner::LebihBesar => "setg",
+                    OperatorBiner::LebihKecil => "setl",
+                    OperatorBiner::LebihBesarSama => "setge",
+                    OperatorBiner::LebihKecilSama => "setle",
+                    _ => unreachable!("cabang perbandingan sudah disaring"),
+                };
+                let _ = writeln!(keluaran, "  cmp %rax, %rcx");
+                let _ = writeln!(keluaran, "  {} %al", instruksi);
+                let _ = writeln!(keluaran, "  movzbq %al, %rax");
+                Ok(Tipe::Logika)
+            }
+            OperatorBiner::Tambah
+            | OperatorBiner::Kurang
+            | OperatorBiner::Kali
+            | OperatorBiner::Bagi
+            | OperatorBiner::Modulo
+            | OperatorBiner::Pangkat => {
+                let tipe_kiri = self.kompilasi_ekspresi(kiri, konteks, keluaran)?;
+                if tipe_kiri != Tipe::Bilangan {
+                    return Err(galat(format!(
+                        "operator aritmetika membutuhkan bilangan, ditemukan {}",
+                        tipe_kiri.nama()
+                    )));
+                }
+                self.dorong(konteks, keluaran);
+                let tipe_kanan = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
+                if tipe_kanan != Tipe::Bilangan {
+                    return Err(galat(format!(
+                        "operator aritmetika membutuhkan bilangan, ditemukan {}",
+                        tipe_kanan.nama()
+                    )));
+                }
+                self.tarik(konteks, keluaran);
+
+                match operator {
+                    OperatorBiner::Tambah => {
+                        let _ = writeln!(keluaran, "  add %rcx, %rax");
+                    }
+                    OperatorBiner::Kurang => {
+                        let _ = writeln!(keluaran, "  sub %rax, %rcx");
+                        let _ = writeln!(keluaran, "  mov %rcx, %rax");
+                    }
+                    OperatorBiner::Kali => {
+                        let _ = writeln!(keluaran, "  imul %rcx, %rax");
+                    }
+                    OperatorBiner::Bagi => {
+                        let label_aman = self.label_baru("bagi");
+                        let _ = writeln!(keluaran, "  test %rax, %rax");
+                        let _ = writeln!(keluaran, "  jne {}", label_aman);
+                        let _ = writeln!(keluaran, "  call __svara_galat_nol");
+                        let _ = writeln!(keluaran, "{}:", label_aman);
+                        let _ = writeln!(keluaran, "  mov %rax, %r8");
+                        let _ = writeln!(keluaran, "  mov %rcx, %rax");
+                        let _ = writeln!(keluaran, "  cqto");
+                        let _ = writeln!(keluaran, "  idiv %r8");
+                    }
+                    OperatorBiner::Modulo => {
+                        let label_aman = self.label_baru("modulo");
+                        let _ = writeln!(keluaran, "  test %rax, %rax");
+                        let _ = writeln!(keluaran, "  jne {}", label_aman);
+                        let _ = writeln!(keluaran, "  call __svara_galat_nol");
+                        let _ = writeln!(keluaran, "{}:", label_aman);
+                        let _ = writeln!(keluaran, "  mov %rax, %r8");
+                        let _ = writeln!(keluaran, "  mov %rcx, %rax");
+                        let _ = writeln!(keluaran, "  cqto");
+                        let _ = writeln!(keluaran, "  idiv %r8");
+                        let _ = writeln!(keluaran, "  mov %rdx, %rax");
+                    }
+                    OperatorBiner::Pangkat => {
+                        let _ = writeln!(keluaran, "  mov %rcx, %rdi");
+                        let _ = writeln!(keluaran, "  mov %rax, %rsi");
+                        let _ = writeln!(keluaran, "  call __svara_pangkat");
+                    }
+                    _ => unreachable!("cabang aritmetika sudah disaring"),
+                }
+
+                Ok(Tipe::Bilangan)
+            }
+        }
+    }
+
+    fn kompilasi_panggil(
+        &mut self,
+        nama: &str,
+        argumen: &[Ekspresi],
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Tipe, Galat> {
+        if nama == "cetak" {
+            return self.kompilasi_cetak(argumen, konteks, keluaran);
+        }
+
+        let aritas = *self.fungsi.get(nama).ok_or_else(|| {
+            galat(format!(
+                "fungsi '{}' tidak ditemukan; backend natif M1 hanya memanggil fungsi yang dideklarasikan",
+                nama
+            ))
+        })?;
+
+        if argumen.len() != aritas {
+            return Err(galat(format!(
+                "fungsi '{}' membutuhkan {} argumen, diberikan {}",
+                nama,
+                aritas,
+                argumen.len()
+            )));
+        }
+
+        if aritas > 6 {
+            return Err(galat(format!(
+                "fungsi '{}' memiliki {} parameter; backend natif M1 mendukung maksimal 6",
+                nama, aritas
+            )));
+        }
+
+        for argumen in argumen {
+            let tipe = self.kompilasi_ekspresi(argumen, konteks, keluaran)?;
+            if tipe != Tipe::Bilangan {
+                return Err(galat(format!(
+                    "argumen fungsi '{}' harus bilangan, ditemukan {}",
+                    nama,
+                    tipe.nama()
+                )));
+            }
+            self.dorong(konteks, keluaran);
+        }
+
+        let padding = if konteks.tumpukan % 2 == 1 {
+            let _ = writeln!(keluaran, "  sub $8, %rsp");
+            konteks.tumpukan += 1;
+            1
+        } else {
+            0
+        };
+
+        let register = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"];
+        for (indeks, register) in register.iter().enumerate().take(aritas) {
+            let offset = ((aritas - 1 - indeks) * 8 + padding * 8) as i64;
+            let _ = writeln!(keluaran, "  mov {}(%rsp), {}", offset, register);
+        }
+
+        let _ = writeln!(keluaran, "  call __svara_fn_{}", nama);
+        let total = aritas + padding;
+        let _ = writeln!(keluaran, "  add ${}, %rsp", total * 8);
+        konteks.tumpukan -= total;
+
+        Ok(Tipe::Bilangan)
+    }
+
+    fn kompilasi_cetak(
+        &mut self,
+        argumen: &[Ekspresi],
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Tipe, Galat> {
+        for (indeks, argumen) in argumen.iter().enumerate() {
+            if indeks > 0 {
+                self.tulis_tetap(keluaran, "__svara_spasi", 1);
+            }
+
+            let tipe = self.kompilasi_ekspresi(argumen, konteks, keluaran)?;
+            match tipe {
+                Tipe::Bilangan => {
+                    let _ = writeln!(keluaran, "  call __svara_cetak_bilangan");
+                }
+                Tipe::Logika => {
+                    let _ = writeln!(keluaran, "  call __svara_cetak_logika");
+                }
+                Tipe::Teks => {
+                    let _ = writeln!(keluaran, "  mov %rax, %rsi");
+                    let _ = writeln!(keluaran, "  mov (%rsi), %rdx");
+                    let _ = writeln!(keluaran, "  add $8, %rsi");
+                    let _ = writeln!(keluaran, "  call __svara_tulis");
+                }
+                Tipe::Kosong => {
+                    return Err(galat("'cetak' tidak bisa mencetak nilai kosong"));
+                }
+            }
+        }
+
+        self.tulis_tetap(keluaran, "__svara_baris", 1);
+        Ok(Tipe::Kosong)
+    }
+
+    fn tulis_tetap(&self, keluaran: &mut String, label: &str, panjang: usize) {
+        let _ = writeln!(keluaran, "  lea {}(%rip), %rsi", label);
+        let _ = writeln!(keluaran, "  mov ${}, %edx", panjang);
+        let _ = writeln!(keluaran, "  call __svara_tulis");
+    }
+
+    fn dorong(&self, konteks: &mut Konteks, keluaran: &mut String) {
+        let _ = writeln!(keluaran, "  push %rax");
+        konteks.tumpukan += 1;
+    }
+
+    fn tarik(&self, konteks: &mut Konteks, keluaran: &mut String) {
+        let _ = writeln!(keluaran, "  pop %rcx");
+        konteks.tumpukan -= 1;
+    }
+
+    fn emit_titik_masuk(&mut self) {
+        let entri = if self.ada_utama {
+            "__svara_fn_utama"
+        } else {
+            "__svara_utama"
+        };
+
+        let _ = writeln!(self.teks, ".global _start");
+        let _ = writeln!(self.teks, "_start:");
+        let _ = writeln!(self.teks, "  call {}", entri);
+        let _ = writeln!(self.teks, "  mov %rax, %rdi");
+        let _ = writeln!(self.teks, "  mov $60, %rax");
+        let _ = writeln!(self.teks, "  syscall");
+    }
+
+    fn emit_runtime(&mut self) {
+        const PESAN_NOL: &str = "Galat Runtime: pembagian dengan nol\n";
+
+        let runtime = r#"
+__svara_tulis:
+  mov $1, %rax
+  mov $1, %rdi
+  syscall
+  ret
+
+__svara_cetak_bilangan:
+  push %rbp
+  mov %rsp, %rbp
+  sub $64, %rsp
+  mov %rax, %r8
+  xor %r9d, %r9d
+  test %r8, %r8
+  jns .Lsvara_bilangan_positif
+  mov $1, %r9d
+  neg %r8
+.Lsvara_bilangan_positif:
+  mov %rbp, %rsi
+  mov %r8, %rax
+  mov $10, %rcx
+.Lsvara_bilangan_loop:
+  xor %rdx, %rdx
+  div %rcx
+  add $48, %dl
+  dec %rsi
+  mov %dl, (%rsi)
+  test %rax, %rax
+  jnz .Lsvara_bilangan_loop
+  test %r9d, %r9d
+  jz .Lsvara_bilangan_tulis
+  dec %rsi
+  movb $45, (%rsi)
+.Lsvara_bilangan_tulis:
+  mov %rbp, %rdx
+  sub %rsi, %rdx
+  mov $1, %rax
+  mov $1, %rdi
+  syscall
+  leave
+  ret
+
+__svara_cetak_logika:
+  test %rax, %rax
+  jz .Lsvara_logika_salah
+  lea __svara_benar(%rip), %rsi
+  mov $5, %edx
+  jmp __svara_tulis
+.Lsvara_logika_salah:
+  lea __svara_salah(%rip), %rsi
+  mov $5, %edx
+  jmp __svara_tulis
+
+__svara_pangkat:
+  mov $1, %rax
+  test %rsi, %rsi
+  js .Lsvara_pangkat_selesai
+.Lsvara_pangkat_loop:
+  test %rsi, %rsi
+  jz .Lsvara_pangkat_selesai
+  test $1, %sil
+  jz .Lsvara_pangkat_lewati
+  imul %rdi, %rax
+.Lsvara_pangkat_lewati:
+  imul %rdi, %rdi
+  shr $1, %rsi
+  jmp .Lsvara_pangkat_loop
+.Lsvara_pangkat_selesai:
+  ret
+
+__svara_galat_nol:
+  lea __svara_pesan_nol(%rip), %rsi
+  mov $PESAN_NOL_PANJANG, %edx
+  mov $1, %rax
+  mov $2, %rdi
+  syscall
+  mov $60, %rax
+  mov $1, %rdi
+  syscall
+"#
+        .replace("PESAN_NOL_PANJANG", &PESAN_NOL.len().to_string());
+
+        self.teks.push_str(&runtime);
+
+        let byte_pesan = PESAN_NOL
+            .as_bytes()
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let _ = writeln!(self.rodata, "  .section .rodata");
+        let _ = writeln!(self.rodata, "__svara_spasi:");
+        let _ = writeln!(self.rodata, "  .byte 32");
+        let _ = writeln!(self.rodata, "__svara_baris:");
+        let _ = writeln!(self.rodata, "  .byte 10");
+        let _ = writeln!(self.rodata, "__svara_benar:");
+        let _ = writeln!(self.rodata, "  .byte 98, 101, 110, 97, 114");
+        let _ = writeln!(self.rodata, "__svara_salah:");
+        let _ = writeln!(self.rodata, "  .byte 115, 97, 108, 97, 104");
+        let _ = writeln!(self.rodata, "__svara_pesan_nol:");
+        let _ = writeln!(self.rodata, "  .byte {}", byte_pesan);
+    }
+}
+
+fn bulat_literal(angka: f64) -> Result<i64, Galat> {
+    if !angka.is_finite() || angka.fract() != 0.0 {
+        return Err(galat(format!(
+            "backend natif M1 hanya mendukung bilangan bulat, ditemukan {}",
+            angka
+        )));
+    }
+
+    if angka.abs() > 9_007_199_254_740_992.0 {
+        return Err(galat(format!(
+            "literal {} melebihi batas aman bilangan bulat M1 (2^53)",
+            angka
+        )));
+    }
+
+    Ok(angka as i64)
+}
+
+fn nama_pernyataan(pernyataan: &Pernyataan) -> &'static str {
+    match pernyataan {
+        Pernyataan::Impor(_) => "impor",
+        Pernyataan::DeklarasiTetap { .. } => "tetap",
+        Pernyataan::DeklarasiVariabel { .. } => "variabel",
+        Pernyataan::UbahVariabel { .. } => "penugasan",
+        Pernyataan::UbahIndeks { .. } => "penugasan indeks",
+        Pernyataan::Ekspresi(_) => "ekspresi",
+        Pernyataan::Jika { .. } => "jika",
+        Pernyataan::Pilih { .. } => "pilih",
+        Pernyataan::Ulang { .. } => "ulang",
+        Pernyataan::Untuk { .. } => "untuk",
+        Pernyataan::UntukDalam { .. } => "untuk dalam",
+        Pernyataan::DeklarasiFungsi { .. } => "fungsi",
+        Pernyataan::Kembali(_) => "kembali",
+        Pernyataan::Hentikan => "hentikan",
+        Pernyataan::Lanjut => "lanjut",
+        Pernyataan::Coba { .. } => "coba",
+        Pernyataan::Lempar(_) => "lempar",
+        Pernyataan::Uji { .. } => "uji",
+    }
+}

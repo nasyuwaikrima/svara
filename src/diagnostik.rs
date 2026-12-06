@@ -4,6 +4,7 @@ use std::fmt;
 pub enum JenisGalat {
     Leksikal,
     Sintaks,
+    Kompilasi,
     Runtime,
 }
 
@@ -12,6 +13,7 @@ impl fmt::Display for JenisGalat {
         match self {
             JenisGalat::Leksikal => write!(f, "Leksikal"),
             JenisGalat::Sintaks => write!(f, "Sintaks"),
+            JenisGalat::Kompilasi => write!(f, "Kompilasi"),
             JenisGalat::Runtime => write!(f, "Runtime"),
         }
     }
@@ -73,6 +75,15 @@ impl Galat {
     pub fn runtime(pesan: impl Into<String>) -> Self {
         Self {
             jenis: JenisGalat::Runtime,
+            pesan: pesan.into(),
+            baris: None,
+            kolom: None,
+        }
+    }
+
+    pub fn kompilasi(pesan: impl Into<String>) -> Self {
+        Self {
+            jenis: JenisGalat::Kompilasi,
             pesan: pesan.into(),
             baris: None,
             kolom: None,
