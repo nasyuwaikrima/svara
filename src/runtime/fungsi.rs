@@ -5,14 +5,14 @@
 //! fungsi dibuat. Lingkungan tersebut berbagi scope dengan pemilik aslinya,
 //! sehingga closure dapat membaca dan mengubah variabel yang ditangkap.
 
-use crate::bahasa::ast::Pernyataan;
+use crate::bahasa::ast::{Parameter, Pernyataan};
 use crate::runtime::lingkungan::Lingkungan;
 use std::fmt;
 use std::rc::Rc;
 
 pub struct Fungsi {
     pub(crate) nama: Option<Rc<str>>,
-    pub(crate) parameter: Rc<[String]>,
+    pub(crate) parameter: Rc<[Parameter]>,
     pub(crate) blok: Rc<[Pernyataan]>,
     pub(crate) lingkungan: Lingkungan,
 }
@@ -20,7 +20,7 @@ pub struct Fungsi {
 impl Fungsi {
     pub(crate) fn baru(
         nama: Option<&str>,
-        parameter: Vec<String>,
+        parameter: Vec<Parameter>,
         blok: Vec<Pernyataan>,
         lingkungan: Lingkungan,
     ) -> Self {
@@ -40,7 +40,15 @@ impl Fungsi {
         self.parameter.len()
     }
 
-    pub(crate) fn parameter(&self) -> &[String] {
+    /// Jumlah parameter yang wajib diisi (tanpa nilai bawaan).
+    pub(crate) fn jumlah_wajib(&self) -> usize {
+        self.parameter
+            .iter()
+            .filter(|parameter| parameter.bawaan.is_none())
+            .count()
+    }
+
+    pub(crate) fn parameter(&self) -> &[Parameter] {
         &self.parameter
     }
 

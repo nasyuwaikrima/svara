@@ -559,6 +559,43 @@ fn coba_tanpa_tangkap_atau_akhirnya_galat_sintaks() {
 }
 
 #[test]
+fn parameter_dengan_nilai_bawaan() {
+    let hasil = jalankan(
+        "parameter_bawaan",
+        "fungsi sapa(nama, salam = \"Halo\", tanda = \"!\") {\n\
+             kembali salam + \", \" + nama + tanda\n\
+         }\n\
+         cetak(sapa(\"A\"))\n\
+         cetak(sapa(\"A\", \"Hi\"))\n\
+         cetak(sapa(\"A\", \"Hi\", \"?\"))\n\
+         fungsi tambah(a, b = a + 1) { kembali a + b }\n\
+         cetak(tambah(5), tambah(5, 10))\n\
+         variabel f = fungsi(x, y = 2) { kembali x * y }\n\
+         cetak(f(3), f(3, 4))\n\
+         fungsi daftar(a, b, c = a + b, d = c + 1) { kembali [a, b, c, d] }\n\
+         cetak(daftar(1, 2))\n\
+         cetak(daftar(1, 2, 10))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "Halo, A!\nHi, A!\nHi, A?\n11 15\n6 12\n[1, 2, 3, 4]\n[1, 2, 10, 11]\n"
+    );
+}
+
+#[test]
+fn argumen_kurang_dari_parameter_wajib_galat() {
+    let hasil = jalankan(
+        "argumen_wajib",
+        "fungsi f(a, b = 2) { kembali a + b }\ncetak(f())\n",
+    );
+
+    assert!(!hasil.status.success());
+    assert!(teks(&hasil.stderr).contains("antara 1 dan 2"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

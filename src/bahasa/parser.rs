@@ -1,4 +1,4 @@
-use crate::bahasa::ast::{Ekspresi, KasusPilih, OperatorBiner, Pernyataan};
+use crate::bahasa::ast::{Ekspresi, KasusPilih, OperatorBiner, Parameter, Pernyataan};
 use crate::bahasa::token::{JenisToken, Token};
 use crate::diagnostik::Galat;
 
@@ -189,17 +189,7 @@ impl Parser {
                 let nama = self.ambil_identitas("Diharapkan nama fungsi setelah 'fungsi'")?;
                 self.harapkan(JenisToken::KurungBuka, "Diharapkan '(' setelah nama fungsi")?;
 
-                let mut parameter = Vec::new();
-                if self.intip().jenis != JenisToken::KurungTutup {
-                    loop {
-                        parameter.push(self.ambil_identitas("Nama parameter fungsi tidak valid")?);
-                        if self.intip().jenis == JenisToken::Koma {
-                            self.maju();
-                        } else {
-                            break;
-                        }
-                    }
-                }
+                let parameter = self.urai_daftar_parameter()?;
                 self.harapkan(
                     JenisToken::KurungTutup,
                     "Diharapkan ')' setelah daftar parameter",
@@ -445,6 +435,38 @@ impl Parser {
         })
     }
 
+    /// Urai daftar parameter fungsi, termasuk nilai bawaan opsional dan koma
+    /// penutup. Contoh: `fungsi sapa(nama, salam = "Halo")`.
+    fn urai_daftar_parameter(&mut self) -> Result<Vec<Parameter>, Galat> {
+        let mut parameter = Vec::new();
+
+        if self.intip().jenis == JenisToken::KurungTutup {
+            return Ok(parameter);
+        }
+
+        loop {
+            let nama = self.ambil_identitas("Nama parameter fungsi tidak valid")?;
+            let bawaan = if self.intip().jenis == JenisToken::SamaDengan {
+                self.maju();
+                Some(self.urai_ekspresi()?)
+            } else {
+                None
+            };
+            parameter.push(Parameter { nama, bawaan });
+
+            if self.intip().jenis == JenisToken::Koma {
+                self.maju();
+                if self.intip().jenis == JenisToken::KurungTutup {
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+
+        Ok(parameter)
+    }
+
     fn urai_blok(&mut self) -> Result<Vec<Pernyataan>, Galat> {
         self.lewati_baris_baru();
         self.harapkan(JenisToken::KurawalBuka, "Diharapkan '{' untuk membuka blok")?;
@@ -667,17 +689,7 @@ impl Parser {
                     JenisToken::KurungBuka,
                     "Diharapkan '(' setelah 'fungsi' anonim",
                 )?;
-                let mut parameter = Vec::new();
-                if self.intip().jenis != JenisToken::KurungTutup {
-                    loop {
-                        parameter.push(self.ambil_identitas("Nama parameter fungsi tidak valid")?);
-                        if self.intip().jenis == JenisToken::Koma {
-                            self.maju();
-                        } else {
-                            break;
-                        }
-                    }
-                }
+                let parameter = self.urai_daftar_parameter()?;
                 self.harapkan(
                     JenisToken::KurungTutup,
                     "Diharapkan ')' setelah daftar parameter",

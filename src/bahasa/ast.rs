@@ -28,9 +28,15 @@ pub enum Ekspresi {
         jika_salah: Box<Ekspresi>,
     },
     FungsiAnonim {
-        parameter: Vec<String>,
+        parameter: Vec<Parameter>,
         blok: Vec<Pernyataan>,
     },
+}
+
+#[derive(Debug, Clone)]
+pub struct Parameter {
+    pub nama: String,
+    pub bawaan: Option<Ekspresi>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -106,7 +112,7 @@ pub enum Pernyataan {
     },
     DeklarasiFungsi {
         nama: String,
-        parameter: Vec<String>,
+        parameter: Vec<Parameter>,
         blok: Vec<Pernyataan>,
     },
     Kembali(Option<Ekspresi>),

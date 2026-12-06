@@ -548,11 +548,18 @@ impl Evaluator {
     ) -> Result<Nilai, String> {
         let nama = fungsi.nama_tampilan().to_string();
 
-        if nilai_argumen.len() != fungsi.jumlah_parameter() {
+        let wajib = fungsi.jumlah_wajib();
+        let maksimum = fungsi.jumlah_parameter();
+        if nilai_argumen.len() < wajib || nilai_argumen.len() > maksimum {
+            let kebutuhan = if wajib == maksimum {
+                format!("{}", wajib)
+            } else {
+                format!("antara {} dan {}", wajib, maksimum)
+            };
             return Err(format!(
                 "Galat Argumen: Fungsi '{}' membutuhkan {} argumen, tetapi diberikan {}",
                 nama,
-                fungsi.jumlah_parameter(),
+                kebutuhan,
                 nilai_argumen.len()
             ));
         }
@@ -562,12 +569,28 @@ impl Evaluator {
         // dipulihkan setelah selesai (termasuk saat terjadi galat).
         let lingkungan_pemanggil =
             std::mem::replace(&mut self.lingkungan, fungsi.lingkungan().clone());
-        self.lingkungan.dorong_scope();
-        for (param, val) in fungsi.parameter().iter().zip(nilai_argumen) {
-            self.lingkungan.deklarasikan(param, val, false);
-        }
 
-        let hasil_eksekusi = self.eksekusi_blok(fungsi.blok());
+        let jumlah_diberikan = nilai_argumen.len();
+        let hasil_eksekusi = (|| -> Result<KontrolAlur, String> {
+            self.lingkungan.dorong_scope();
+
+            for (parameter, nilai) in fungsi.parameter().iter().zip(nilai_argumen) {
+                self.lingkungan.deklarasikan(&parameter.nama, nilai, false);
+            }
+
+            // Nilai bawaan dievaluasi di scope pemanggilan fungsi agar bisa
+            // merujuk parameter sebelumnya, misalnya `b = a + 1`.
+            for parameter in &fungsi.parameter()[jumlah_diberikan..] {
+                let nilai = match &parameter.bawaan {
+                    Some(ekspresi) => self.evaluasi_ekspresi(ekspresi)?,
+                    None => Nilai::Kosong,
+                };
+                self.lingkungan.deklarasikan(&parameter.nama, nilai, false);
+            }
+
+            self.eksekusi_blok(fungsi.blok())
+        })();
+
         self.lingkungan = lingkungan_pemanggil;
 
         match hasil_eksekusi? {
