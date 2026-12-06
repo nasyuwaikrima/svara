@@ -46,6 +46,17 @@ pub(super) fn butuh_bulat(nilai: &Nilai, nama: &str) -> Result<i64, String> {
     Ok(angka as i64)
 }
 
+pub(super) fn butuh_daftar(nilai: &Nilai, nama: &str) -> Result<Vec<Nilai>, String> {
+    match nilai {
+        Nilai::Daftar(daftar) => Ok(daftar.borrow().clone()),
+        lain => Err(format!(
+            "Galat Tipe: '{}' membutuhkan daftar, bukan '{}'",
+            nama,
+            lain.tipe()
+        )),
+    }
+}
+
 pub(super) fn butuh_daftar_angka(nilai: &Nilai, nama: &str) -> Result<Vec<f64>, String> {
     match nilai {
         Nilai::Daftar(daftar) => daftar

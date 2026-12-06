@@ -1,8 +1,104 @@
-use super::util::{butuh, butuh_angka, butuh_daftar_angka, butuh_teks, rentang_potong};
+use super::util::{
+    butuh, butuh_angka, butuh_bulat, butuh_daftar, butuh_daftar_angka, butuh_teks, rentang_potong,
+};
 use crate::runtime::nilai::Nilai;
 
 pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, String> {
     let hasil = match nama {
+        "pertama" | "terakhir" => {
+            butuh(args, 1, nama)?;
+            let isi = butuh_daftar(&args[0], nama)?;
+            let item = if nama == "pertama" {
+                isi.first()
+            } else {
+                isi.last()
+            };
+            item.cloned().unwrap_or(Nilai::Kosong)
+        }
+        "maksimum" | "minimum" => {
+            butuh(args, 1, nama)?;
+            let isi = butuh_daftar_angka(&args[0], nama)?;
+            let hasil = if nama == "maksimum" {
+                isi.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+            } else {
+                isi.iter().copied().fold(f64::INFINITY, f64::min)
+            };
+            if isi.is_empty() {
+                return Err(format!(
+                    "Galat Argumen: '{}' membutuhkan daftar yang tidak kosong",
+                    nama
+                ));
+            }
+            Nilai::Angka(hasil)
+        }
+        "unik" => {
+            butuh(args, 1, "unik")?;
+            let isi = butuh_daftar(&args[0], "unik")?;
+            Nilai::daftar(unik(isi))
+        }
+        "ratakan" => {
+            butuh(args, 1, "ratakan")?;
+            let isi = butuh_daftar(&args[0], "ratakan")?;
+            let mut hasil = Vec::new();
+            ratakan_dalam(isi, 0, &mut hasil)?;
+            Nilai::daftar(hasil)
+        }
+        "irisan" | "gabungan" | "selisih" => {
+            butuh(args, 2, nama)?;
+            let kiri = butuh_daftar(&args[0], nama)?;
+            let kanan = butuh_daftar(&args[1], nama)?;
+            let hasil: Vec<Nilai> = match nama {
+                "irisan" => kiri
+                    .into_iter()
+                    .filter(|item| ada_dalam(&kanan, item))
+                    .collect(),
+                "gabungan" => kiri.into_iter().chain(kanan).collect(),
+                _ => kiri
+                    .into_iter()
+                    .filter(|item| !ada_dalam(&kanan, item))
+                    .collect(),
+            };
+            Nilai::daftar(unik(hasil))
+        }
+        "zip" => {
+            butuh(args, 2, "zip")?;
+            let kiri = butuh_daftar(&args[0], "zip")?;
+            let kanan = butuh_daftar(&args[1], "zip")?;
+            let hasil = kiri
+                .into_iter()
+                .zip(kanan)
+                .map(|(a, b)| Nilai::daftar(vec![a, b]))
+                .collect();
+            Nilai::daftar(hasil)
+        }
+        "enumerasi" => {
+            butuh(args, 1, "enumerasi")?;
+            let isi = butuh_daftar(&args[0], "enumerasi")?;
+            let hasil = isi
+                .into_iter()
+                .enumerate()
+                .map(|(indeks, item)| Nilai::daftar(vec![Nilai::Angka(indeks as f64), item]))
+                .collect();
+            Nilai::daftar(hasil)
+        }
+        "ambil" | "buang" => {
+            butuh(args, 2, nama)?;
+            let isi = butuh_daftar(&args[0], nama)?;
+            let jumlah = butuh_bulat(&args[1], nama)?;
+            if jumlah < 0 {
+                return Err(format!(
+                    "Galat Argumen: jumlah '{}' tidak boleh negatif",
+                    nama
+                ));
+            }
+            let jumlah = (jumlah as usize).min(isi.len());
+            let hasil = if nama == "ambil" {
+                isi[..jumlah].to_vec()
+            } else {
+                isi[jumlah..].to_vec()
+            };
+            Nilai::daftar(hasil)
+        }
         "dorong" => {
             butuh(args, 2, "dorong")?;
             args[0].dorong(args[1].clone())?;
@@ -209,4 +305,35 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
     };
 
     Ok(Some(hasil))
+}
+
+fn ada_dalam(isi: &[Nilai], item: &Nilai) -> bool {
+    isi.iter().any(|lain| lain == item)
+}
+
+fn unik(isi: Vec<Nilai>) -> Vec<Nilai> {
+    let mut hasil = Vec::new();
+    for item in isi {
+        if !ada_dalam(&hasil, &item) {
+            hasil.push(item);
+        }
+    }
+    hasil
+}
+
+fn ratakan_dalam(isi: Vec<Nilai>, kedalaman: usize, hasil: &mut Vec<Nilai>) -> Result<(), String> {
+    if kedalaman > 64 {
+        return Err("Galat Argumen: struktur 'ratakan' terlalu dalam atau bersiklus".to_string());
+    }
+
+    for item in isi {
+        match item {
+            Nilai::Daftar(daftar) => {
+                ratakan_dalam(daftar.borrow().clone(), kedalaman + 1, hasil)?;
+            }
+            lain => hasil.push(lain),
+        }
+    }
+
+    Ok(())
 }

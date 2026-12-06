@@ -615,6 +615,26 @@ fn utilitas_teks_tambahan() {
 }
 
 #[test]
+fn utilitas_koleksi_tambahan() {
+    let hasil = jalankan(
+        "koleksi_tambahan",
+        "cetak(pertama([1, 2, 3]), terakhir([1, 2, 3]), pertama([]))\n\
+         cetak(maksimum([3, 9, 2]), minimum([3, 9, 2]))\n\
+         cetak(unik([1, 2, 1, 3, 2]))\n\
+         cetak(ratakan([1, [2, [3, 4]], 5]))\n\
+         cetak(irisan([1, 2, 3], [2, 3, 4]), gabungan([1, 2], [2, 3]), selisih([1, 2, 3], [2]))\n\
+         cetak(zip([1, 2], [\"a\", \"b\"]), enumerasi([\"x\", \"y\"]))\n\
+         cetak(ambil([1, 2, 3], 2), buang([1, 2, 3], 2))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "1 3 kosong\n9 2\n[1, 2, 3]\n[1, 2, 3, 4, 5]\n[2, 3] [1, 2, 3] [1, 3]\n[[1, \"a\"], [2, \"b\"]] [[0, \"x\"], [1, \"y\"]]\n[1, 2] [3]\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
