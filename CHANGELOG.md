@@ -31,7 +31,8 @@ tanpa menambah dependensi eksternal.
 - `rentang(n)` sebagai pintasan `rentang(0, n)`.
 - Matematika tambahan: `pi`, `e`, `log`, `log10`, `eksp`, `sin`, `cos`, `tan`,
   `asin`, `acos`, `atan`, `atan2`, `ke_derajat`, `ke_radian`, `faktorial`,
-  `gcd`, `lcm`, `tanda`, `batasi`, `pecahan`, dan `acak_pilih`.
+  `gcd`, `lcm`, `tanda`, `batasi`, `pecahan`, `acak_pilih`, `waktu_mili`,
+  dan `tanggal_utc`.
 - JSON bawaan: `json_urai`, `json_tulis`, dan `json_tulis_indah`, termasuk
   escape Unicode dan pasangan surrogate.
 - Encoding bawaan: `base64_encode`, `base64_decode`, `hex_encode`,

@@ -533,6 +533,12 @@ tersedia `tegaskan_sama(nilai, harapan[, pesan])` dan
 | `acak_bulat(a, b)`     | Bilangan bulat acak a sampai b   |
 | `acak_pilih(daftar)`   | Pilih satu item acak             |
 | `waktu()`              | Detik epoch Unix                 |
+| `waktu_mili()`         | Milidetik epoch Unix             |
+| `tanggal_utc(detik)`   | Komponen tanggal UTC sebagai kamus |
+
+`tanggal_utc` mengembalikan kamus berisi `tahun`, `bulan`, `hari`, `jam`,
+`menit`, `detik`, `hari_minggu`, `hari_tahun`, `teks` (ISO 8601), dan `zona`.
+Konversi memakai kalender Gregorian proleptik tanpa dependensi eksternal.
 
 ### Koleksi
 

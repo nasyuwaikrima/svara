@@ -1109,6 +1109,27 @@ fn utilitas_koleksi_partisi_frekuensi_indeks_dan_putar() {
 }
 
 #[test]
+fn tanggal_utc_dan_waktu_mili() {
+    let hasil = jalankan(
+        "tanggal_utc",
+        "variabel t = tanggal_utc(951827696)\n\
+         cetak(t.tahun, t.bulan, t.hari, t.jam, t.menit, t.detik)\n\
+         cetak(t.hari_minggu, t.hari_tahun, t.zona, t.teks)\n\
+         cetak(tanggal_utc(0).teks, tanggal_utc(1735689599).teks)\n\
+         cetak(waktu_mili() > 1_600_000_000_000)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "2000 2 29 12 34 56\n\
+         Selasa 60 UTC 2000-02-29T12:34:56Z\n\
+         1970-01-01T00:00:00Z 2024-12-31T23:59:59Z\n\
+         benar\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

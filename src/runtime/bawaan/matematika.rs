@@ -66,6 +66,14 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                 .unwrap_or(0.0);
             Nilai::Angka(detik)
         }
+        "waktu_mili" => {
+            butuh(args, 0, "waktu_mili")?;
+            let milidetik = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|durasi| durasi.as_millis() as f64)
+                .unwrap_or(0.0);
+            Nilai::Angka(milidetik)
+        }
         "pi" => {
             butuh(args, 0, "pi")?;
             Nilai::Angka(std::f64::consts::PI)
