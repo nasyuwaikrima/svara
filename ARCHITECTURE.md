@@ -46,6 +46,30 @@ main.rs
                           └── util
 ```
 
+## Backend Natif (Direncanakan)
+
+Lapisan native belum ada di kode. Rencananya adalah pipeline terpisah dari
+evaluator:
+
+```text
+sumber .svr (Svara Core)
+   │
+   ▼
+Lexer ──► Parser ──► Type Checker ──► IR ──► Codegen x86-64
+                                              │
+                                              ▼
+                                        ELF64 statis
+```
+
+Interpreter tetap dipertahankan sebagai jalur skrip dinamis. Svara Core adalah
+subset statis yang lebih kecil, dengan pointer, array, struct, arena allocator,
+dan syscall. Spesifikasi dan gerbang penerimaannya ada di
+[`docs/native/`](docs/native/README.md).
+
+Aturan penting: modul native tidak boleh bergantung pada `runtime::nilai`,
+`runtime::evaluator`, atau `Rc<RefCell<...>>`. Sebaliknya, evaluator tidak
+boleh bergantung pada code generator.
+
 ## Tanggung Jawab Modul
 
 | Modul | Tanggung jawab |

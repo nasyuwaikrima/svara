@@ -24,6 +24,11 @@ Halo, dunia!
 - Tipe: dinamis (angka, teks, logika, kosong, daftar, kamus, fungsi)
 - Lisensi: MIT
 
+> **Status jujur:** rilis ini adalah interpreter, bukan kompilator natif.
+> Backend natif dan self-hosting sedang direncanakan di
+> [docs/native/README.md](docs/native/README.md). Tidak ada klaim bahwa Svara
+> sudah menghasilkan biner natif hari ini.
+
 ## Keunggulan
 
 - **Sintaks Indonesia** yang konsisten, dari `jika` sampai `untuk ... dalam`.
@@ -857,14 +862,46 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
+## Kompilator Natif dan Self-Hosting
+
+Arah jangka panjang Svara adalah kompilator natif zero-dependency yang
+mengompilasi dirinya sendiri. Pekerjaan itu tidak dimulai dengan menghapus
+Rust, melainkan dengan membangun backend natif untuk subset statis **Svara
+Core** di Rust, lalu memindahkan kompilator ke subset tersebut.
+
+Dokumen dan kontrak yang sudah disiapkan:
+
+- [docs/native/README.md](docs/native/README.md) — audit, koreksi tahapan,
+  gerbang per fase, dan risiko.
+- [docs/native/svara-core.md](docs/native/svara-core.md) — spesifikasi tipe,
+  memori, syscall, ABI, dan determinisme.
+- [docs/native/bootstrap.md](docs/native/bootstrap.md) — prosedur
+  gen1/gen2/gen3 dan verifikasi hash.
+- [compiler_native/README.md](compiler_native/README.md) — kontrak direktori
+  kompilator self-hosted.
+- [scripts/verifikasi-bootstrap.sh](scripts/verifikasi-bootstrap.sh) —
+  pembanding SHA-256 gen2/gen3.
+
+Target milestone pertama adalah program integer sederhana yang dikompilasi
+menjadi ELF64 statis dan berjalan tanpa interpreter:
+
+```bash
+svara native program.svr -o program
+./program
+```
+
+Selama milestone tersebut belum lulus, Rust tetap menjadi kompilator seed dan
+satu-satunya jalur build yang didukung.
+
 ## Roadmap
 
 - Span posisi untuk galat runtime
 - Fungsi variadik dan parameter bernama
 - Paket manager dan registry modul
+- Backend natif x86-64 dan bootstrap self-hosting (lihat `docs/native/`)
 - Optimasi bytecode/VM untuk beban kerja besar
 - Routing HTTP deklaratif dan middleware
-- Tipe statis opsional
+- Tipe statis opsional di interpreter
 
 ## Lisensi
 
