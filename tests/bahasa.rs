@@ -1002,6 +1002,31 @@ fn encoding_base64_dan_hex() {
 }
 
 #[test]
+fn assertion_tambahan_tegaskan_sama_dan_isi() {
+    let hasil = jalankan(
+        "assert_tambahan",
+        "tegaskan_sama(1 + 1, 2)\n\
+         tegaskan_isi([1])\n\
+         tegaskan_isi(\"x\")\n\
+         coba { tegaskan_sama(\"a\", \"b\") } tangkap e { cetak(e) }\n\
+         coba { tegaskan_sama(1, 2, \"pesan khusus\") } tangkap e { cetak(e) }\n\
+         coba { tegaskan_isi([]) } tangkap e { cetak(e) }\n\
+         coba { tegaskan_isi(kosong, \"harus ada\") } tangkap e { cetak(e) }\n\
+         cetak(\"selesai\")\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "Nilai tidak sama: '\"a\"' != '\"b\"'\n\
+         pesan khusus\n\
+         Nilai kosong padahal seharusnya berisi\n\
+         harus ada\n\
+         selesai\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

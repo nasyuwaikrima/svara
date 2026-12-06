@@ -88,6 +88,50 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                 }
             }
         }
+        "tegaskan_sama" => {
+            if !(2..=3).contains(&args.len()) {
+                return Err(format!(
+                    "Galat Argumen: 'tegaskan_sama' membutuhkan 2 atau 3 argumen, diberikan {}",
+                    args.len()
+                ));
+            }
+            if args[0] == args[1] {
+                Nilai::Kosong
+            } else {
+                let pesan = match args.get(2) {
+                    Some(pesan) => butuh_teks(pesan, "tegaskan_sama")?.to_string(),
+                    None => format!(
+                        "Nilai tidak sama: '{}' != '{}'",
+                        args[0].representasi(),
+                        args[1].representasi()
+                    ),
+                };
+                return Err(pesan);
+            }
+        }
+        "tegaskan_isi" => {
+            if !(1..=2).contains(&args.len()) {
+                return Err(format!(
+                    "Galat Argumen: 'tegaskan_isi' membutuhkan 1 atau 2 argumen, diberikan {}",
+                    args.len()
+                ));
+            }
+            let kosong = match &args[0] {
+                Nilai::Kosong => true,
+                Nilai::Teks(teks) => teks.is_empty(),
+                Nilai::Daftar(daftar) => daftar.borrow().is_empty(),
+                Nilai::Kamus(kamus) => kamus.borrow().is_empty(),
+                _ => false,
+            };
+            if kosong {
+                let pesan = match args.get(1) {
+                    Some(pesan) => butuh_teks(pesan, "tegaskan_isi")?.to_string(),
+                    None => "Nilai kosong padahal seharusnya berisi".to_string(),
+                };
+                return Err(pesan);
+            }
+            Nilai::Kosong
+        }
         _ => return Ok(None),
     };
 
