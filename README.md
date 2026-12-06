@@ -503,6 +503,7 @@ tersedia `tegaskan_sama(nilai, harapan[, pesan])` dan
 | `pecah_baris(teks)`             | Pecah teks menjadi baris            |
 | `kode_karakter(karakter)`       | Kode Unicode karakter               |
 | `karakter(kode)`                | Karakter dari kode Unicode          |
+| `cocok(teks, pola)`             | Cocokkan pola glob `*` dan `?`      |
 
 ### Matematika dan Waktu
 

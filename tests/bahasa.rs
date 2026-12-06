@@ -1130,6 +1130,23 @@ fn tanggal_utc_dan_waktu_mili() {
 }
 
 #[test]
+fn pencocokan_pola_glob() {
+    let hasil = jalankan(
+        "cocok_pola",
+        "cetak(cocok(\"halo.txt\", \"*.txt\"), cocok(\"halo.txt\", \"*.svr\"))\n\
+         cetak(cocok(\"foto.png\", \"f?to.*\"), cocok(\"foto.png\", \"f?to\"))\n\
+         cetak(cocok(\"abc\", \"a*c\"), cocok(\"abc\", \"a**c\"), cocok(\"\", \"*\"))\n\
+         cetak(cocok(\"Svara\", \"svara\"), cocok(\"Svara\", \"S*\"))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "benar salah\nbenar salah\nbenar benar benar\nsalah benar\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

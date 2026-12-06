@@ -19,7 +19,7 @@ tanpa menambah dependensi eksternal.
 - Literal daftar, kamus, dan panggilan fungsi multi-baris dengan trailing comma.
 - Pembantu teks: `kapital`, `judul`, `ulangi`, `hitung`, `ganti_sekali`,
   `pad_kiri`, `pad_kanan`, `potong_kiri`, `potong_kanan`, `pecah_baris`,
-  `kode_karakter`, `karakter`, dan templat `format`.
+  `kode_karakter`, `karakter`, templat `format`, dan pencocokan pola `cocok`.
 - Pembantu koleksi: `pertama`, `terakhir`, `maksimum`, `minimum`, `unik`,
   `ratakan`, `irisan`, `gabungan`, `selisih`, `zip`, `enumerasi`, `ambil`,
   `buang`, `hapus_kunci`, `ambil_kunci`, dan `gabung_kamus`.

@@ -199,6 +199,12 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
             let template = butuh_teks(&args[0], "format")?;
             Nilai::teks(format_teks(template, &args[1..])?)
         }
+        "cocok" => {
+            butuh(args, 2, "cocok")?;
+            let teks = butuh_teks(&args[0], "cocok")?;
+            let pola = butuh_teks(&args[1], "cocok")?;
+            Nilai::Logika(cocok_pola(teks, pola))
+        }
         _ => return Ok(None),
     };
 
@@ -227,6 +233,39 @@ fn judul(teks: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Cocokkan teks dengan pola glob sederhana: `*` (nol atau lebih karakter)
+/// dan `?` (tepat satu karakter). Pencocokan bersifat case-sensitive.
+fn cocok_pola(teks: &str, pola: &str) -> bool {
+    let teks: Vec<char> = teks.chars().collect();
+    let pola: Vec<char> = pola.chars().collect();
+    let (mut i, mut j) = (0, 0);
+    let mut bintang: Option<usize> = None;
+    let mut simpan = 0;
+
+    while i < teks.len() {
+        if j < pola.len() && (pola[j] == '?' || pola[j] == teks[i]) {
+            i += 1;
+            j += 1;
+        } else if j < pola.len() && pola[j] == '*' {
+            bintang = Some(j);
+            simpan = i;
+            j += 1;
+        } else if let Some(posisi) = bintang {
+            j = posisi + 1;
+            simpan += 1;
+            i = simpan;
+        } else {
+            return false;
+        }
+    }
+
+    while j < pola.len() && pola[j] == '*' {
+        j += 1;
+    }
+
+    j == pola.len()
 }
 
 fn format_teks(template: &str, nilai: &[Nilai]) -> Result<String, String> {
