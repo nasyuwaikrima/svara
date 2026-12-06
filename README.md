@@ -566,6 +566,8 @@ Konversi memakai kalender Gregorian proleptik tanpa dependensi eksternal.
 | `ambil_kunci(m, k[, d])` | Ambil kunci dengan nilai bawaan     |
 | `hapus_kunci(m, k)`   | Hapus kunci dan kembalikan nilainya    |
 | `gabung_kamus(a, b)`  | Gabung dua kamus, kanan menang         |
+| `entri(kamus)`        | Daftar pasangan `[kunci, nilai]`       |
+| `dari_entri(daftar)`  | Bentuk kamus dari daftar pasangan      |
 | `salin(x)`            | Salinan dalam (deep copy) koleksi      |
 | `ada(x, item)`        | Cek isi daftar, kunci kamus, substring |
 | `rentang([a,] b[, c])`| Daftar angka; `rentang(n)` = `0..n`    |

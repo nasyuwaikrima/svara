@@ -1147,6 +1147,27 @@ fn pencocokan_pola_glob() {
 }
 
 #[test]
+fn entri_dan_dari_entri_kamus() {
+    let hasil = jalankan(
+        "entri_kamus",
+        "variabel m = {b: 2, a: 1, c: [3]}\n\
+         cetak(entri(m))\n\
+         cetak(dari_entri([[\"x\", 10], [\"y\", 20]]))\n\
+         cetak(dari_entri(entri(m)) == m)\n\
+         coba { dari_entri([[\"x\"]]) } tangkap e { cetak(e) }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "[[\"a\", 1], [\"b\", 2], [\"c\", [3]]]\n\
+         {\"x\": 10, \"y\": 20}\n\
+         benar\n\
+         Galat Argumen: setiap entri 'dari_entri' harus berisi 2 item\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

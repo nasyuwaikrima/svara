@@ -215,6 +215,53 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                 }
             }
         }
+        "entri" => {
+            butuh(args, 1, "entri")?;
+            match &args[0] {
+                Nilai::Kamus(kamus) => {
+                    let isi = kamus.borrow();
+                    let mut kunci: Vec<&String> = isi.keys().collect();
+                    kunci.sort();
+                    Nilai::daftar(
+                        kunci
+                            .into_iter()
+                            .map(|kunci| {
+                                Nilai::daftar(vec![Nilai::teks(kunci.clone()), isi[kunci].clone()])
+                            })
+                            .collect(),
+                    )
+                }
+                lain => {
+                    return Err(format!(
+                        "Galat Tipe: 'entri' membutuhkan kamus, bukan '{}'",
+                        lain.tipe()
+                    ));
+                }
+            }
+        }
+        "dari_entri" => {
+            butuh(args, 1, "dari_entri")?;
+            let isi = butuh_daftar(&args[0], "dari_entri")?;
+            let mut hasil = HashMap::new();
+            for item in isi {
+                let pasangan = match item {
+                    Nilai::Daftar(pasangan) => pasangan.borrow().clone(),
+                    lain => {
+                        return Err(format!(
+                            "Galat Tipe: 'dari_entri' membutuhkan daftar pasangan, ditemukan '{}'",
+                            lain.tipe()
+                        ));
+                    }
+                };
+                if pasangan.len() != 2 {
+                    return Err(
+                        "Galat Argumen: setiap entri 'dari_entri' harus berisi 2 item".to_string(),
+                    );
+                }
+                hasil.insert(pasangan[0].to_string(), pasangan[1].clone());
+            }
+            Nilai::kamus(hasil)
+        }
         "partisi" => {
             butuh(args, 2, "partisi")?;
             let isi = butuh_daftar(&args[0], "partisi")?;
