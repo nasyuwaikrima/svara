@@ -1042,6 +1042,31 @@ fn literal_dan_panggilan_bisa_multi_baris() {
 }
 
 #[test]
+fn operator_gabung_kosong() {
+    let hasil = jalankan(
+        "gabung_kosong",
+        "variabel a = kosong ?? \"bawaan\"\n\
+         cetak(a)\n\
+         cetak(0 ?? 5, salah ?? 7)\n\
+         variabel k = {x: 1}\n\
+         cetak(k.y ?? \"tidak ada\", k.x ?? 2)\n\
+         cetak(kosong ?? kosong ?? 3)\n\
+         fungsi efek() {\n\
+             cetak(\"dipanggil\")\n\
+             kembali 9\n\
+         }\n\
+         cetak(1 ?? efek())\n\
+         cetak(kosong ?? efek())\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "bawaan\n0 salah\ntidak ada 1\n3\n1\ndipanggil\n9\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

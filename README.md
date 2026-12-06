@@ -44,7 +44,8 @@ Halo, dunia!
 - Fungsi anonim, fungsi sebagai nilai, dan closure leksikal
 - Operasi tingkat tinggi `panggil`, `peta`, `saring`, `lipat`, dan pembantu
   koleksi lain seperti `setiap`, `temukan`, `kelompokkan`, dan `urutkan_dengan`
-- Percabangan `jika` / `selainnya` / `selainnya jika` serta ekspresi ternary
+- Percabangan `jika` / `selainnya` / `selainnya jika`, ekspresi ternary, dan
+  operator gabung kosong `??`
 - Perulangan `ulang`, `untuk` C-style, dan `untuk ... dalam`
 - `hentikan` dan `lanjut`
 - Operator aritmetika, perbandingan, logika short-circuit, pangkat `**`,
@@ -188,6 +189,7 @@ Escape string yang didukung: `\n`, `\t`, `\r`, `\0`, `\"`, dan `\\`.
 | Penugasan       | `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `**=`   |
 | Unary           | `-`, `+`, `tidak`/`!`                     |
 | Ternary         | `kondisi ? nilai_benar : nilai_salah`     |
+| Gabung kosong   | `nilai ?? bawaan`                         |
 
 `+` juga menggabungkan teks, daftar, dan kamus. Operator `dan`/`atau` memakai
 short-circuit. `**` mengikat lebih kuat daripada unary dan bersifat
@@ -202,6 +204,7 @@ cetak(tidak salah)        // benar
 cetak("a" + 1)            // a1
 cetak([1] + [2, 3])       // [1, 2, 3]
 cetak(10 % 2 == 0 ? "genap" : "ganjil") // genap
+cetak(kosong ?? "bawaan") // bawaan
 ```
 
 ### Percabangan

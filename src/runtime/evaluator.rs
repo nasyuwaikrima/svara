@@ -993,6 +993,16 @@ impl Evaluator {
                 operator,
                 kanan,
             } => {
+                // `kiri ?? kanan` hanya mengevaluasi kanan bila kiri `kosong`.
+                if matches!(operator, OperatorBiner::GabungKosong) {
+                    let nilai_kiri = self.evaluasi_ekspresi(kiri)?;
+                    return if matches!(nilai_kiri, Nilai::Kosong) {
+                        self.evaluasi_ekspresi(kanan)
+                    } else {
+                        Ok(nilai_kiri)
+                    };
+                }
+
                 // Operator logika memakai evaluasi hubung-singkat (short-circuit).
                 if matches!(operator, OperatorBiner::Dan | OperatorBiner::Atau) {
                     let kiri_benar = match self.evaluasi_ekspresi(kiri)? {

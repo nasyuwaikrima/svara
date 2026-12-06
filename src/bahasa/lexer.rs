@@ -238,7 +238,13 @@ impl Lexer {
                 }
                 '?' => {
                     self.maju();
-                    self.dorong(&mut daftar_token, JenisToken::Tanya, awal_baris, awal_kolom);
+                    let jenis = if self.intip() == Some('?') {
+                        self.maju();
+                        JenisToken::GabungKosong
+                    } else {
+                        JenisToken::Tanya
+                    };
+                    self.dorong(&mut daftar_token, jenis, awal_baris, awal_kolom);
                 }
                 ';' => {
                     self.maju();

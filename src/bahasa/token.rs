@@ -65,6 +65,7 @@ pub enum JenisToken {
     TitikDua,
     TitikKoma,
     Tanya,
+    GabungKosong, // ??
 
     AkhirBaris,
     AkhirFile,

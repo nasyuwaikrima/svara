@@ -11,7 +11,8 @@ tanpa menambah dependensi eksternal.
 ### Ditambahkan
 
 - Operator pangkat `**` (right-associative) dan compound assignment `**=`.
-- Ekspresi ternary `kondisi ? benar : salah`.
+- Ekspresi ternary `kondisi ? benar : salah` dan operator gabung kosong
+  `nilai ?? bawaan`.
 - Blok `akhirnya` pada `coba`, termasuk `coba { } akhirnya { }` tanpa `tangkap`.
 - Nilai bawaan parameter fungsi, dievaluasi saat panggilan dan boleh merujuk
   parameter sebelumnya.

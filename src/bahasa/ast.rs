@@ -55,6 +55,7 @@ pub enum OperatorBiner {
     LebihKecilSama,
     Dan,
     Atau,
+    GabungKosong,
 }
 
 #[derive(Debug, Clone)]

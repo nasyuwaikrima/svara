@@ -492,7 +492,17 @@ impl Parser {
     }
 
     fn urai_ekspresi(&mut self) -> Result<Ekspresi, Galat> {
-        let kondisi = self.urai_atau()?;
+        let mut kondisi = self.urai_atau()?;
+
+        while self.intip().jenis == JenisToken::GabungKosong {
+            self.maju();
+            let kanan = self.urai_atau()?;
+            kondisi = Ekspresi::OperasiBiner {
+                kiri: Box::new(kondisi),
+                operator: OperatorBiner::GabungKosong,
+                kanan: Box::new(kanan),
+            };
+        }
 
         if self.intip().jenis == JenisToken::Tanya {
             self.maju();
