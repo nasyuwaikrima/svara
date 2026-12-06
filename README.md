@@ -820,7 +820,12 @@ src/
       io.rs            output aman broken pipe
       util.rs          validasi argumen
   cli/
-    mod.rs             Argumen, berkas/stdin, REPL, init, uji, install
+    mod.rs             Dispatch perintah dan bantuan
+    berkas.rs          Baca, jalankan, token, dan AST
+    install.rs         Pemasangan biner
+    init.rs            Kerangka proyek
+    uji.rs             Penemuan dan laporan uji
+    repl.rs            REPL interaktif
 tests/
   bahasa.rs            Tes integrasi end-to-end
 examples/              Contoh program
