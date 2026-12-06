@@ -173,18 +173,23 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
             }
         }
         "rentang" => {
-            if !(2..=3).contains(&args.len()) {
+            if !(1..=3).contains(&args.len()) {
                 return Err(format!(
-                    "Galat Argumen: 'rentang' membutuhkan 2 atau 3 argumen, diberikan {}",
+                    "Galat Argumen: 'rentang' membutuhkan 1 sampai 3 argumen, diberikan {}",
                     args.len()
                 ));
             }
-            let mulai = butuh_angka(&args[0], "rentang")?;
-            let akhir = butuh_angka(&args[1], "rentang")?;
-            let langkah = if args.len() == 3 {
-                butuh_angka(&args[2], "rentang")?
+            let (mulai, akhir, langkah) = if args.len() == 1 {
+                (0.0, butuh_angka(&args[0], "rentang")?, 1.0)
             } else {
-                1.0
+                let mulai = butuh_angka(&args[0], "rentang")?;
+                let akhir = butuh_angka(&args[1], "rentang")?;
+                let langkah = if args.len() == 3 {
+                    butuh_angka(&args[2], "rentang")?
+                } else {
+                    1.0
+                };
+                (mulai, akhir, langkah)
             };
             if langkah == 0.0 {
                 return Err("Galat Argumen: langkah 'rentang' tidak boleh nol".to_string());

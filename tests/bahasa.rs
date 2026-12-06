@@ -958,6 +958,17 @@ fn cli_uji_menemukan_banyak_berkas_dalam_folder() {
 }
 
 #[test]
+fn rentang_satu_argumen() {
+    let hasil = jalankan(
+        "rentang_satu",
+        "cetak(rentang(5), rentang(0, 3), rentang(0, 3, 2))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "[0, 1, 2, 3, 4] [0, 1, 2] [0, 2]\n");
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
