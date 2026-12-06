@@ -839,6 +839,37 @@ fn format_placeholder_tanpa_nilai_galat() {
 }
 
 #[test]
+fn modul_berkas_info_salin_pindah_dan_folder() {
+    let folder = std::env::temp_dir().join(format!("svara_berkas_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    let kode = format!(
+        "impor \"svara:berkas\"\n\
+         variabel f = \"{}\"\n\
+         variabel b = berkas_gabung(f, \"data.txt\")\n\
+         cetak(berkas_buat_folder(f))\n\
+         cetak(berkas_tulis(b, \"halo\"))\n\
+         variabel info = berkas_info(b)\n\
+         cetak(info.ada, info.jenis, info.ukuran, info.nama, info.ekstensi)\n\
+         cetak(berkas_folder(b) == f)\n\
+         berkas_salin(b, berkas_gabung(f, \"salin.txt\"))\n\
+         cetak(berkas_baca(berkas_gabung(f, \"salin.txt\")))\n\
+         berkas_pindah(berkas_gabung(f, \"salin.txt\"), berkas_gabung(f, \"pindah.txt\"))\n\
+         cetak(berkas_ada(berkas_gabung(f, \"pindah.txt\")))\n\
+         cetak(berkas_hapus_pohon(f))\n",
+        folder.display()
+    );
+
+    let hasil = jalankan("berkas_lengkap", &kode);
+    let _ = fs::remove_dir_all(&folder);
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "benar\nbenar\nbenar berkas 4 data.txt txt\nbenar\nhalo\nbenar\nbenar\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
