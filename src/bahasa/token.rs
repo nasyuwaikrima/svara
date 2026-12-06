@@ -17,6 +17,7 @@ pub enum JenisToken {
     Lanjut,    // lanjut
     Coba,      // coba
     Tangkap,   // tangkap
+    Akhirnya,  // akhirnya
     Lempar,    // lempar
     Uji,       // uji
     Benar,     // benar

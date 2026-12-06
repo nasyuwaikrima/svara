@@ -375,17 +375,33 @@ impl Evaluator {
                 blok,
                 nama_galat,
                 blok_tangkap,
-            } => match self.eksekusi_blok_berscope(blok) {
-                Ok(kontrol) => return Ok(kontrol),
-                Err(pesan) => {
-                    self.lingkungan.dorong_scope();
-                    self.lingkungan
-                        .deklarasikan(nama_galat, Nilai::teks(pesan), false);
-                    let hasil = self.eksekusi_blok_berscope(blok_tangkap);
-                    self.lingkungan.buang_scope();
-                    return hasil;
-                }
-            },
+                blok_akhirnya,
+            } => {
+                let hasil = match self.eksekusi_blok_berscope(blok) {
+                    Ok(kontrol) => Ok(kontrol),
+                    Err(pesan) => match (nama_galat, blok_tangkap) {
+                        (Some(nama_galat), Some(blok_tangkap)) => {
+                            self.lingkungan.dorong_scope();
+                            self.lingkungan
+                                .deklarasikan(nama_galat, Nilai::teks(pesan), false);
+                            let hasil = self.eksekusi_blok_berscope(blok_tangkap);
+                            self.lingkungan.buang_scope();
+                            hasil
+                        }
+                        _ => Err(pesan),
+                    },
+                };
+
+                return if let Some(blok_akhirnya) = blok_akhirnya {
+                    match self.eksekusi_blok_berscope(blok_akhirnya) {
+                        Ok(KontrolAlur::Normal) => hasil,
+                        Ok(kontrol) => Ok(kontrol),
+                        Err(pesan) => Err(pesan),
+                    }
+                } else {
+                    hasil
+                };
+            }
             Pernyataan::Lempar(ekspresi) => {
                 let nilai = self.evaluasi_ekspresi(ekspresi)?;
                 return Err(nilai.to_string());

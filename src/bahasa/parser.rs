@@ -129,17 +129,38 @@ impl Parser {
                 self.maju();
                 let blok = self.urai_blok()?;
                 self.lewati_baris_baru();
-                self.harapkan(
-                    JenisToken::Tangkap,
-                    "Diharapkan 'tangkap' setelah blok 'coba'",
-                )?;
-                let nama_galat =
-                    self.ambil_identitas("Diharapkan nama variabel setelah 'tangkap'")?;
-                let blok_tangkap = self.urai_blok()?;
+
+                let (nama_galat, blok_tangkap) = if self.intip().jenis == JenisToken::Tangkap {
+                    self.maju();
+                    let nama_galat =
+                        self.ambil_identitas("Diharapkan nama variabel setelah 'tangkap'")?;
+                    let blok_tangkap = self.urai_blok()?;
+                    (Some(nama_galat), Some(blok_tangkap))
+                } else {
+                    (None, None)
+                };
+
+                self.lewati_baris_baru();
+                let blok_akhirnya = if self.intip().jenis == JenisToken::Akhirnya {
+                    self.maju();
+                    Some(self.urai_blok()?)
+                } else {
+                    None
+                };
+
+                if blok_tangkap.is_none() && blok_akhirnya.is_none() {
+                    return Err(Galat::sintaks(
+                        "Blok 'coba' harus diikuti 'tangkap' atau 'akhirnya'",
+                        self.intip().baris,
+                        self.intip().kolom,
+                    ));
+                }
+
                 Ok(Pernyataan::Coba {
                     blok,
                     nama_galat,
                     blok_tangkap,
+                    blok_akhirnya,
                 })
             }
             JenisToken::Lempar => {

@@ -114,8 +114,9 @@ pub enum Pernyataan {
     Lanjut,
     Coba {
         blok: Vec<Pernyataan>,
-        nama_galat: String,
-        blok_tangkap: Vec<Pernyataan>,
+        nama_galat: Option<String>,
+        blok_tangkap: Option<Vec<Pernyataan>>,
+        blok_akhirnya: Option<Vec<Pernyataan>>,
     },
     Lempar(Ekspresi),
     Uji {

@@ -519,6 +519,46 @@ fn kondisi_ternary_harus_logika() {
 }
 
 #[test]
+fn blok_akhirnya_selalu_dijalankan() {
+    let hasil = jalankan(
+        "akhirnya",
+        "coba {\n\
+             cetak(\"coba\")\n\
+         } tangkap e {\n\
+             cetak(\"tangkap\", e)\n\
+         } akhirnya {\n\
+             cetak(\"akhirnya-sukses\")\n\
+         }\n\
+         coba {\n\
+             lempar \"boom\"\n\
+         } tangkap e {\n\
+             cetak(\"tangkap\", e)\n\
+         } akhirnya {\n\
+             cetak(\"akhirnya-gagal\")\n\
+         }\n\
+         coba {\n\
+             cetak(\"coba-dua\")\n\
+         } akhirnya {\n\
+             cetak(\"akhirnya-dua\")\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "coba\nakhirnya-sukses\ntangkap boom\nakhirnya-gagal\ncoba-dua\nakhirnya-dua\n"
+    );
+}
+
+#[test]
+fn coba_tanpa_tangkap_atau_akhirnya_galat_sintaks() {
+    let hasil = jalankan("coba_kosong", "coba {\n  cetak(\"x\")\n}\n");
+
+    assert!(!hasil.status.success());
+    assert!(teks(&hasil.stderr).contains("harus diikuti"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
