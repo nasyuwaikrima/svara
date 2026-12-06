@@ -29,6 +29,38 @@ pub fn jalankan() {
         "uji" | "test" => perintah_uji(&args[1..]),
         "init" | "inisialisasi" => perintah_init(&args[1..]),
         "install" | "pasang" => perintah_install(&args[1..]),
+        "eval" | "-e" => {
+            if args.len() < 2 {
+                eprintln!("Galat: '{}' membutuhkan kode Svara", args[0]);
+                std::process::exit(2);
+            }
+            let kode = args[1..].join(" ");
+            jalankan_berkas(&kode, None);
+        }
+        "run" | "jalankan" => {
+            let Some(berkas) = args.get(1) else {
+                eprintln!("Galat: 'svara run' membutuhkan berkas .svr");
+                std::process::exit(2);
+            };
+            let sumber = baca_berkas(berkas);
+            let dasar = Path::new(berkas)
+                .parent()
+                .map(Path::to_path_buf)
+                .filter(|jalur| !jalur.as_os_str().is_empty());
+            let argumen = if args.get(2).map(String::as_str) == Some("--") {
+                &args[3..]
+            } else {
+                &args[2..]
+            };
+            jalankan_berkas_dengan(&sumber, dasar, argumen);
+        }
+        "check" | "periksa" => {
+            let Some(berkas) = args.get(1) else {
+                eprintln!("Galat: 'svara check' membutuhkan berkas .svr");
+                std::process::exit(2);
+            };
+            periksa_berkas(berkas);
+        }
         "--token" | "--ast" => {
             if args.len() < 2 {
                 eprintln!("Galat: '{}' membutuhkan nama berkas .svr", args[0]);
@@ -404,6 +436,19 @@ fn perintah_uji(args: &[String]) {
     }
 }
 
+fn periksa_berkas(jalur: &str) {
+    let sumber = baca_berkas(jalur);
+    match Mesin::baru().urai(&sumber) {
+        Ok(program) => {
+            println!("OK: {} ({} pernyataan)", jalur, program.len());
+        }
+        Err(galat) => {
+            galat.cetak(&sumber);
+            std::process::exit(1);
+        }
+    }
+}
+
 fn tampilkan_token(sumber: &str) {
     match Mesin::baru().tokenisasi(sumber) {
         Ok(tokens) => {
@@ -564,6 +609,9 @@ fn cetak_bantuan() {
          \n\
          Penggunaan:\n\
          \x20 svara <berkas.svr>        Jalankan berkas program\n\
+         \x20 svara run <berkas.svr>    Jalankan berkas dengan argumen\n\
+         \x20 svara eval \"<kode>\"      Jalankan kode langsung\n\
+         \x20 svara check <berkas.svr>  Periksa sintaks tanpa menjalankan\n\
          \x20 svara repl                Mulai REPL interaktif\n\
          \x20 svara uji [berkas]        Jalankan blok uji (default: uji.svr)\n\
          \x20 svara init [folder]       Buat kerangka proyek Svara\n\

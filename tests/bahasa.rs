@@ -772,6 +772,48 @@ fn argumen_dipisahkan_oleh_pemisah_ganda() {
 }
 
 #[test]
+fn cli_eval_check_dan_run() {
+    let eval = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args(["eval", "cetak(1 + 2)"])
+        .output()
+        .expect("gagal menjalankan svara eval");
+    assert!(eval.status.success());
+    assert_eq!(teks(&eval.stdout), "3\n");
+
+    let folder = std::env::temp_dir().join(format!("svara_cli_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).expect("gagal membuat folder uji CLI");
+    let berkas = folder.join("program.svr");
+    fs::write(&berkas, "cetak(\"halo\", argumen())\n").expect("gagal menulis program.svr");
+
+    let run = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg("run")
+        .arg(&berkas)
+        .args(["a", "b"])
+        .output()
+        .expect("gagal menjalankan svara run");
+    assert!(run.status.success());
+    assert_eq!(teks(&run.stdout), "halo [\"a\", \"b\"]\n");
+
+    let check = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args(["check", berkas.to_str().expect("folder bukan UTF-8")])
+        .output()
+        .expect("gagal menjalankan svara check");
+    assert!(check.status.success());
+    assert!(teks(&check.stdout).contains("OK:"));
+
+    fs::write(&berkas, "jika benar {\n").expect("gagal menulis berkas rusak");
+    let rusak = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args(["check", berkas.to_str().expect("folder bukan UTF-8")])
+        .output()
+        .expect("gagal menjalankan svara check rusak");
+    assert!(!rusak.status.success());
+    assert!(teks(&rusak.stderr).contains("Galat Sintaks"));
+
+    let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
