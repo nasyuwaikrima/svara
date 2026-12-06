@@ -481,6 +481,20 @@ fn repl_menyimpan_state_dan_menampilkan_ekspresi() {
 }
 
 #[test]
+fn operator_pangkat_dan_compound() {
+    let hasil = jalankan(
+        "pangkat",
+        "cetak(2 ** 10, 2 ** 3 ** 2, -2 ** 2, 2 ** -1)\n\
+         variabel x = 3\n\
+         x **= 2\n\
+         cetak(x)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "1024 512 -4 0.5\n9\n");
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

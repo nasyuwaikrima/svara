@@ -129,7 +129,15 @@ impl Lexer {
                 }
                 '*' => {
                     self.maju();
-                    let jenis = if self.intip() == Some('=') {
+                    let jenis = if self.intip() == Some('*') {
+                        self.maju();
+                        if self.intip() == Some('=') {
+                            self.maju();
+                            JenisToken::PangkatSama
+                        } else {
+                            JenisToken::Pangkat
+                        }
+                    } else if self.intip() == Some('=') {
                         self.maju();
                         JenisToken::KaliSama
                     } else {

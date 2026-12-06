@@ -812,6 +812,9 @@ impl Evaluator {
                             Ok(Nilai::Angka(a % b))
                         }
                     }
+                    (Nilai::Angka(a), OperatorBiner::Pangkat, Nilai::Angka(b)) => {
+                        Ok(Nilai::Angka(a.powf(b)))
+                    }
                     (Nilai::Angka(a), OperatorBiner::LebihBesar, Nilai::Angka(b)) => {
                         Ok(Nilai::Logika(a > b))
                     }

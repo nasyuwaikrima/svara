@@ -219,6 +219,7 @@ impl Parser {
             JenisToken::KaliSama => Some(OperatorBiner::Kali),
             JenisToken::BagiSama => Some(OperatorBiner::Bagi),
             JenisToken::ModuloSama => Some(OperatorBiner::Modulo),
+            JenisToken::PangkatSama => Some(OperatorBiner::Pangkat),
             _ => return Ok(Pernyataan::Ekspresi(target)),
         };
         let tok = self.maju();
@@ -564,8 +565,26 @@ impl Parser {
                 let operand = self.urai_unary()?;
                 Ok(Ekspresi::Tidak(Box::new(operand)))
             }
-            _ => self.urai_postfix(),
+            _ => self.urai_pangkat(),
         }
+    }
+
+    /// Operator pangkat bersifat asosiatif kanan dan mengikat lebih kuat
+    /// daripada operator unary, sehingga `-2 ** 2` berarti `-(2 ** 2)`.
+    fn urai_pangkat(&mut self) -> Result<Ekspresi, Galat> {
+        let kiri = self.urai_postfix()?;
+
+        if self.intip().jenis == JenisToken::Pangkat {
+            self.maju();
+            let kanan = self.urai_unary()?;
+            return Ok(Ekspresi::OperasiBiner {
+                kiri: Box::new(kiri),
+                operator: OperatorBiner::Pangkat,
+                kanan: Box::new(kanan),
+            });
+        }
+
+        Ok(kiri)
     }
 
     fn urai_postfix(&mut self) -> Result<Ekspresi, Galat> {

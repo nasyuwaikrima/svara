@@ -40,6 +40,7 @@ pub enum JenisToken {
     Kali,
     Bagi,
     Modulo,
+    Pangkat,
     LebihBesar,
     LebihKecil,
     LebihBesarSama,
@@ -49,6 +50,7 @@ pub enum JenisToken {
     KaliSama,
     BagiSama,
     ModuloSama,
+    PangkatSama,
 
     // Tanda Baca
     KurungBuka,

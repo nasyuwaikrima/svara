@@ -35,6 +35,7 @@ pub enum OperatorBiner {
     Kali,
     Bagi,
     Modulo,
+    Pangkat,
     SamaSama,
     TidakSama,
     LebihBesar,
