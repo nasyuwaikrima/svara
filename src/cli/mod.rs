@@ -52,7 +52,12 @@ pub fn jalankan() {
                 .parent()
                 .map(Path::to_path_buf)
                 .filter(|jalur| !jalur.as_os_str().is_empty());
-            jalankan_berkas(&sumber, dasar);
+            let argumen = if args.get(1).map(String::as_str) == Some("--") {
+                &args[2..]
+            } else {
+                &args[1..]
+            };
+            jalankan_berkas_dengan(&sumber, dasar, argumen);
         }
     }
 }
@@ -68,11 +73,16 @@ fn baca_berkas(jalur: &str) -> String {
 }
 
 fn jalankan_berkas(sumber: &str, jalur_dasar: Option<PathBuf>) {
+    jalankan_berkas_dengan(sumber, jalur_dasar, &[]);
+}
+
+fn jalankan_berkas_dengan(sumber: &str, jalur_dasar: Option<PathBuf>, argumen: &[String]) {
     let hasil = {
         let mut mesin = match jalur_dasar {
             Some(jalur) => Mesin::dengan_jalur_dasar(jalur),
             None => Mesin::baru(),
         };
+        mesin.atur_argumen(argumen.to_vec());
         mesin.jalankan(sumber)
     };
 

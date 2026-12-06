@@ -33,6 +33,7 @@ pub struct Evaluator {
     modul_aktif: HashSet<String>,
     tumpukan_modul: Vec<PathBuf>,
     berkas_dimuat: HashSet<PathBuf>,
+    argumen: Vec<String>,
 }
 
 impl Evaluator {
@@ -43,7 +44,13 @@ impl Evaluator {
             modul_aktif: HashSet::new(),
             tumpukan_modul: vec![jalur_dasar],
             berkas_dimuat: HashSet::new(),
+            argumen: Vec::new(),
         }
+    }
+
+    /// Tentukan argumen baris perintah yang terlihat oleh `argumen()`.
+    pub fn atur_argumen(&mut self, argumen: Vec<String>) {
+        self.argumen = argumen;
     }
 
     /// Tentukan folder dasar untuk menyelesaikan `impor` berkas relatif.
@@ -612,6 +619,17 @@ impl Evaluator {
     /// mekanisme pemanggilan dan lingkungan.
     fn panggil_khusus(&mut self, nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, String> {
         match nama {
+            "argumen" => {
+                if !args.is_empty() {
+                    return Err(format!(
+                        "Galat Argumen: 'argumen' tidak menerima argumen, diberikan {}",
+                        args.len()
+                    ));
+                }
+                Ok(Some(Nilai::daftar(
+                    self.argumen.iter().map(Nilai::teks).collect(),
+                )))
+            }
             "panggil" => {
                 if args.is_empty() {
                     return Err(

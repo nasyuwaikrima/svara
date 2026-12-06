@@ -36,6 +36,11 @@ impl Mesin {
         Self { evaluator }
     }
 
+    /// Tentukan argumen baris perintah yang bisa dibaca lewat `argumen()`.
+    pub fn atur_argumen(&mut self, argumen: Vec<String>) {
+        self.evaluator.atur_argumen(argumen);
+    }
+
     pub fn tokenisasi(&self, sumber: &str) -> Result<Vec<Token>, Galat> {
         Lexer::baru(sumber).tokenisasi()
     }

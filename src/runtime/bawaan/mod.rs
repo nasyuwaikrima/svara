@@ -11,6 +11,7 @@ mod io;
 mod json;
 mod koleksi;
 mod matematika;
+mod sistem;
 mod teks;
 mod util;
 
@@ -29,6 +30,7 @@ const REGISTRI: &[Penangan] = &[
     teks::panggil,
     matematika::panggil,
     json::panggil,
+    sistem::panggil,
 ];
 
 /// Panggil fungsi bawaan. `Ok(None)` berarti nama tidak dikenal dan

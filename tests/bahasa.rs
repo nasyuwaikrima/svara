@@ -20,6 +20,21 @@ fn teks(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).to_string()
 }
 
+fn jalankan_dengan_argumen(nama: &str, kode: &str, argumen: &[&str]) -> Output {
+    let berkas =
+        std::env::temp_dir().join(format!("svara_uji_{}_{}.svr", std::process::id(), nama));
+    fs::write(&berkas, kode).expect("gagal menulis berkas uji");
+
+    let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg(&berkas)
+        .args(argumen)
+        .output()
+        .expect("gagal menjalankan biner svara");
+
+    let _ = fs::remove_file(&berkas);
+    hasil
+}
+
 fn jalankan_dengan_stdin(args: &[&str], masukan: &str) -> Output {
     let mut anak = Command::new(env!("CARGO_BIN_EXE_svara"))
         .args(args)
@@ -716,6 +731,44 @@ fn json_tidak_valid_galat() {
 
     assert!(!hasil.status.success());
     assert!(teks(&hasil.stderr).contains("Galat JSON"));
+}
+
+#[test]
+fn argumen_cli_dan_lingkungan_sistem() {
+    let berkas = std::env::temp_dir().join(format!("svara_uji_{}_sistem.svr", std::process::id()));
+    fs::write(
+        &berkas,
+        "cetak(argumen())\n\
+         cetak(lingkungan_ambil(\"SVARA_UJI\"), lingkungan_ambil(\"TIDAK_ADA\", \"bawaan\"))\n\
+         cetak(panjang(nama_os()) > 0, panjang(arsitektur()) > 0, tidur(1))\n",
+    )
+    .expect("gagal menulis berkas uji sistem");
+
+    let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .arg(&berkas)
+        .args(["satu", "dua"])
+        .env("SVARA_UJI", "aktif")
+        .output()
+        .expect("gagal menjalankan uji sistem");
+
+    let _ = fs::remove_file(&berkas);
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "[\"satu\", \"dua\"]\naktif bawaan\nbenar benar kosong\n"
+    );
+}
+
+#[test]
+fn argumen_dipisahkan_oleh_pemisah_ganda() {
+    let hasil = jalankan_dengan_argumen(
+        "argumen_pemisah",
+        "cetak(argumen())\n",
+        &["--", "-x", "nilai"],
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "[\"-x\", \"nilai\"]\n");
 }
 
 #[test]
