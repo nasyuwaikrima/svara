@@ -1,0 +1,16 @@
+// Contoh membaca, mengubah, dan menulis JSON dari berkas.
+// Jalankan dengan: svara examples/json.svr
+impor "svara:berkas"
+
+variabel jalur = "contoh-data.json"
+variabel data = json_urai("{\"pengguna\":[{\"nama\":\"Ani\",\"aktif\":true},{\"nama\":\"Budi\",\"aktif\":false}]}")
+
+untuk pengguna dalam data.pengguna {
+    cetak(format("{}: {}", pengguna.nama, pengguna.aktif ? "aktif" : "nonaktif"))
+}
+
+berkas_tulis(jalur, json_tulis_indah(data))
+cetak("tersimpan di", jalur)
+cetak("dibaca ulang:", json_urai(berkas_baca(jalur)).pengguna[0].nama)
+
+berkas_hapus(jalur)

@@ -439,6 +439,7 @@ impl Parser {
     /// penutup. Contoh: `fungsi sapa(nama, salam = "Halo")`.
     fn urai_daftar_parameter(&mut self) -> Result<Vec<Parameter>, Galat> {
         let mut parameter = Vec::new();
+        self.lewati_baris_baru();
 
         if self.intip().jenis == JenisToken::KurungTutup {
             return Ok(parameter);
@@ -448,14 +449,17 @@ impl Parser {
             let nama = self.ambil_identitas("Nama parameter fungsi tidak valid")?;
             let bawaan = if self.intip().jenis == JenisToken::SamaDengan {
                 self.maju();
+                self.lewati_baris_baru();
                 Some(self.urai_ekspresi()?)
             } else {
                 None
             };
             parameter.push(Parameter { nama, bawaan });
+            self.lewati_baris_baru();
 
             if self.intip().jenis == JenisToken::Koma {
                 self.maju();
+                self.lewati_baris_baru();
                 if self.intip().jenis == JenisToken::KurungTutup {
                     break;
                 }
@@ -702,12 +706,15 @@ impl Parser {
             JenisToken::Identitas(nama) => {
                 if self.intip().jenis == JenisToken::KurungBuka {
                     self.maju();
+                    self.lewati_baris_baru();
                     let mut argumen = Vec::new();
                     if self.intip().jenis != JenisToken::KurungTutup {
                         loop {
                             argumen.push(self.urai_ekspresi()?);
+                            self.lewati_baris_baru();
                             if self.intip().jenis == JenisToken::Koma {
                                 self.maju();
+                                self.lewati_baris_baru();
                                 if self.intip().jenis == JenisToken::KurungTutup {
                                     break;
                                 }
@@ -716,6 +723,7 @@ impl Parser {
                             }
                         }
                     }
+                    self.lewati_baris_baru();
                     self.harapkan(
                         JenisToken::KurungTutup,
                         "Diharapkan ')' penutup argumen fungsi",
@@ -740,12 +748,15 @@ impl Parser {
 
     fn urai_daftar(&mut self) -> Result<Ekspresi, Galat> {
         let mut isi = Vec::new();
+        self.lewati_baris_baru();
 
         if self.intip().jenis != JenisToken::KurungSikuTutup {
             loop {
                 isi.push(self.urai_ekspresi()?);
+                self.lewati_baris_baru();
                 if self.intip().jenis == JenisToken::Koma {
                     self.maju();
+                    self.lewati_baris_baru();
                     if self.intip().jenis == JenisToken::KurungSikuTutup {
                         break;
                     }
@@ -755,15 +766,18 @@ impl Parser {
             }
         }
 
+        self.lewati_baris_baru();
         self.harapkan(JenisToken::KurungSikuTutup, "Diharapkan ']' penutup daftar")?;
         Ok(Ekspresi::Daftar(isi))
     }
 
     fn urai_kamus(&mut self) -> Result<Ekspresi, Galat> {
         let mut isi = Vec::new();
+        self.lewati_baris_baru();
 
         if self.intip().jenis != JenisToken::KurawalTutup {
             loop {
+                self.lewati_baris_baru();
                 let tok = self.maju();
                 let kunci = match tok.jenis {
                     JenisToken::Teks(s) => s,
@@ -779,11 +793,14 @@ impl Parser {
                 };
 
                 self.harapkan(JenisToken::TitikDua, "Diharapkan ':' setelah kunci kamus")?;
+                self.lewati_baris_baru();
                 let nilai = self.urai_ekspresi()?;
                 isi.push((kunci, nilai));
+                self.lewati_baris_baru();
 
                 if self.intip().jenis == JenisToken::Koma {
                     self.maju();
+                    self.lewati_baris_baru();
                     if self.intip().jenis == JenisToken::KurawalTutup {
                         break;
                     }
@@ -793,6 +810,7 @@ impl Parser {
             }
         }
 
+        self.lewati_baris_baru();
         self.harapkan(JenisToken::KurawalTutup, "Diharapkan '}' penutup kamus")?;
         Ok(Ekspresi::Kamus(isi))
     }

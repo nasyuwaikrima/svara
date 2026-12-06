@@ -104,8 +104,8 @@ fn galat_sintaks_menampilkan_posisi() {
     let stderr = teks(&hasil.stderr);
 
     assert!(!hasil.status.success());
-    assert!(stderr.contains("Galat Sintaks di baris 3, kolom 16"));
-    assert!(stderr.contains("cetak(\"besar\""));
+    assert!(stderr.contains("Galat Sintaks di baris 4, kolom 1"));
+    assert!(stderr.contains("Diharapkan ')'"));
     assert!(stderr.contains("^"));
 }
 
@@ -1024,6 +1024,21 @@ fn assertion_tambahan_tegaskan_sama_dan_isi() {
          harus ada\n\
          selesai\n"
     );
+}
+
+#[test]
+fn literal_dan_panggilan_bisa_multi_baris() {
+    let hasil = jalankan(
+        "multibaris",
+        "variabel a = [\n  1,\n  2,\n]\n\
+         variabel b = {\n  x: 1,\n  y: 2,\n}\n\
+         fungsi tambah(p, q) { kembali p + q }\n\
+         cetak(a, b)\n\
+         cetak(tambah(\n  1,\n  2,\n))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "[1, 2] {\"x\": 1, \"y\": 2}\n3\n");
 }
 
 #[test]

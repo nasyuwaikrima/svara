@@ -1,0 +1,32 @@
+// Tur fitur baru Svara: parameter bawaan, format, ternary, pangkat,
+// operasi koleksi tingkat tinggi, JSON, dan encoding.
+
+fungsi sapa(nama, salam = "Halo", tanda = "!") {
+    kembali format("{salam}, {nama}{tanda}", {salam: salam, nama: nama, tanda: tanda})
+}
+
+cetak(sapa("dunia"))
+cetak(sapa("Svara", "Selamat datang"))
+
+variabel pangkat = 2 ** 10
+cetak(format("2 ** 10 = {}", pangkat))
+cetak(pangkat % 2 == 0 ? "genap" : "ganjil")
+
+variabel angka = [1, 2, 3, 4, 5, 6]
+cetak("kuadrat:", peta(angka, fungsi(x) { kembali x ** 2 }))
+cetak("genap:", saring(angka, fungsi(x) { kembali x % 2 == 0 }))
+cetak("jumlah:", lipat(angka, 0, fungsi(a, b) { kembali a + b }))
+cetak("pertama genap:", temukan(angka, fungsi(x) { kembali x % 2 == 0 }))
+cetak("jumlah genap:", hitung_saring(angka, fungsi(x) { kembali x % 2 == 0 }))
+
+variabel orang = [
+    { nama: "Ani", umur: 21 },
+    { nama: "Budi", umur: 19 },
+    { nama: "Citra", umur: 23 }
+]
+cetak("urut umur:", peta(urutkan_dengan(orang, fungsi(o) { kembali o.umur }), fungsi(o) { kembali o.nama }))
+cetak("kelompok:", kelompokkan(orang, fungsi(o) { kembali o.umur >= 21 ? "dewasa" : "muda" }))
+
+variabel data = json_urai("{\"aplikasi\":\"Svara\",\"versi\":0.4,\"fitur\":[\"json\",\"format\",\"base64\"]}")
+cetak(json_tulis_indah(data))
+cetak("base64:", base64_encode("Svara"), "hex:", hex_encode("Svara"))
