@@ -660,6 +660,34 @@ fn pembantu_koleksi_tingkat_tinggi() {
 }
 
 #[test]
+fn utilitas_matematika_tambahan() {
+    let hasil = jalankan(
+        "matematika_tambahan",
+        "cetak(pi() > 3.14, e() > 2.71)\n\
+         cetak(log(e()), log(8, 2), log10(1000), eksp(0))\n\
+         cetak(sin(0), cos(0), tan(0), atan2(1, 1) > 0.78)\n\
+         cetak(faktorial(0), faktorial(5), gcd(12, 18), lcm(4, 6))\n\
+         cetak(tanda(-5), tanda(0), tanda(3), batasi(15, 0, 10), pecahan(3.25))\n\
+         cetak(ke_derajat(pi()), ke_radian(180) == pi())\n\
+         cetak(acak_pilih([7]))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "benar benar\n1 3 3 1\n0 1 0 benar\n1 120 6 12\n-1 0 1 10 0.25\n180 benar\n7\n"
+    );
+}
+
+#[test]
+fn acak_pilih_daftar_kosong_galat() {
+    let hasil = jalankan("acak_pilih_kosong", "cetak(acak_pilih([]))\n");
+
+    assert!(!hasil.status.success());
+    assert!(teks(&hasil.stderr).contains("tidak kosong"));
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")

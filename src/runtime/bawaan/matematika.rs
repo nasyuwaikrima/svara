@@ -1,4 +1,4 @@
-use super::util::{butuh, butuh_angka};
+use super::util::{butuh, butuh_angka, butuh_bulat, butuh_daftar};
 use crate::runtime::nilai::Nilai;
 use std::cell::Cell;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -66,10 +66,163 @@ pub(super) fn panggil(nama: &str, args: &[Nilai]) -> Result<Option<Nilai>, Strin
                 .unwrap_or(0.0);
             Nilai::Angka(detik)
         }
+        "pi" => {
+            butuh(args, 0, "pi")?;
+            Nilai::Angka(std::f64::consts::PI)
+        }
+        "e" => {
+            butuh(args, 0, "e")?;
+            Nilai::Angka(std::f64::consts::E)
+        }
+        "log" => {
+            if !(1..=2).contains(&args.len()) {
+                return Err(format!(
+                    "Galat Argumen: 'log' membutuhkan 1 atau 2 argumen, diberikan {}",
+                    args.len()
+                ));
+            }
+            let angka = butuh_angka(&args[0], "log")?;
+            if angka <= 0.0 {
+                return Err("Galat Matematika: 'log' membutuhkan angka positif".to_string());
+            }
+            let hasil = if args.len() == 2 {
+                let basis = butuh_angka(&args[1], "log")?;
+                if basis <= 0.0 || basis == 1.0 {
+                    return Err(
+                        "Galat Matematika: basis 'log' harus positif dan bukan 1".to_string()
+                    );
+                }
+                angka.log(basis)
+            } else {
+                angka.ln()
+            };
+            Nilai::Angka(hasil)
+        }
+        "log10" => {
+            butuh(args, 1, "log10")?;
+            let angka = butuh_angka(&args[0], "log10")?;
+            if angka <= 0.0 {
+                return Err("Galat Matematika: 'log10' membutuhkan angka positif".to_string());
+            }
+            Nilai::Angka(angka.log10())
+        }
+        "eksp" => {
+            butuh(args, 1, "eksp")?;
+            Nilai::Angka(butuh_angka(&args[0], "eksp")?.exp())
+        }
+        "sin" | "cos" | "tan" | "asin" | "acos" | "atan" => {
+            butuh(args, 1, nama)?;
+            let angka = butuh_angka(&args[0], nama)?;
+            let hasil = match nama {
+                "sin" => angka.sin(),
+                "cos" => angka.cos(),
+                "tan" => angka.tan(),
+                "asin" => angka.asin(),
+                "acos" => angka.acos(),
+                _ => angka.atan(),
+            };
+            Nilai::Angka(hasil)
+        }
+        "atan2" => {
+            butuh(args, 2, "atan2")?;
+            let y = butuh_angka(&args[0], "atan2")?;
+            let x = butuh_angka(&args[1], "atan2")?;
+            Nilai::Angka(y.atan2(x))
+        }
+        "ke_derajat" => {
+            butuh(args, 1, "ke_derajat")?;
+            Nilai::Angka(butuh_angka(&args[0], "ke_derajat")?.to_degrees())
+        }
+        "ke_radian" => {
+            butuh(args, 1, "ke_radian")?;
+            Nilai::Angka(butuh_angka(&args[0], "ke_radian")?.to_radians())
+        }
+        "faktorial" => {
+            butuh(args, 1, "faktorial")?;
+            let n = butuh_bulat(&args[0], "faktorial")?;
+            if n < 0 {
+                return Err(
+                    "Galat Matematika: 'faktorial' tidak menerima angka negatif".to_string()
+                );
+            }
+            if n > 170 {
+                return Err(
+                    "Galat Matematika: 'faktorial' terlalu besar (maksimal 170)".to_string()
+                );
+            }
+            let mut hasil = 1.0;
+            for i in 2..=n {
+                hasil *= i as f64;
+            }
+            Nilai::Angka(hasil)
+        }
+        "gcd" | "lcm" => {
+            butuh(args, 2, nama)?;
+            let a = butuh_bulat(&args[0], nama)?;
+            let b = butuh_bulat(&args[1], nama)?;
+            let fpb = gcd(a, b);
+            let hasil = if nama == "gcd" {
+                fpb
+            } else if fpb == 0 {
+                0
+            } else {
+                (a / fpb).saturating_mul(b)
+            };
+            Nilai::Angka(hasil as f64)
+        }
+        "tanda" => {
+            butuh(args, 1, "tanda")?;
+            let angka = butuh_angka(&args[0], "tanda")?;
+            Nilai::Angka(if angka > 0.0 {
+                1.0
+            } else if angka < 0.0 {
+                -1.0
+            } else {
+                0.0
+            })
+        }
+        "batasi" => {
+            butuh(args, 3, "batasi")?;
+            let angka = butuh_angka(&args[0], "batasi")?;
+            let bawah = butuh_angka(&args[1], "batasi")?;
+            let atas = butuh_angka(&args[2], "batasi")?;
+            if bawah > atas {
+                return Err(
+                    "Galat Argumen: batas bawah 'batasi' lebih besar dari batas atas".to_string(),
+                );
+            }
+            Nilai::Angka(angka.clamp(bawah, atas))
+        }
+        "pecahan" => {
+            butuh(args, 1, "pecahan")?;
+            Nilai::Angka(butuh_angka(&args[0], "pecahan")?.fract())
+        }
+        "acak_pilih" => {
+            butuh(args, 1, "acak_pilih")?;
+            let isi = butuh_daftar(&args[0], "acak_pilih")?;
+            if isi.is_empty() {
+                return Err(
+                    "Galat Argumen: 'acak_pilih' membutuhkan daftar yang tidak kosong".to_string(),
+                );
+            }
+            let indeks = acak_bulat_u64(isi.len() as u64) as usize;
+            isi[indeks].clone()
+        }
         _ => return Ok(None),
     };
 
     Ok(Some(hasil))
+}
+
+fn gcd(a: i64, b: i64) -> i64 {
+    let mut a = a.unsigned_abs();
+    let mut b = b.unsigned_abs();
+    while b != 0 {
+        let sisa = a % b;
+        a = b;
+        b = sisa;
+    }
+    a as i64
 }
 
 thread_local! {
