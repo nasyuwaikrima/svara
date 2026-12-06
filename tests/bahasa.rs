@@ -596,6 +596,25 @@ fn argumen_kurang_dari_parameter_wajib_galat() {
 }
 
 #[test]
+fn utilitas_teks_tambahan() {
+    let hasil = jalankan(
+        "teks_tambahan",
+        "cetak(kapital(\"halo dunia\"), judul(\"halo DUNIA svara\"))\n\
+         cetak(ulangi(\"ab\", 3), hitung(\"aaa\", \"a\"), hitung(\"abc\", \"z\"))\n\
+         cetak(ganti_sekali(\"a-b-c\", \"-\", \":\"))\n\
+         cetak(\"[\" + pad_kiri(\"7\", 3) + \"]\", \"[\" + pad_kanan(\"7\", 3, \"0\") + \"]\")\n\
+         cetak(\"[\" + potong_kiri(\"  halo  \") + \"]\", \"[\" + potong_kanan(\"  halo  \") + \"]\")\n\
+         cetak(pecah_baris(\"a\\nb\\nc\"), kode_karakter(\"A\"), karakter(97))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "Halo dunia Halo Dunia Svara\nababab 3 0\na:b-c\n[  7] [700]\n[halo  ] [  halo]\n[\"a\", \"b\", \"c\"] 65 a\n"
+    );
+}
+
+#[test]
 fn contoh_halo_berjalan() {
     let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("examples/halo.svr")
