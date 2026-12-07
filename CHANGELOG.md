@@ -15,8 +15,8 @@ dependensi Rust. Interpreter tetap menjadi jalur utama dan paling lengkap.
 - Dukungan natif M1: `variabel`, `tetap`, aritmetika `i64`, perbandingan,
   logika, `jika`, `selama`, `untuk`, `pilih`, `hentikan`, `lanjut`, fungsi
   maksimal enam parameter, rekursi, `cetak` bilangan/logika/teks,
-  `panjang(teks)`, perbandingan teks `==`/`!=`, dan `fungsi utama()` sebagai
-  titik masuk.
+  `panjang(teks)`, perbandingan teks `==`/`!=`/`<`/`>`/`<=`/`>=`, dan
+  `fungsi utama()` sebagai titik masuk.
 - Opsi `--simpan-asm` untuk menyimpan assembly perantara.
 - Galat kompilasi yang jelas untuk fitur di luar subset: daftar, kamus,
   indeks, closure, `coba`/`tangkap`, `impor`, dan `untuk ... dalam` selain

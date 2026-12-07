@@ -899,17 +899,27 @@ impl Penghasil {
                 self.tarik(konteks, keluaran);
 
                 if tipe_kiri == Tipe::Teks {
-                    if !matches!(operator, OperatorBiner::SamaSama | OperatorBiner::TidakSama) {
-                        return Err(galat(
-                            "perbandingan teks natif M1 hanya mendukung '==' dan '!='",
-                        ));
-                    }
                     let _ = writeln!(keluaran, "  mov %rcx, %rdi");
                     let _ = writeln!(keluaran, "  mov %rax, %rsi");
-                    let _ = writeln!(keluaran, "  call __svara_teks_sama");
-                    if matches!(operator, OperatorBiner::TidakSama) {
-                        let _ = writeln!(keluaran, "  xor $1, %rax");
+                    if matches!(operator, OperatorBiner::SamaSama | OperatorBiner::TidakSama) {
+                        let _ = writeln!(keluaran, "  call __svara_teks_sama");
+                        if matches!(operator, OperatorBiner::TidakSama) {
+                            let _ = writeln!(keluaran, "  xor $1, %rax");
+                        }
+                        return Ok(Tipe::Logika);
                     }
+
+                    let instruksi = match operator {
+                        OperatorBiner::LebihBesar => "setg",
+                        OperatorBiner::LebihKecil => "setl",
+                        OperatorBiner::LebihBesarSama => "setge",
+                        OperatorBiner::LebihKecilSama => "setle",
+                        _ => unreachable!("cabang perbandingan teks sudah disaring"),
+                    };
+                    let _ = writeln!(keluaran, "  call __svara_teks_banding");
+                    let _ = writeln!(keluaran, "  cmp $0, %rax");
+                    let _ = writeln!(keluaran, "  {} %al", instruksi);
+                    let _ = writeln!(keluaran, "  movzbq %al, %rax");
                     return Ok(Tipe::Logika);
                 }
 
@@ -1200,6 +1210,40 @@ __svara_teks_sama:
   ret
 .Lsvara_teks_beda:
   xor %eax, %eax
+  ret
+
+__svara_teks_banding:
+  mov (%rdi), %rcx
+  mov (%rsi), %rdx
+  mov %rcx, %r8
+  cmp %rdx, %r8
+  jbe .Lsvara_banding_min
+  mov %rdx, %r8
+.Lsvara_banding_min:
+  add $8, %rdi
+  add $8, %rsi
+  xor %r9d, %r9d
+.Lsvara_banding_loop:
+  cmp %r8, %r9
+  jae .Lsvara_banding_prefix
+  movzbl (%rdi,%r9), %eax
+  movzbl (%rsi,%r9), %r10d
+  cmp %r10d, %eax
+  jb .Lsvara_banding_kurang
+  ja .Lsvara_banding_lebih
+  inc %r9
+  jmp .Lsvara_banding_loop
+.Lsvara_banding_prefix:
+  cmp %rdx, %rcx
+  jb .Lsvara_banding_kurang
+  ja .Lsvara_banding_lebih
+  xor %eax, %eax
+  ret
+.Lsvara_banding_kurang:
+  mov $-1, %rax
+  ret
+.Lsvara_banding_lebih:
+  mov $1, %rax
   ret
 
 __svara_cetak_bilangan:

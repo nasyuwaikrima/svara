@@ -278,12 +278,17 @@ fn biner_natif_mendukung_panjang_dan_perbandingan_teks() {
         "teks-lanjut",
         "cetak(panjang(\"halo\"), panjang(\"ñ☃\"))\n\
          cetak(\"a\" == \"a\", \"a\" != \"b\", \"a\" == \"b\")\n\
+         cetak(\"apel\" < \"jeruk\", \"apel\" > \"jeruk\", \"apel\" <= \"apel\")\n\
+         cetak(\"b\" >= \"a\", \"abc\" < \"abd\", \"ab\" < \"abc\", \"\" < \"a\")\n\
          variabel nama = \"Svara\"\n\
          cetak(nama == \"Svara\", panjang(nama))\n",
     );
 
     assert!(hasil.status.success());
-    assert_eq!(teks(&hasil.stdout), "4 2\nbenar benar salah\nbenar 5\n");
+    assert_eq!(
+        teks(&hasil.stdout),
+        "4 2\nbenar benar salah\nbenar salah benar\nbenar benar benar benar\nbenar 5\n"
+    );
 }
 
 #[test]
