@@ -24,7 +24,7 @@ menetapkan gerbang yang harus dilewati sebelum self-hosting diklaim berhasil.
 | Backend | Assembly x86-64 lewat `as`/`ld` (M1) | x86-64 + emitter ELF langsung |
 | ABI | System V AMD64 diterapkan pada M1 | System V AMD64, stack alignment 16 byte |
 | Bootstrap | Tidak ada | gen1 → gen2 → gen3, hash gen2 == gen3 |
-| Determinisme | Belum diverifikasi untuk biner natif | Build reproducible, tanpa timestamp/path absolut |
+| Determinisme | Terverifikasi untuk M1: dua kompilasi sumber sama menghasilkan byte identik | Build reproducible, tanpa timestamp/path absolut |
 
 **Kesimpulan audit:** tahap awal yang benar bukan "porting kompilator", tetapi
 **membuat backend natif di Rust untuk subset bahasa yang terdefinisi**. Milestone
@@ -116,9 +116,11 @@ x86-64 untuk subset integer.
 **Gate:** biner hasil berjalan tanpa interpreter dan tanpa runtime Svara.
 
 Status per 0.5.0: gate terpenuhi untuk subset integer. Biner hasil adalah ELF64
-statis yang hanya memakai syscall `write` dan `exit`. Namun kompilasi masih
-memakai GNU `as` dan `ld`, dan belum ada IR terpisah. Keduanya menjadi pekerjaan
-F2, bukan bagian dari gate M1.
+statis yang hanya memakai syscall `write` dan `exit`. Kompilasi juga
+deterministik: dua kompilasi sumber yang sama menghasilkan byte identik pada
+mesin dan versi `as`/`ld` yang sama. Namun kompilasi masih memakai GNU `as` dan
+`ld`, dan belum ada IR terpisah. Keduanya menjadi pekerjaan F2, bukan bagian
+dari gate M1.
 
 ### F2 — Backend sistem
 

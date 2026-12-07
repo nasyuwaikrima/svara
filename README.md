@@ -898,6 +898,9 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Fungsi dengan maksimal 6 parameter bilangan dan rekursi (System V AMD64).
 - `cetak` untuk bilangan, logika, dan teks.
 - `fungsi utama()` sebagai titik masuk; nilai kembaliannya menjadi kode keluar.
+- Biner deterministik: dua kompilasi sumber yang sama menghasilkan byte identik
+  pada mesin dan toolchain yang sama. Simbol dihapus dengan `ld -s` agar nama
+  berkas sementara tidak ikut tertanam.
 
 ### Batasan M1
 

@@ -15,10 +15,21 @@ static NOMOR_SEMENTARA: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) fn rakit(asm: &str, keluaran: &Path) -> Result<(), Galat> {
     let nomor = NOMOR_SEMENTARA.fetch_add(1, Ordering::Relaxed);
-    let dasar = format!("svara-natif-{}-{}", std::process::id(), nomor);
-    let folder = std::env::temp_dir();
-    let jalur_asm = folder.join(format!("{}.s", dasar));
-    let jalur_obj = folder.join(format!("{}.o", dasar));
+    let folder = std::env::temp_dir().join(format!("svara-natif-{}-{}", std::process::id(), nomor));
+
+    fs::create_dir_all(&folder).map_err(|e| {
+        Galat::kompilasi(format!(
+            "gagal membuat folder sementara '{}': {}",
+            folder.display(),
+            e
+        ))
+    })?;
+
+    // Nama berkas di dalam folder sengaja tetap. GNU `as` menanamkan nama
+    // berkas objek ke `.strtab`, sehingga nama acak akan membuat biner tidak
+    // deterministik. Folder induk yang unik mencegah tabrakan antarproses.
+    let jalur_asm = folder.join("program.s");
+    let jalur_obj = folder.join("program.o");
 
     fs::write(&jalur_asm, asm).map_err(|e| {
         Galat::kompilasi(format!(
@@ -43,6 +54,7 @@ pub(super) fn rakit(asm: &str, keluaran: &Path) -> Result<(), Galat> {
             "ld",
             "SVARA_LD",
             &[
+                OsStr::new("-s"),
                 OsStr::new("-o"),
                 keluaran.as_os_str(),
                 jalur_obj.as_os_str(),
@@ -50,8 +62,7 @@ pub(super) fn rakit(asm: &str, keluaran: &Path) -> Result<(), Galat> {
         )
     })();
 
-    let _ = fs::remove_file(&jalur_asm);
-    let _ = fs::remove_file(&jalur_obj);
+    let _ = fs::remove_dir_all(&folder);
     hasil
 }
 

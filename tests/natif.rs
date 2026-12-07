@@ -46,9 +46,13 @@ impl Proyek {
     }
 
     fn kompilasi(&self, sumber: &str) -> (Output, PathBuf) {
+        self.kompilasi_ke(sumber, "program")
+    }
+
+    fn kompilasi_ke(&self, sumber: &str, nama: &str) -> (Output, PathBuf) {
         let jalur_sumber = self.folder.join("program.svr");
         fs::write(&jalur_sumber, sumber).expect("gagal menulis sumber uji");
-        let biner = self.folder.join("program");
+        let biner = self.folder.join(nama);
 
         let keluaran = Command::new(env!("CARGO_BIN_EXE_svara"))
             .arg("native")
@@ -226,6 +230,37 @@ fn contoh_natif_berjalan() {
     assert_eq!(
         teks(&hasil.stdout),
         "faktorial 5: 120\njumlah 1..10: 55\npangkat dan modulo: 8 2\n"
+    );
+}
+
+#[test]
+fn biner_natif_deterministik() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("deterministik");
+    let sumber = "fungsi kuadrat(x) { kembali x * x }\ncetak(kuadrat(9))\n";
+
+    let (kompilasi_a, biner_a) = proyek.kompilasi_ke(sumber, "program-a");
+    let (kompilasi_b, biner_b) = proyek.kompilasi_ke(sumber, "program-b");
+
+    assert!(
+        kompilasi_a.status.success(),
+        "kompilasi pertama gagal: {}",
+        teks(&kompilasi_a.stderr)
+    );
+    assert!(
+        kompilasi_b.status.success(),
+        "kompilasi kedua gagal: {}",
+        teks(&kompilasi_b.stderr)
+    );
+
+    let isi_a = fs::read(&biner_a).expect("gagal membaca biner pertama");
+    let isi_b = fs::read(&biner_b).expect("gagal membaca biner kedua");
+    assert_eq!(
+        isi_a, isi_b,
+        "kompilasi sumber yang sama harus menghasilkan biner identik"
     );
 }
 

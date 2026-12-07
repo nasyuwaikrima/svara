@@ -150,6 +150,9 @@ oleh REPL.
   menyimpan nilai sementara di stack, bukan di register kalang.
 - Biner natif M1 hanya memakai syscall `write` dan `exit`; tidak ada libc,
   alokator, atau runtime bersama yang ditautkan.
+- Nama berkas objek sementara selalu `program.o` di dalam folder unik, dan
+  `ld -s` menghapus tabel simbol. Dengan begitu nama acak atau path build tidak
+  ikut tertanam dan biner tetap deterministik.
 - Konstruksi di luar subset M1 harus ditolak dengan `Galat::kompilasi`, bukan
   diterjemahkan diam-diam dengan semantik berbeda.
 - Pembagian atau modulo dengan nol menghentikan biner hasil dengan pesan galat
