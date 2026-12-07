@@ -910,6 +910,8 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - `cetak` untuk bilangan, logika, dan teks.
 - `panjang(teks)` serta perbandingan teks `==`, `!=`, `<`, `>`, `<=`, `>=`
   (berbasis byte UTF-8).
+- Indeks teks `s[i]` (berbasis karakter, indeks negatif didukung),
+  `kode_karakter(teks)`, dan `karakter(kode)` untuk pemrosesan Unicode.
 - Penggabungan teks dengan nilai `teks`, `bilangan`, atau `logika` melalui
   konversi `ke_teks` dan arena bump allocator statis 1 MiB di `.bss`.
 - Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis, indeks

@@ -534,6 +534,49 @@ fn biner_natif_mendukung_daftar_bilangan() {
 }
 
 #[test]
+fn biner_natif_mengindeks_teks_dan_kode_karakter() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "teks-karakter",
+        "variabel s = \"héllo\"\n\
+         cetak(s[0], s[1], s[-1], panjang(s))\n\
+         cetak(kode_karakter(s), kode_karakter(\"é\"), kode_karakter(\"\"))\n\
+         cetak(karakter(104), karakter(233), karakter(128512), panjang(karakter(128512)))\n\
+         cetak(karakter(0))\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(teks(&hasil.stdout), "h é o 5\n104 233 -1\nh é 😀 1\n\0\n");
+}
+
+#[test]
+fn biner_natif_menolak_indeks_teks_di_luar_batas() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif("teks-luar", "cetak(\"abc\"[3])\n");
+
+    assert_eq!(hasil.status.code(), Some(1));
+    assert!(teks(&hasil.stderr).contains("indeks teks di luar batas"));
+}
+
+#[test]
+fn biner_natif_menolak_kode_karakter_tidak_valid() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif("kode-karakter", "cetak(karakter(1114112))\n");
+
+    assert_eq!(hasil.status.code(), Some(1));
+    assert!(teks(&hasil.stderr).contains("di luar jangkauan Unicode"));
+}
+
+#[test]
 fn biner_natif_memotong_teks_dan_daftar() {
     if lewati_tanpa_perkakas() {
         return;

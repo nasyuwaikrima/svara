@@ -107,8 +107,8 @@ fn cetak_bantuan() {
          jika/selainnya, selama, untuk, untuk ... dalam rentang/daftar, pilih,\n\
          fungsi, rekursi, cetak, panjang, perbandingan teks, ke_teks,\n\
          penggabungan teks dengan bilangan/logika, daftar bilangan dengan\n\
-         indeks dan panjang, potong, serta impor svara:berkas\n\
-         (baca/tulis/tambah/ada).\n\
+         indeks dan panjang, potong, indeks teks/kode_karakter/karakter, serta\n\
+         impor svara:berkas (baca/tulis/tambah/ada).\n\
          Kamus, closure, serta coba/tangkap belum didukung.\n\
          \n\
          Contoh:\n\

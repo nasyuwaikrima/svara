@@ -198,6 +198,18 @@ fn paritas_daftar_bilangan() {
 }
 
 #[test]
+fn paritas_teks_dan_kode_karakter() {
+    urai(
+        "teks-karakter",
+        "variabel s = \"héllo\"\n\
+         cetak(s[0], s[1], s[-1], panjang(s))\n\
+         cetak(kode_karakter(s), kode_karakter(\"é\"), kode_karakter(\"\"))\n\
+         cetak(karakter(104), karakter(233), karakter(128512), panjang(karakter(128512)))\n\
+         cetak(karakter(0))\n",
+    );
+}
+
+#[test]
 fn paritas_potong() {
     urai(
         "potong",

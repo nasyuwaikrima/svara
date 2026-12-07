@@ -16,6 +16,8 @@ dinamis memakai arena statis 1 MiB tanpa menambah dependensi Rust.
   tipe kembali dari `kembali` (`bilangan`, `logika`, `teks`, atau `daftar`),
   termasuk fungsi yang saling memanggil.
 - `panjang(teks)` dan perbandingan teks `==`/`!=`/`<`/`>`/`<=`/`>=`.
+- Indeks teks berbasis karakter (termasuk negatif), `kode_karakter(teks)`,
+  dan `karakter(kode)` untuk pemrosesan Unicode.
 - `ke_teks(...)` dan penggabungan teks dengan `teks`, `bilangan`, atau
   `logika` melalui arena bump allocator statis 1 MiB di `.bss`.
 - `pilih`/`kasus`/`selainnya` pada backend natif.
@@ -36,7 +38,7 @@ dinamis memakai arena statis 1 MiB tanpa menambah dependensi Rust.
 
 - Dokumentasi M1 menjelaskan semantik integer, tipe yang disimpulkan, dan
   batasan daftar bilangan.
-- Test bertambah menjadi 36 test natif dan 8 test paritas interpreter/natif.
+- Test bertambah menjadi 39 test natif dan 9 test paritas interpreter/natif.
 
 ### Catatan
 

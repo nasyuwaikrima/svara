@@ -116,6 +116,7 @@ x86-64 untuk subset integer.
 - [x] Arena bump allocator statis, `ke_teks`, dan penggabungan teks campuran
 - [x] Daftar bilangan di arena: literal, indeks baca/tulis, indeks negatif, `panjang`
 - [x] `potong` untuk teks (berbasis karakter) dan daftar (berbasis elemen)
+- [x] Indeks teks, `kode_karakter`, dan `karakter` untuk pemrosesan Unicode
 - [x] `impor "svara:berkas"`: baca, tulis, tambah, dan cek berkas via syscall
 - [x] Test end-to-end: compile lalu jalankan biner hasil
 

@@ -1187,6 +1187,10 @@ impl Penghasil {
             return self.kompilasi_potong(argumen, konteks, keluaran);
         }
 
+        if nama == "kode_karakter" || nama == "karakter" {
+            return self.kompilasi_karakter_bawaan(nama, argumen, konteks, keluaran);
+        }
+
         if let Some(tipe) = self.kompilasi_berkas(nama, argumen, konteks, keluaran)? {
             return Ok(tipe);
         }
@@ -1396,6 +1400,45 @@ impl Penghasil {
         Ok(tipe_target)
     }
 
+    fn kompilasi_karakter_bawaan(
+        &mut self,
+        nama: &str,
+        argumen: &[Ekspresi],
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Tipe, Galat> {
+        if argumen.len() != 1 {
+            return Err(galat(format!(
+                "'{}' pada backend natif M1 membutuhkan 1 argumen, diberikan {}",
+                nama,
+                argumen.len()
+            )));
+        }
+
+        let tipe = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+        if nama == "kode_karakter" {
+            if tipe != Tipe::Teks {
+                return Err(galat(format!(
+                    "argumen 'kode_karakter' harus teks, ditemukan {}",
+                    tipe.nama()
+                )));
+            }
+            let _ = writeln!(keluaran, "  mov %rax, %rdi");
+            let _ = writeln!(keluaran, "  call __svara_kode_karakter");
+            Ok(Tipe::Bilangan)
+        } else {
+            if tipe != Tipe::Bilangan {
+                return Err(galat(format!(
+                    "argumen 'karakter' harus bilangan, ditemukan {}",
+                    tipe.nama()
+                )));
+            }
+            let _ = writeln!(keluaran, "  mov %rax, %rdi");
+            let _ = writeln!(keluaran, "  call __svara_karakter_dari_kode");
+            Ok(Tipe::Teks)
+        }
+    }
+
     /// Fungsi bawaan modul `svara:berkas` yang didukung backend natif.
     fn kompilasi_berkas(
         &mut self,
@@ -1524,9 +1567,9 @@ impl Penghasil {
         keluaran: &mut String,
     ) -> Result<Tipe, Galat> {
         let tipe_objek = self.kompilasi_ekspresi(objek, konteks, keluaran)?;
-        if tipe_objek != Tipe::Daftar {
+        if tipe_objek != Tipe::Daftar && tipe_objek != Tipe::Teks {
             return Err(galat(format!(
-                "indeks natif M1 hanya mendukung daftar, ditemukan {}",
+                "indeks natif M1 hanya mendukung daftar dan teks, ditemukan {}",
                 tipe_objek.nama()
             )));
         }
@@ -1535,7 +1578,7 @@ impl Penghasil {
         let tipe_indeks = self.kompilasi_ekspresi(indeks, konteks, keluaran)?;
         if tipe_indeks != Tipe::Bilangan {
             return Err(galat(format!(
-                "indeks daftar harus bilangan, ditemukan {}",
+                "indeks harus bilangan, ditemukan {}",
                 tipe_indeks.nama()
             )));
         }
@@ -1543,6 +1586,10 @@ impl Penghasil {
         let _ = writeln!(keluaran, "  mov %rax, %rsi");
         let _ = writeln!(keluaran, "  pop %rdi");
         konteks.tumpukan -= 1;
+        if tipe_objek == Tipe::Teks {
+            let _ = writeln!(keluaran, "  call __svara_indeks_teks");
+            return Ok(Tipe::Teks);
+        }
         let _ = writeln!(keluaran, "  call __svara_alamat_indeks");
         let _ = writeln!(keluaran, "  mov (%rax), %rax");
         Ok(Tipe::Bilangan)
@@ -1726,6 +1773,8 @@ impl Penghasil {
         const PESAN_BERKAS_BACA: &str = "Galat Runtime: gagal membaca berkas\n";
         const PESAN_BERKAS_TULIS: &str = "Galat Runtime: gagal menulis berkas\n";
         const PESAN_POTONG: &str = "Galat Runtime: posisi potong di luar batas\n";
+        const PESAN_INDEKS_TEKS: &str = "Galat Runtime: indeks teks di luar batas\n";
+        const PESAN_KARAKTER: &str = "Galat Runtime: kode karakter di luar jangkauan Unicode\n";
 
         let runtime = r#"
 __svara_tulis:
@@ -1914,6 +1963,226 @@ __svara_potong_daftar:
 .Lsvara_potong_galat:
   lea __svara_pesan_potong(%rip), %rsi
   mov $PESAN_POTONG_PANJANG, %edx
+  mov $1, %rax
+  mov $2, %rdi
+  syscall
+  mov $60, %rax
+  mov $1, %rdi
+  syscall
+
+# Indeks teks berbasis karakter. Masukan: %rdi = teks, %rsi = indeks.
+# Keluaran: %rax = teks satu karakter.
+__svara_indeks_teks:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  mov %rdi, %rbx
+  mov %rsi, %r14
+  mov %rbx, %rax
+  call __svara_panjang_teks
+  mov %rax, %r13
+  test %r14, %r14
+  jns .Lsvara_indeks_teks_cek
+  add %r13, %r14
+.Lsvara_indeks_teks_cek:
+  test %r14, %r14
+  js .Lsvara_indeks_teks_galat
+  cmp %r13, %r14
+  jge .Lsvara_indeks_teks_galat
+  lea 8(%rbx), %rdi
+  mov (%rbx), %rcx
+  mov %r14, %rsi
+  call __svara_karakter_ke_byte
+  mov %rax, %r14
+  lea 8(%rbx,%r14), %rsi
+  movzbl (%rsi), %eax
+  mov $1, %r12
+  cmp $0x80, %eax
+  jb .Lsvara_indeks_teks_ukuran
+  mov $2, %r12
+  cmp $0xE0, %eax
+  jb .Lsvara_indeks_teks_ukuran
+  mov $3, %r12
+  cmp $0xF0, %eax
+  jb .Lsvara_indeks_teks_ukuran
+  mov $4, %r12
+.Lsvara_indeks_teks_ukuran:
+  lea 8(%r12), %rdi
+  call __svara_alokasi
+  mov %rax, %r13
+  mov %r12, (%r13)
+  lea 8(%r13), %rdi
+  lea 8(%rbx,%r14), %rsi
+  mov %r12, %rcx
+  rep movsb
+  mov %r13, %rax
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
+.Lsvara_indeks_teks_galat:
+  lea __svara_pesan_indeks_teks(%rip), %rsi
+  mov $PESAN_INDEKS_TEKS_PANJANG, %edx
+  mov $1, %rax
+  mov $2, %rdi
+  syscall
+  mov $60, %rax
+  mov $1, %rdi
+  syscall
+
+# Kode titik Unicode karakter pertama. Masukan: %rdi = teks.
+# Keluaran: %rax = kode, atau -1 bila teks kosong.
+__svara_kode_karakter:
+  mov (%rdi), %rcx
+  test %rcx, %rcx
+  jz .Lsvara_kode_kosong
+  lea 8(%rdi), %rsi
+  movzbl (%rsi), %eax
+  cmp $0x80, %eax
+  jb .Lsvara_kode_selesai
+  cmp $0xE0, %eax
+  jb .Lsvara_kode_dua
+  cmp $0xF0, %eax
+  jb .Lsvara_kode_tiga
+  and $0x07, %eax
+  shl $18, %eax
+  movzbl 1(%rsi), %edx
+  and $0x3F, %edx
+  shl $12, %edx
+  or %edx, %eax
+  movzbl 2(%rsi), %edx
+  and $0x3F, %edx
+  shl $6, %edx
+  or %edx, %eax
+  movzbl 3(%rsi), %edx
+  and $0x3F, %edx
+  or %edx, %eax
+  ret
+.Lsvara_kode_dua:
+  and $0x1F, %eax
+  shl $6, %eax
+  movzbl 1(%rsi), %edx
+  and $0x3F, %edx
+  or %edx, %eax
+  ret
+.Lsvara_kode_tiga:
+  and $0x0F, %eax
+  shl $12, %eax
+  movzbl 1(%rsi), %edx
+  and $0x3F, %edx
+  shl $6, %edx
+  or %edx, %eax
+  movzbl 2(%rsi), %edx
+  and $0x3F, %edx
+  or %edx, %eax
+  ret
+.Lsvara_kode_kosong:
+  mov $-1, %rax
+.Lsvara_kode_selesai:
+  ret
+
+# Teks satu karakter dari kode Unicode. Masukan: %rdi = kode.
+# Keluaran: %rax = teks.
+__svara_karakter_dari_kode:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  mov %rdi, %rbx
+  test %rbx, %rbx
+  js .Lsvara_dari_kode_galat
+  cmp $0x110000, %rbx
+  jae .Lsvara_dari_kode_galat
+  cmp $0xD800, %rbx
+  jb .Lsvara_dari_kode_ukuran
+  cmp $0xE000, %rbx
+  jb .Lsvara_dari_kode_galat
+.Lsvara_dari_kode_ukuran:
+  mov $1, %r12
+  cmp $0x80, %rbx
+  jb .Lsvara_dari_kode_siap
+  mov $2, %r12
+  cmp $0x800, %rbx
+  jb .Lsvara_dari_kode_siap
+  mov $3, %r12
+  cmp $0x10000, %rbx
+  jb .Lsvara_dari_kode_siap
+  mov $4, %r12
+.Lsvara_dari_kode_siap:
+  lea 8(%r12), %rdi
+  call __svara_alokasi
+  mov %rax, %r13
+  mov %r12, (%r13)
+  lea 8(%r13), %rdi
+  cmp $1, %r12
+  je .Lsvara_dari_kode_satu
+  cmp $2, %r12
+  je .Lsvara_dari_kode_dua
+  cmp $3, %r12
+  je .Lsvara_dari_kode_tiga
+  mov %rbx, %rcx
+  shr $18, %rcx
+  or $0xF0, %cl
+  mov %cl, (%rdi)
+  mov %rbx, %rcx
+  shr $12, %rcx
+  and $0x3F, %cl
+  or $0x80, %cl
+  mov %cl, 1(%rdi)
+  mov %rbx, %rcx
+  shr $6, %rcx
+  and $0x3F, %cl
+  or $0x80, %cl
+  mov %cl, 2(%rdi)
+  mov %rbx, %rcx
+  and $0x3F, %cl
+  or $0x80, %cl
+  mov %cl, 3(%rdi)
+  jmp .Lsvara_dari_kode_selesai
+.Lsvara_dari_kode_satu:
+  mov %bl, (%rdi)
+  jmp .Lsvara_dari_kode_selesai
+.Lsvara_dari_kode_dua:
+  mov %rbx, %rcx
+  shr $6, %rcx
+  or $0xC0, %cl
+  mov %cl, (%rdi)
+  mov %rbx, %rcx
+  and $0x3F, %cl
+  or $0x80, %cl
+  mov %cl, 1(%rdi)
+  jmp .Lsvara_dari_kode_selesai
+.Lsvara_dari_kode_tiga:
+  mov %rbx, %rcx
+  shr $12, %rcx
+  or $0xE0, %cl
+  mov %cl, (%rdi)
+  mov %rbx, %rcx
+  shr $6, %rcx
+  and $0x3F, %cl
+  or $0x80, %cl
+  mov %cl, 1(%rdi)
+  mov %rbx, %rcx
+  and $0x3F, %cl
+  or $0x80, %cl
+  mov %cl, 2(%rdi)
+  jmp .Lsvara_dari_kode_selesai
+.Lsvara_dari_kode_selesai:
+  mov %r13, %rax
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
+.Lsvara_dari_kode_galat:
+  lea __svara_pesan_karakter(%rip), %rsi
+  mov $PESAN_KARAKTER_PANJANG, %edx
   mov $1, %rax
   mov $2, %rdi
   syscall
@@ -2421,7 +2690,12 @@ __svara_bilangan_ke_teks:
             "PESAN_BERKAS_TULIS_PANJANG",
             &PESAN_BERKAS_TULIS.len().to_string(),
         )
-        .replace("PESAN_POTONG_PANJANG", &PESAN_POTONG.len().to_string());
+        .replace("PESAN_POTONG_PANJANG", &PESAN_POTONG.len().to_string())
+        .replace(
+            "PESAN_INDEKS_TEKS_PANJANG",
+            &PESAN_INDEKS_TEKS.len().to_string(),
+        )
+        .replace("PESAN_KARAKTER_PANJANG", &PESAN_KARAKTER.len().to_string());
 
         self.teks.push_str(&runtime);
 
@@ -2474,6 +2748,20 @@ __svara_bilangan_ke_teks:
             .collect::<Vec<_>>()
             .join(", ");
 
+        let byte_pesan_indeks_teks = PESAN_INDEKS_TEKS
+            .as_bytes()
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let byte_pesan_karakter = PESAN_KARAKTER
+            .as_bytes()
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
         let _ = writeln!(self.rodata, "  .section .rodata");
         let _ = writeln!(self.rodata, "__svara_spasi:");
         let _ = writeln!(self.rodata, "  .byte 32");
@@ -2512,6 +2800,10 @@ __svara_bilangan_ke_teks:
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_berkas_tulis);
         let _ = writeln!(self.rodata, "__svara_pesan_potong:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_potong);
+        let _ = writeln!(self.rodata, "__svara_pesan_indeks_teks:");
+        let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_indeks_teks);
+        let _ = writeln!(self.rodata, "__svara_pesan_karakter:");
+        let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_karakter);
         let _ = writeln!(self.rodata, "__svara_buka_daftar:");
         let _ = writeln!(self.rodata, "  .byte 91");
         let _ = writeln!(self.rodata, "__svara_tutup_daftar:");
