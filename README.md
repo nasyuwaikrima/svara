@@ -844,6 +844,7 @@ src/
 tests/
   bahasa.rs            Tes integrasi interpreter
   natif.rs             Tes end-to-end kompilasi dan eksekusi natif
+  paritas_natif.rs     Perbandingan keluaran interpreter dan biner natif
 examples/              Contoh program (termasuk natif.svr)
 docs/native/           Spesifikasi, bootstrap, dan gerbang fase
 compiler_native/       Kontrak kompilator self-hosted
@@ -875,6 +876,10 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
+
+`tests/paritas_natif.rs` menjalankan program yang sama lewat interpreter dan
+biner natif, lalu membandingkan keluarannya. Ini menjaga irisan fitur M1 tetap
+konsisten ketika backend berubah.
 
 ## Kompilator Natif (M1)
 
