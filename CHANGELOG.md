@@ -16,14 +16,15 @@ dependensi Rust. Interpreter tetap menjadi jalur utama dan paling lengkap.
   logika, `jika`, `selama`, `untuk`, `pilih`, `hentikan`, `lanjut`, fungsi
   maksimal enam parameter, rekursi, `cetak` bilangan/logika/teks,
   `panjang(teks)`, perbandingan teks `==`/`!=`/`<`/`>`/`<=`/`>=`,
-  penggabungan teks dengan `teks`/`bilangan`/`logika`, dan `ke_teks(...)`
-  melalui arena bump allocator statis 1 MiB. Tipe parameter dan tipe kembali
-  fungsi disimpulkan (`bilangan`, `logika`, atau `teks`) dari argumen dan
-  `kembali`; `fungsi utama()` menjadi titik masuk.
+  penggabungan teks dengan `teks`/`bilangan`/`logika`, `ke_teks(...)`, dan
+  daftar bilangan `[...]` dengan indeks baca/tulis (termasuk negatif) serta
+  `panjang`, semuanya melalui arena bump allocator statis 1 MiB. Tipe
+  parameter dan tipe kembali fungsi disimpulkan (`bilangan`, `logika`,
+  `teks`, atau `daftar`) dari argumen dan `kembali`; `fungsi utama()` menjadi
+  titik masuk.
 - Opsi `--simpan-asm` untuk menyimpan assembly perantara.
-- Galat kompilasi yang jelas untuk fitur di luar subset: daftar, kamus,
-  indeks, closure, `coba`/`tangkap`, `impor`, dan `untuk ... dalam` selain
-  `rentang(...)`.
+- Galat kompilasi yang jelas untuk fitur di luar subset: kamus, closure,
+  `coba`/`tangkap`, `impor`, dan `untuk ... dalam` selain `rentang(...)`.
 - `untuk ... dalam rentang(...)`, termasuk langkah negatif; langkah nol
   menghentikan biner dengan kode keluar `1`.
 - Biner natif deterministik: dua kompilasi sumber yang sama menghasilkan byte

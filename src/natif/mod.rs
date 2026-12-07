@@ -7,13 +7,15 @@
 //! Milestone M1 sengaja kecil dan deterministik:
 //!
 //! - nilai `bilangan` adalah `i64`, `logika` direpresentasikan `0`/`1`;
-//! - parameter fungsi adalah `bilangan`; tipe kembali disimpulkan dari
-//!   `kembali` (`bilangan`, `logika`, atau `teks`);
-//! - `cetak` mendukung bilangan, logika, dan teks;
+//! - tanda tangan fungsi (parameter dan tipe kembali) disimpulkan dari
+//!   argumen dan `kembali` (`bilangan`, `logika`, `teks`, atau `daftar`);
+//! - `cetak` mendukung bilangan, logika, teks, dan daftar bilangan;
+//! - daftar bilangan `[...]` dialokasikan di arena dan mendukung indeks
+//!   (termasuk negatif) serta `panjang`;
 //! - kontrol alur: `jika`, `selama`, `untuk`, `hentikan`, `lanjut`;
 //! - operator aritmetika, perbandingan, logika, dan `**` bilangan bulat.
 //!
-//! Fitur dinamis seperti daftar, kamus, closure, dan `coba`/`tangkap` ditolak
+//! Fitur dinamis lain seperti kamus, closure, dan `coba`/`tangkap` ditolak
 //! dengan pesan kompilasi yang jelas sampai backend tahap berikutnya siap.
 
 mod codegen;

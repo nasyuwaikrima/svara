@@ -114,6 +114,7 @@ x86-64 untuk subset integer.
 - [x] `untuk ... dalam rentang(...)`
 - [x] Fungsi dan rekursi (System V AMD64)
 - [x] Arena bump allocator statis, `ke_teks`, dan penggabungan teks campuran
+- [x] Daftar bilangan di arena: literal, indeks baca/tulis, indeks negatif, `panjang`
 - [x] Test end-to-end: compile lalu jalankan biner hasil
 
 **Gate:** biner hasil berjalan tanpa interpreter dan tanpa runtime Svara.

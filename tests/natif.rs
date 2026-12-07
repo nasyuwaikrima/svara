@@ -210,7 +210,10 @@ fn biner_natif_menolak_fitur_di_luar_subset() {
     }
 
     let proyek = Proyek::baru("ditolak");
-    let (kompilasi, _) = proyek.kompilasi("cetak([1, 2])\n");
+    let (kompilasi, _) = proyek.kompilasi(
+        "variabel f = fungsi(x) { kembali x }\n\
+         cetak(f(1))\n",
+    );
 
     assert!(!kompilasi.status.success());
     assert!(teks(&kompilasi.stderr).contains("belum didukung"));
@@ -484,6 +487,69 @@ fn biner_natif_menolak_argumen_bertipe_salah() {
 
     assert!(!kompilasi.status.success());
     assert!(teks(&kompilasi.stderr).contains("dipanggil dengan tipe"));
+}
+
+#[test]
+fn biner_natif_mendukung_daftar_bilangan() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "daftar",
+        "variabel a = [1, 2, 3]\n\
+         cetak(a, panjang(a), a[0], a[-1])\n\
+         a[1] = a[0] + a[2]\n\
+         cetak(a)\n\
+         variabel hampa = []\n\
+         cetak(hampa, panjang(hampa))\n\
+         fungsi jumlah(d) {\n\
+             variabel total = 0\n\
+             untuk i dalam rentang(panjang(d)) { total = total + d[i] }\n\
+             kembali total\n\
+         }\n\
+         cetak(jumlah([4, 5, 6]))\n\
+         fungsi buat() { kembali [7, 8] }\n\
+         cetak(buat()[1], panjang(buat()))\n\
+         fungsi ubah(d) { d[0] = 99 }\n\
+         ubah(a)\n\
+         cetak(a)\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(
+        teks(&hasil.stdout),
+        "[1, 2, 3] 3 1 3\n[1, 4, 3]\n[] 0\n15\n8 2\n[99, 4, 3]\n"
+    );
+}
+
+#[test]
+fn biner_natif_menolak_indeks_di_luar_batas() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "indeks-luar",
+        "variabel a = [1, 2]\n\
+         cetak(a[2])\n",
+    );
+
+    assert_eq!(hasil.status.code(), Some(1));
+    assert!(teks(&hasil.stderr).contains("indeks daftar di luar batas"));
+}
+
+#[test]
+fn biner_natif_menolak_daftar_campuran() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("daftar-campuran");
+    let (kompilasi, _) = proyek.kompilasi("cetak([1, \"dua\"])\n");
+
+    assert!(!kompilasi.status.success());
+    assert!(teks(&kompilasi.stderr).contains("hanya mendukung daftar bilangan"));
 }
 
 #[test]

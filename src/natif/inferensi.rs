@@ -543,9 +543,20 @@ fn tipe_ekspresi(
                 _ => None,
             }
         }
-        Ekspresi::Daftar(_)
-        | Ekspresi::Kamus(_)
-        | Ekspresi::Indeks { .. }
-        | Ekspresi::FungsiAnonim { .. } => None,
+        Ekspresi::Daftar(isi) => {
+            if isi
+                .iter()
+                .all(|ekspresi| tipe_ekspresi(ekspresi, lokal, kembali) == Some(Tipe::Bilangan))
+            {
+                Some(Tipe::Daftar)
+            } else {
+                None
+            }
+        }
+        Ekspresi::Indeks { objek, .. } => match tipe_ekspresi(objek, lokal, kembali) {
+            Some(Tipe::Daftar) => Some(Tipe::Bilangan),
+            _ => None,
+        },
+        Ekspresi::Kamus(_) | Ekspresi::FungsiAnonim { .. } => None,
     }
 }

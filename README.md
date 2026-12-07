@@ -903,14 +903,16 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Perbandingan serta logika `dan`, `atau`, `tidak`.
 - `jika`/`selainnya`, `selama`, `untuk`, `pilih`, `hentikan`, dan `lanjut`.
 - `untuk ... dalam rentang(...)` dengan langkah positif, negatif, atau bawaan.
-- Fungsi dengan maksimal 6 parameter `bilangan`, `logika`, atau `teks` serta
-  rekursi (System V AMD64); tipe parameter disimpulkan dari argumen dan tipe
-  kembali dari `kembali`.
+- Fungsi dengan maksimal 6 parameter `bilangan`, `logika`, `teks`, atau
+  `daftar` serta rekursi (System V AMD64); tipe parameter disimpulkan dari
+  argumen dan tipe kembali dari `kembali`.
 - `cetak` untuk bilangan, logika, dan teks.
 - `panjang(teks)` serta perbandingan teks `==`, `!=`, `<`, `>`, `<=`, `>=`
   (berbasis byte UTF-8).
 - Penggabungan teks dengan nilai `teks`, `bilangan`, atau `logika` melalui
   konversi `ke_teks` dan arena bump allocator statis 1 MiB di `.bss`.
+- Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis, dan indeks
+  negatif; `cetak` menampilkan `[...]` seperti interpreter.
 - `fungsi utama()` sebagai titik masuk; nilai kembaliannya menjadi kode keluar.
 - Biner deterministik: dua kompilasi sumber yang sama menghasilkan byte identik
   pada mesin dan toolchain yang sama. Simbol dihapus dengan `ld -s` agar nama
@@ -918,13 +920,13 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 
 ### Batasan M1
 
-- Daftar, kamus, indeks, closure, `coba`/`tangkap`, `impor`, dan
-  `untuk ... dalam` selain `rentang(...)` ditolak dengan galat kompilasi yang
-  jelas.
+- Daftar hanya mendukung elemen `bilangan`; daftar campuran ditolak. Kamus,
+  closure, `coba`/`tangkap`, `impor`, dan `untuk ... dalam` selain
+  `rentang(...)` juga ditolak dengan galat kompilasi yang jelas.
 - Parameter fungsi tidak dianotasi; tipenya disimpulkan dari semua titik
   pemanggilan dan harus konsisten. Nilai kembali juga disimpulkan dan boleh
-  `bilangan`, `logika`, atau `teks`. Fungsi yang saling memanggil diselesaikan
-  sampai titik tetap.
+  `bilangan`, `logika`, `teks`, atau `daftar`. Fungsi yang saling memanggil
+  diselesaikan sampai titik tetap.
 - Literal bilangan dibatasi `|x| <= 2^53` agar tepat direpresentasikan `f64`
   di AST.
 - **Semantik angka berbeda dari interpreter.** Interpreter memakai `f64`,

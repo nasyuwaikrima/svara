@@ -164,6 +164,30 @@ fn paritas_teks() {
 }
 
 #[test]
+fn paritas_daftar_bilangan() {
+    urai(
+        "daftar",
+        "variabel a = [1, 2, 3]\n\
+         cetak(a, panjang(a), a[0], a[-1])\n\
+         a[1] = a[0] + a[2]\n\
+         cetak(a)\n\
+         variabel hampa = []\n\
+         cetak(hampa, panjang(hampa))\n\
+         fungsi jumlah(d) {\n\
+             variabel total = 0\n\
+             untuk i dalam rentang(panjang(d)) { total = total + d[i] }\n\
+             kembali total\n\
+         }\n\
+         cetak(jumlah([4, 5, 6]))\n\
+         fungsi buat() { kembali [7, 8] }\n\
+         cetak(buat()[1], panjang(buat()))\n\
+         fungsi ubah(d) { d[0] = 99 }\n\
+         ubah(a)\n\
+         cetak(a)\n",
+    );
+}
+
+#[test]
 fn paritas_pilih_dan_rentang() {
     urai(
         "pilih-rentang",

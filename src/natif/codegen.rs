@@ -345,10 +345,16 @@ impl Penghasil {
         }
 
         self.teks.push_str(isi);
-        if tipe_kembali == Tipe::Teks {
-            let _ = writeln!(self.teks, "  lea __svara_teks_kosong(%rip), %rax");
-        } else {
-            let _ = writeln!(self.teks, "  mov $0, %rax");
+        match tipe_kembali {
+            Tipe::Teks => {
+                let _ = writeln!(self.teks, "  lea __svara_teks_kosong(%rip), %rax");
+            }
+            Tipe::Daftar => {
+                let _ = writeln!(self.teks, "  lea __svara_daftar_kosong(%rip), %rax");
+            }
+            _ => {
+                let _ = writeln!(self.teks, "  mov $0, %rax");
+            }
         }
         let _ = writeln!(self.teks, "{}:", label_kembali);
         let _ = writeln!(self.teks, "  leave");
@@ -418,6 +424,13 @@ impl Penghasil {
                     .expect("variabel yang dicari sudah terbukti ada")
                     .indeks;
                 let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(indeks));
+            }
+            Pernyataan::UbahIndeks {
+                objek,
+                indeks,
+                nilai,
+            } => {
+                self.kompilasi_ubah_indeks(objek, indeks, nilai, konteks, keluaran)?;
             }
             Pernyataan::Ekspresi(ekspresi) => {
                 self.kompilasi_ekspresi(ekspresi, konteks, keluaran)?;
@@ -857,8 +870,12 @@ impl Penghasil {
                 }
                 Ok(tipe_benar)
             }
-            Ekspresi::Daftar(_) | Ekspresi::Kamus(_) | Ekspresi::Indeks { .. } => Err(galat(
-                "daftar, kamus, dan indeks belum didukung backend natif M1",
+            Ekspresi::Daftar(isi) => self.kompilasi_daftar(isi, konteks, keluaran),
+            Ekspresi::Indeks { objek, indeks } => {
+                self.kompilasi_indeks(objek, indeks, konteks, keluaran)
+            }
+            Ekspresi::Kamus(_) => Err(galat(
+                "kamus belum didukung backend natif M1; hanya daftar bilangan yang tersedia",
             )),
             Ekspresi::FungsiAnonim { .. } => Err(galat(
                 "closure dan fungsi anonim belum didukung backend natif M1",
@@ -945,6 +962,10 @@ impl Penghasil {
                     )));
                 }
                 self.tarik(konteks, keluaran);
+
+                if tipe_kiri == Tipe::Daftar {
+                    return Err(galat("perbandingan daftar belum didukung backend natif M1"));
+                }
 
                 if tipe_kiri == Tipe::Teks {
                     let _ = writeln!(keluaran, "  mov %rcx, %rdi");
@@ -1123,9 +1144,13 @@ impl Penghasil {
                 )));
             }
             let tipe = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            if tipe == Tipe::Daftar {
+                let _ = writeln!(keluaran, "  mov (%rax), %rax");
+                return Ok(Tipe::Bilangan);
+            }
             if tipe != Tipe::Teks {
                 return Err(galat(format!(
-                    "'panjang' pada backend natif M1 hanya mendukung teks, ditemukan {}",
+                    "'panjang' pada backend natif M1 hanya mendukung teks dan daftar, ditemukan {}",
                     tipe.nama()
                 )));
             }
@@ -1228,6 +1253,9 @@ impl Penghasil {
             Tipe::Kosong => Err(galat(
                 "nilai kosong tidak bisa diubah menjadi teks pada backend natif M1",
             )),
+            Tipe::Daftar => Err(galat(
+                "daftar belum bisa diubah menjadi teks pada backend natif M1",
+            )),
         }
     }
 
@@ -1256,6 +1284,9 @@ impl Penghasil {
                     let _ = writeln!(keluaran, "  add $8, %rsi");
                     let _ = writeln!(keluaran, "  call __svara_tulis");
                 }
+                Tipe::Daftar => {
+                    let _ = writeln!(keluaran, "  call __svara_cetak_daftar");
+                }
                 Tipe::Kosong => {
                     return Err(galat("'cetak' tidak bisa mencetak nilai kosong"));
                 }
@@ -1264,6 +1295,128 @@ impl Penghasil {
 
         self.tulis_tetap(keluaran, "__svara_baris", 1);
         Ok(Tipe::Kosong)
+    }
+
+    /// Bangun daftar bilangan pada arena dengan layout `[panjang][elemen...]`.
+    fn kompilasi_daftar(
+        &mut self,
+        isi: &[Ekspresi],
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Tipe, Galat> {
+        for elemen in isi {
+            let tipe = self.kompilasi_ekspresi(elemen, konteks, keluaran)?;
+            if tipe != Tipe::Bilangan {
+                return Err(galat(format!(
+                    "backend natif M1 hanya mendukung daftar bilangan, ditemukan elemen {}",
+                    tipe.nama()
+                )));
+            }
+            self.dorong(konteks, keluaran);
+        }
+
+        let padding = if konteks.tumpukan % 2 == 1 {
+            let _ = writeln!(keluaran, "  sub $8, %rsp");
+            konteks.tumpukan += 1;
+            1
+        } else {
+            0
+        };
+
+        let ukuran = 8 * (isi.len() as i64 + 1);
+        let _ = writeln!(keluaran, "  mov ${}, %rdi", ukuran);
+        let _ = writeln!(keluaran, "  call __svara_alokasi");
+
+        if padding == 1 {
+            let _ = writeln!(keluaran, "  add $8, %rsp");
+            konteks.tumpukan -= 1;
+        }
+
+        let _ = writeln!(keluaran, "  mov %rax, %r8");
+        let _ = writeln!(keluaran, "  mov ${}, (%r8)", isi.len());
+        for indeks in (1..=isi.len()).rev() {
+            let _ = writeln!(keluaran, "  pop %rcx");
+            let _ = writeln!(keluaran, "  mov %rcx, {}(%r8)", indeks * 8);
+            konteks.tumpukan -= 1;
+        }
+        let _ = writeln!(keluaran, "  mov %r8, %rax");
+
+        Ok(Tipe::Daftar)
+    }
+
+    fn kompilasi_indeks(
+        &mut self,
+        objek: &Ekspresi,
+        indeks: &Ekspresi,
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Tipe, Galat> {
+        let tipe_objek = self.kompilasi_ekspresi(objek, konteks, keluaran)?;
+        if tipe_objek != Tipe::Daftar {
+            return Err(galat(format!(
+                "indeks natif M1 hanya mendukung daftar, ditemukan {}",
+                tipe_objek.nama()
+            )));
+        }
+        self.dorong(konteks, keluaran);
+
+        let tipe_indeks = self.kompilasi_ekspresi(indeks, konteks, keluaran)?;
+        if tipe_indeks != Tipe::Bilangan {
+            return Err(galat(format!(
+                "indeks daftar harus bilangan, ditemukan {}",
+                tipe_indeks.nama()
+            )));
+        }
+
+        let _ = writeln!(keluaran, "  mov %rax, %rsi");
+        let _ = writeln!(keluaran, "  pop %rdi");
+        konteks.tumpukan -= 1;
+        let _ = writeln!(keluaran, "  call __svara_alamat_indeks");
+        let _ = writeln!(keluaran, "  mov (%rax), %rax");
+        Ok(Tipe::Bilangan)
+    }
+
+    fn kompilasi_ubah_indeks(
+        &mut self,
+        objek: &Ekspresi,
+        indeks: &Ekspresi,
+        nilai: &Ekspresi,
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<(), Galat> {
+        let tipe_objek = self.kompilasi_ekspresi(objek, konteks, keluaran)?;
+        if tipe_objek != Tipe::Daftar {
+            return Err(galat(format!(
+                "penugasan indeks natif M1 hanya mendukung daftar, ditemukan {}",
+                tipe_objek.nama()
+            )));
+        }
+        self.dorong(konteks, keluaran);
+
+        let tipe_indeks = self.kompilasi_ekspresi(indeks, konteks, keluaran)?;
+        if tipe_indeks != Tipe::Bilangan {
+            return Err(galat(format!(
+                "indeks daftar harus bilangan, ditemukan {}",
+                tipe_indeks.nama()
+            )));
+        }
+        self.dorong(konteks, keluaran);
+
+        let tipe_nilai = self.kompilasi_ekspresi(nilai, konteks, keluaran)?;
+        if tipe_nilai != Tipe::Bilangan {
+            return Err(galat(format!(
+                "nilai yang disimpan ke daftar harus bilangan, ditemukan {}",
+                tipe_nilai.nama()
+            )));
+        }
+
+        let _ = writeln!(keluaran, "  mov %rax, %r8");
+        let _ = writeln!(keluaran, "  pop %rsi");
+        let _ = writeln!(keluaran, "  pop %rdi");
+        konteks.tumpukan -= 2;
+        let _ = writeln!(keluaran, "  call __svara_alamat_indeks");
+        let _ = writeln!(keluaran, "  mov %r8, (%rax)");
+        Ok(())
     }
 
     fn tulis_tetap(&self, keluaran: &mut String, label: &str, panjang: usize) {
@@ -1301,6 +1454,7 @@ impl Penghasil {
         const PESAN_NOL: &str = "Galat Runtime: pembagian dengan nol\n";
         const PESAN_LANGKAH: &str = "Galat Runtime: langkah 'rentang' tidak boleh nol\n";
         const PESAN_ARENA: &str = "Galat Runtime: arena teks habis\n";
+        const PESAN_INDEKS: &str = "Galat Runtime: indeks daftar di luar batas\n";
 
         let runtime = r#"
 __svara_tulis:
@@ -1326,6 +1480,68 @@ __svara_panjang_teks:
   dec %rcx
   jmp .Lsvara_panjang_loop
 .Lsvara_panjang_selesai:
+  ret
+
+# Daftar bilangan: [panjang][elemen i64...]. Masukan: %rdi = daftar,
+# %rsi = indeks. Keluaran: %rax = alamat elemen. Indeks negatif dihitung
+# dari akhir, sama seperti interpreter.
+__svara_alamat_indeks:
+  mov (%rdi), %rcx
+  test %rsi, %rsi
+  jns .Lsvara_indeks_cek
+  add %rcx, %rsi
+.Lsvara_indeks_cek:
+  test %rsi, %rsi
+  js .Lsvara_indeks_galat
+  cmp %rcx, %rsi
+  jge .Lsvara_indeks_galat
+  lea 8(%rdi,%rsi,8), %rax
+  ret
+.Lsvara_indeks_galat:
+  lea __svara_pesan_indeks(%rip), %rsi
+  mov $PESAN_INDEKS_PANJANG, %edx
+  mov $1, %rax
+  mov $2, %rdi
+  syscall
+  mov $60, %rax
+  mov $1, %rdi
+  syscall
+
+__svara_cetak_daftar:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  mov %rax, %rbx
+  mov (%rbx), %r12
+  lea __svara_buka_daftar(%rip), %rsi
+  mov $1, %edx
+  call __svara_tulis
+  xor %r13d, %r13d
+.Lsvara_daftar_loop:
+  cmp %r12, %r13
+  jae .Lsvara_daftar_tutup
+  test %r13, %r13
+  jz .Lsvara_daftar_elemen
+  lea __svara_pemisah_daftar(%rip), %rsi
+  mov $2, %edx
+  call __svara_tulis
+.Lsvara_daftar_elemen:
+  mov 8(%rbx,%r13,8), %rax
+  call __svara_cetak_bilangan
+  inc %r13
+  jmp .Lsvara_daftar_loop
+.Lsvara_daftar_tutup:
+  lea __svara_tutup_daftar(%rip), %rsi
+  mov $1, %edx
+  call __svara_tulis
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
   ret
 
 __svara_teks_sama:
@@ -1580,7 +1796,8 @@ __svara_bilangan_ke_teks:
 "#
         .replace("PESAN_NOL_PANJANG", &PESAN_NOL.len().to_string())
         .replace("PESAN_LANGKAH_PANJANG", &PESAN_LANGKAH.len().to_string())
-        .replace("PESAN_ARENA_PANJANG", &PESAN_ARENA.len().to_string());
+        .replace("PESAN_ARENA_PANJANG", &PESAN_ARENA.len().to_string())
+        .replace("PESAN_INDEKS_PANJANG", &PESAN_INDEKS.len().to_string());
 
         self.teks.push_str(&runtime);
 
@@ -1599,6 +1816,13 @@ __svara_bilangan_ke_teks:
             .join(", ");
 
         let byte_pesan_arena = PESAN_ARENA
+            .as_bytes()
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let byte_pesan_indeks = PESAN_INDEKS
             .as_bytes()
             .iter()
             .map(|b| b.to_string())
@@ -1626,12 +1850,23 @@ __svara_bilangan_ke_teks:
         let _ = writeln!(self.rodata, "__svara_teks_kosong:");
         let _ = writeln!(self.rodata, "  .quad 0");
         let _ = writeln!(self.rodata, "  .byte 0");
+        let _ = writeln!(self.rodata, "  .align 8");
+        let _ = writeln!(self.rodata, "__svara_daftar_kosong:");
+        let _ = writeln!(self.rodata, "  .quad 0");
         let _ = writeln!(self.rodata, "__svara_pesan_nol:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan);
         let _ = writeln!(self.rodata, "__svara_pesan_langkah:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_langkah);
         let _ = writeln!(self.rodata, "__svara_pesan_arena:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_arena);
+        let _ = writeln!(self.rodata, "__svara_pesan_indeks:");
+        let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_indeks);
+        let _ = writeln!(self.rodata, "__svara_buka_daftar:");
+        let _ = writeln!(self.rodata, "  .byte 91");
+        let _ = writeln!(self.rodata, "__svara_tutup_daftar:");
+        let _ = writeln!(self.rodata, "  .byte 93");
+        let _ = writeln!(self.rodata, "__svara_pemisah_daftar:");
+        let _ = writeln!(self.rodata, "  .byte 44, 32");
 
         let _ = writeln!(self.rodata, "  .section .bss");
         let _ = writeln!(self.rodata, "  .align 16");
