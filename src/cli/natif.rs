@@ -105,10 +105,10 @@ fn cetak_bantuan() {
          \n\
          Didukung M1: variabel, aritmetika i64, perbandingan dan logika,\n\
          jika/selainnya, selama, untuk, untuk ... dalam rentang/daftar, pilih,\n\
-         fungsi,\n\
-         rekursi, cetak, panjang, perbandingan teks, ke_teks, penggabungan\n\
-         teks dengan bilangan/logika, serta daftar bilangan dengan indeks dan\n\
-         panjang. Kamus, closure, serta coba/tangkap belum didukung.\n\
+         fungsi, rekursi, cetak, panjang, perbandingan teks, ke_teks,\n\
+         penggabungan teks dengan bilangan/logika, daftar bilangan dengan\n\
+         indeks dan panjang, serta impor svara:berkas (baca/tulis/tambah/ada).\n\
+         Kamus, closure, serta coba/tangkap belum didukung.\n\
          \n\
          Contoh:\n\
          \x20 svara native halo.svr -o halo\n\

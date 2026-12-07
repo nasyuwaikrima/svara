@@ -527,6 +527,8 @@ fn tipe_ekspresi(
             "cetak" => Some(Tipe::Kosong),
             "panjang" => Some(Tipe::Bilangan),
             "ke_teks" => Some(Tipe::Teks),
+            "berkas_baca" => Some(Tipe::Teks),
+            "berkas_tulis" | "berkas_tambah" | "berkas_ada" => Some(Tipe::Logika),
             _ => kembali.get(nama).copied().flatten(),
         },
         Ekspresi::Kondisional {

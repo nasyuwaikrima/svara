@@ -12,6 +12,8 @@
 //! - `cetak` mendukung bilangan, logika, teks, dan daftar bilangan;
 //! - daftar bilangan `[...]` dialokasikan di arena dan mendukung indeks
 //!   (termasuk negatif), `panjang`, serta iterasi `untuk ... dalam`;
+//! - `impor "svara:berkas"` menyediakan baca/tulis/tambah/cek berkas lewat
+//!   syscall Linux langsung;
 //! - kontrol alur: `jika`, `selama`, `untuk`, `hentikan`, `lanjut`;
 //! - operator aritmetika, perbandingan, logika, dan `**` bilangan bulat.
 //!

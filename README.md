@@ -915,6 +915,8 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis, indeks
   negatif, dan iterasi `untuk ... dalam`; `cetak` menampilkan `[...]` seperti
   interpreter.
+- Modul `svara:berkas` untuk `berkas_baca`, `berkas_tulis`, `berkas_tambah`,
+  dan `berkas_ada` melalui syscall Linux langsung.
 - `fungsi utama()` sebagai titik masuk; nilai kembaliannya menjadi kode keluar.
 - Biner deterministik: dua kompilasi sumber yang sama menghasilkan byte identik
   pada mesin dan toolchain yang sama. Simbol dihapus dengan `ld -s` agar nama
@@ -923,9 +925,9 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 ### Batasan M1
 
 - Daftar hanya mendukung elemen `bilangan`; daftar campuran ditolak. Kamus,
-  closure, `coba`/`tangkap`, `impor`, dan `untuk ... dalam` selain
-  `rentang(...)`/daftar bilangan juga ditolak dengan galat kompilasi yang
-  jelas.
+  closure, `coba`/`tangkap`, modul selain `svara:berkas`, dan
+  `untuk ... dalam` selain `rentang(...)`/daftar bilangan juga ditolak dengan
+  galat kompilasi yang jelas.
 - Parameter fungsi tidak dianotasi; tipenya disimpulkan dari semua titik
   pemanggilan dan harus konsisten. Nilai kembali juga disimpulkan dan boleh
   `bilangan`, `logika`, `teks`, atau `daftar`. Fungsi yang saling memanggil

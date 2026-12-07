@@ -117,6 +117,7 @@ struct Penghasil {
     nomor_teks: usize,
     fungsi: HashMap<String, usize>,
     tanda_tangan: HashMap<String, TandaTangan>,
+    modul_berkas: bool,
     ada_utama: bool,
 }
 
@@ -124,6 +125,9 @@ pub(super) fn hasilkan(
     program: &[Pernyataan],
     tanda_tangan: &HashMap<String, TandaTangan>,
 ) -> Result<String, Galat> {
+    let modul_berkas = program
+        .iter()
+        .any(|pernyataan| matches!(pernyataan, Pernyataan::Impor(nama) if nama == "svara:berkas"));
     let mut penghasil = Penghasil {
         teks: String::new(),
         rodata: String::new(),
@@ -131,6 +135,7 @@ pub(super) fn hasilkan(
         nomor_teks: 0,
         fungsi: HashMap::new(),
         tanda_tangan: tanda_tangan.clone(),
+        modul_berkas,
         ada_utama: false,
     };
 
@@ -390,6 +395,14 @@ impl Penghasil {
         keluaran: &mut String,
     ) -> Result<(), Galat> {
         match pernyataan {
+            Pernyataan::Impor(nama) => {
+                if nama != "svara:berkas" {
+                    return Err(galat(format!(
+                        "modul '{}' belum didukung backend natif M1; hanya 'svara:berkas'",
+                        nama
+                    )));
+                }
+            }
             Pernyataan::DeklarasiTetap { nama, nilai }
             | Pernyataan::DeklarasiVariabel { nama, nilai } => {
                 let tipe = self.kompilasi_ekspresi(nilai, konteks, keluaran)?;
@@ -1170,6 +1183,10 @@ impl Penghasil {
             return Ok(Tipe::Bilangan);
         }
 
+        if let Some(tipe) = self.kompilasi_berkas(nama, argumen, konteks, keluaran)? {
+            return Ok(tipe);
+        }
+
         let aritas = *self.fungsi.get(nama).ok_or_else(|| {
             galat(format!(
                 "fungsi '{}' tidak ditemukan; backend natif M1 hanya memanggil fungsi yang dideklarasikan",
@@ -1307,6 +1324,79 @@ impl Penghasil {
 
         self.tulis_tetap(keluaran, "__svara_baris", 1);
         Ok(Tipe::Kosong)
+    }
+
+    /// Fungsi bawaan modul `svara:berkas` yang didukung backend natif.
+    fn kompilasi_berkas(
+        &mut self,
+        nama: &str,
+        argumen: &[Ekspresi],
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Option<Tipe>, Galat> {
+        let aritas = match nama {
+            "berkas_baca" | "berkas_ada" => 1,
+            "berkas_tulis" | "berkas_tambah" => 2,
+            _ => return Ok(None),
+        };
+
+        if !self.modul_berkas {
+            return Err(galat(format!(
+                "fungsi '{}' membutuhkan 'impor \"svara:berkas\"'",
+                nama
+            )));
+        }
+
+        if argumen.len() != aritas {
+            return Err(galat(format!(
+                "fungsi '{}' membutuhkan {} argumen, diberikan {}",
+                nama,
+                aritas,
+                argumen.len()
+            )));
+        }
+
+        let tipe_jalur = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+        if tipe_jalur != Tipe::Teks {
+            return Err(galat(format!(
+                "jalur berkas untuk '{}' harus teks, ditemukan {}",
+                nama,
+                tipe_jalur.nama()
+            )));
+        }
+
+        match nama {
+            "berkas_baca" => {
+                let _ = writeln!(keluaran, "  call __svara_berkas_baca");
+                Ok(Some(Tipe::Teks))
+            }
+            "berkas_ada" => {
+                let _ = writeln!(keluaran, "  call __svara_berkas_ada");
+                Ok(Some(Tipe::Logika))
+            }
+            "berkas_tulis" | "berkas_tambah" => {
+                self.dorong(konteks, keluaran);
+                let tipe_isi = self.kompilasi_ekspresi(&argumen[1], konteks, keluaran)?;
+                if tipe_isi != Tipe::Teks {
+                    return Err(galat(format!(
+                        "isi berkas untuk '{}' harus teks, ditemukan {}",
+                        nama,
+                        tipe_isi.nama()
+                    )));
+                }
+                let _ = writeln!(keluaran, "  mov %rax, %rsi");
+                let _ = writeln!(keluaran, "  pop %rdi");
+                konteks.tumpukan -= 1;
+                let helper = if nama == "berkas_tulis" {
+                    "__svara_berkas_tulis"
+                } else {
+                    "__svara_berkas_tambah"
+                };
+                let _ = writeln!(keluaran, "  call {}", helper);
+                Ok(Some(Tipe::Logika))
+            }
+            _ => unreachable!("nama fungsi berkas sudah disaring"),
+        }
     }
 
     /// Bangun daftar bilangan pada arena dengan layout `[panjang][elemen...]`.
@@ -1563,6 +1653,8 @@ impl Penghasil {
         const PESAN_LANGKAH: &str = "Galat Runtime: langkah 'rentang' tidak boleh nol\n";
         const PESAN_ARENA: &str = "Galat Runtime: arena teks habis\n";
         const PESAN_INDEKS: &str = "Galat Runtime: indeks daftar di luar batas\n";
+        const PESAN_BERKAS_BACA: &str = "Galat Runtime: gagal membaca berkas\n";
+        const PESAN_BERKAS_TULIS: &str = "Galat Runtime: gagal menulis berkas\n";
 
         let runtime = r#"
 __svara_tulis:
@@ -1608,6 +1700,207 @@ __svara_alamat_indeks:
 .Lsvara_indeks_galat:
   lea __svara_pesan_indeks(%rip), %rsi
   mov $PESAN_INDEKS_PANJANG, %edx
+  mov $1, %rax
+  mov $2, %rdi
+  syscall
+  mov $60, %rax
+  mov $1, %rdi
+  syscall
+
+# Salin teks jalur menjadi string NUL-terminated di arena.
+# Masukan: %rax = teks. Keluaran: %rax = salinan NUL-terminated.
+__svara_jalur_salin:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  mov %rax, %rbx
+  mov (%rbx), %r12
+  lea 1(%r12), %rdi
+  call __svara_alokasi
+  mov %rax, %r13
+  mov %rax, %rdi
+  lea 8(%rbx), %rsi
+  mov %r12, %rcx
+  rep movsb
+  movb $0, (%rdi)
+  mov %r13, %rax
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
+
+# Baca berkas menjadi teks [panjang][byte]. Masukan: %rax = jalur.
+__svara_berkas_baca:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  call __svara_jalur_salin
+  mov %rax, %rdi
+  xor %esi, %esi
+  xor %edx, %edx
+  mov $2, %rax
+  syscall
+  test %rax, %rax
+  js .Lsvara_berkas_baca_gagal
+  mov %rax, %rbx
+  mov %rbx, %rdi
+  xor %esi, %esi
+  mov $2, %edx
+  mov $8, %rax
+  syscall
+  test %rax, %rax
+  js .Lsvara_berkas_baca_tutup_gagal
+  mov %rax, %r12
+  mov %rbx, %rdi
+  xor %esi, %esi
+  xor %edx, %edx
+  mov $8, %rax
+  syscall
+  lea 8(%r12), %rdi
+  call __svara_alokasi
+  mov %rax, %r13
+  mov %r12, (%r13)
+  xor %r14d, %r14d
+.Lsvara_berkas_baca_loop:
+  cmp %r12, %r14
+  jae .Lsvara_berkas_baca_selesai
+  mov %rbx, %rdi
+  lea 8(%r13,%r14), %rsi
+  mov %r12, %rdx
+  sub %r14, %rdx
+  xor %eax, %eax
+  syscall
+  test %rax, %rax
+  js .Lsvara_berkas_baca_tutup_gagal
+  jz .Lsvara_berkas_baca_pendek
+  add %rax, %r14
+  jmp .Lsvara_berkas_baca_loop
+.Lsvara_berkas_baca_pendek:
+  mov %r14, (%r13)
+.Lsvara_berkas_baca_selesai:
+  mov %rbx, %rdi
+  mov $3, %rax
+  syscall
+  mov %r13, %rax
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
+.Lsvara_berkas_baca_tutup_gagal:
+  mov %rbx, %rdi
+  mov $3, %rax
+  syscall
+.Lsvara_berkas_baca_gagal:
+  lea __svara_pesan_berkas_baca(%rip), %rsi
+  mov $PESAN_BERKAS_BACA_PANJANG, %edx
+  mov $1, %rax
+  mov $2, %rdi
+  syscall
+  mov $60, %rax
+  mov $1, %rdi
+  syscall
+
+# Cek keberadaan berkas. Masukan: %rax = jalur. Keluaran: %rax = 0/1.
+__svara_berkas_ada:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  call __svara_jalur_salin
+  mov %rax, %rdi
+  xor %esi, %esi
+  xor %edx, %edx
+  mov $2, %rax
+  syscall
+  test %rax, %rax
+  js .Lsvara_berkas_tidak_ada
+  mov %rax, %rdi
+  mov $3, %rax
+  syscall
+  mov $1, %rax
+  jmp .Lsvara_berkas_ada_selesai
+.Lsvara_berkas_tidak_ada:
+  xor %eax, %eax
+.Lsvara_berkas_ada_selesai:
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
+
+__svara_berkas_tulis:
+  mov $577, %r8d
+  jmp __svara_berkas_tulis_umum
+
+__svara_berkas_tambah:
+  mov $1089, %r8d
+
+# Tulis seluruh isi teks ke berkas. Masukan: %rdi = jalur, %rsi = isi.
+__svara_berkas_tulis_umum:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  mov %rsi, %r12
+  mov %r8, %r14
+  mov %rdi, %rax
+  call __svara_jalur_salin
+  mov %rax, %rdi
+  mov %r14, %rsi
+  mov $420, %rdx
+  mov $2, %rax
+  syscall
+  test %rax, %rax
+  js .Lsvara_berkas_tulis_gagal
+  mov %rax, %rbx
+  mov (%r12), %r13
+  lea 8(%r12), %r14
+.Lsvara_berkas_tulis_loop:
+  test %r13, %r13
+  jz .Lsvara_berkas_tulis_selesai
+  mov %rbx, %rdi
+  mov %r14, %rsi
+  mov %r13, %rdx
+  mov $1, %rax
+  syscall
+  test %rax, %rax
+  jle .Lsvara_berkas_tulis_tutup_gagal
+  add %rax, %r14
+  sub %rax, %r13
+  jmp .Lsvara_berkas_tulis_loop
+.Lsvara_berkas_tulis_selesai:
+  mov %rbx, %rdi
+  mov $3, %rax
+  syscall
+  mov $1, %rax
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
+.Lsvara_berkas_tulis_tutup_gagal:
+  mov %rbx, %rdi
+  mov $3, %rax
+  syscall
+.Lsvara_berkas_tulis_gagal:
+  lea __svara_pesan_berkas_tulis(%rip), %rsi
+  mov $PESAN_BERKAS_TULIS_PANJANG, %edx
   mov $1, %rax
   mov $2, %rdi
   syscall
@@ -1905,7 +2198,15 @@ __svara_bilangan_ke_teks:
         .replace("PESAN_NOL_PANJANG", &PESAN_NOL.len().to_string())
         .replace("PESAN_LANGKAH_PANJANG", &PESAN_LANGKAH.len().to_string())
         .replace("PESAN_ARENA_PANJANG", &PESAN_ARENA.len().to_string())
-        .replace("PESAN_INDEKS_PANJANG", &PESAN_INDEKS.len().to_string());
+        .replace("PESAN_INDEKS_PANJANG", &PESAN_INDEKS.len().to_string())
+        .replace(
+            "PESAN_BERKAS_BACA_PANJANG",
+            &PESAN_BERKAS_BACA.len().to_string(),
+        )
+        .replace(
+            "PESAN_BERKAS_TULIS_PANJANG",
+            &PESAN_BERKAS_TULIS.len().to_string(),
+        );
 
         self.teks.push_str(&runtime);
 
@@ -1931,6 +2232,20 @@ __svara_bilangan_ke_teks:
             .join(", ");
 
         let byte_pesan_indeks = PESAN_INDEKS
+            .as_bytes()
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let byte_pesan_berkas_baca = PESAN_BERKAS_BACA
+            .as_bytes()
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let byte_pesan_berkas_tulis = PESAN_BERKAS_TULIS
             .as_bytes()
             .iter()
             .map(|b| b.to_string())
@@ -1969,6 +2284,10 @@ __svara_bilangan_ke_teks:
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_arena);
         let _ = writeln!(self.rodata, "__svara_pesan_indeks:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_indeks);
+        let _ = writeln!(self.rodata, "__svara_pesan_berkas_baca:");
+        let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_berkas_baca);
+        let _ = writeln!(self.rodata, "__svara_pesan_berkas_tulis:");
+        let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_berkas_tulis);
         let _ = writeln!(self.rodata, "__svara_buka_daftar:");
         let _ = writeln!(self.rodata, "  .byte 91");
         let _ = writeln!(self.rodata, "__svara_tutup_daftar:");

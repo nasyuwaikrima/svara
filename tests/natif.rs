@@ -563,6 +563,93 @@ fn biner_natif_menolak_daftar_campuran() {
 }
 
 #[test]
+fn biner_natif_membaca_dan_menulis_berkas() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("berkas");
+    let jalur = proyek.folder.join("catatan.txt");
+    let jalur = jalur.display().to_string();
+    let sumber = format!(
+        "impor \"svara:berkas\"\n\
+         cetak(berkas_ada(\"{jalur}\"))\n\
+         berkas_tulis(\"{jalur}\", \"halo\\nbaris\")\n\
+         cetak(berkas_ada(\"{jalur}\"))\n\
+         variabel isi = berkas_baca(\"{jalur}\")\n\
+         cetak(isi, panjang(isi))\n\
+         berkas_tambah(\"{jalur}\", \"!\")\n\
+         cetak(berkas_baca(\"{jalur}\"))\n"
+    );
+
+    let (kompilasi, biner) = proyek.kompilasi(&sumber);
+    assert!(
+        kompilasi.status.success(),
+        "kompilasi gagal: {}",
+        teks(&kompilasi.stderr)
+    );
+
+    let hasil = Command::new(&biner)
+        .output()
+        .expect("gagal menjalankan biner berkas");
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(
+        teks(&hasil.stdout),
+        "salah\nbenar\nhalo\nbaris 10\nhalo\nbaris!\n"
+    );
+}
+
+#[test]
+fn biner_natif_menghentikan_berkas_yang_tidak_ada() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("berkas-hilang");
+    let jalur = proyek.folder.join("tidak-ada.txt");
+    let jalur = jalur.display().to_string();
+    let sumber = format!(
+        "impor \"svara:berkas\"\n\
+         cetak(berkas_baca(\"{jalur}\"))\n"
+    );
+
+    let (kompilasi, biner) = proyek.kompilasi(&sumber);
+    assert!(kompilasi.status.success(), "{}", teks(&kompilasi.stderr));
+
+    let hasil = Command::new(&biner)
+        .output()
+        .expect("gagal menjalankan biner berkas");
+    assert_eq!(hasil.status.code(), Some(1));
+    assert!(teks(&hasil.stderr).contains("gagal membaca berkas"));
+}
+
+#[test]
+fn biner_natif_mewajibkan_impor_modul_berkas() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("berkas-tanpa-impor");
+    let (kompilasi, _) = proyek.kompilasi("cetak(berkas_baca(\"x\"))\n");
+
+    assert!(!kompilasi.status.success());
+    assert!(teks(&kompilasi.stderr).contains("membutuhkan 'impor \"svara:berkas\"'"));
+}
+
+#[test]
+fn biner_natif_menolak_modul_tidak_dikenal() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("modul-asing");
+    let (kompilasi, _) = proyek.kompilasi("impor \"svara:json\"\ncetak(1)\n");
+
+    assert!(!kompilasi.status.success());
+    assert!(teks(&kompilasi.stderr).contains("hanya 'svara:berkas'"));
+}
+
+#[test]
 fn biner_natif_menolak_kembali_bertipe_campur() {
     if lewati_tanpa_perkakas() {
         return;
