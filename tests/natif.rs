@@ -391,6 +391,29 @@ fn biner_natif_menggabungkan_teks() {
 }
 
 #[test]
+fn biner_natif_mendukung_ke_teks_dan_gabung_campuran() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "ke-teks",
+        "cetak(ke_teks(42), ke_teks(-7), ke_teks(0), ke_teks(benar), ke_teks(\"x\"))\n\
+         cetak(\"hasil: \" + 42, \"nilai \" + -7)\n\
+         cetak(3 + \"x\", benar + \"!\")\n\
+         variabel total = 0\n\
+         untuk i dalam rentang(4) { total = total + i }\n\
+         cetak(\"total=\" + total, \"selesai\")\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(
+        teks(&hasil.stdout),
+        "42 -7 0 benar x\nhasil: 42 nilai -7\n3x benar!\ntotal=6 selesai\n"
+    );
+}
+
+#[test]
 fn biner_natif_menghentikan_arena_teks_yang_habis() {
     if lewati_tanpa_perkakas() {
         return;

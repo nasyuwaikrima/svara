@@ -939,18 +939,26 @@ impl Penghasil {
             }
             OperatorBiner::Tambah => {
                 let tipe_kiri = self.kompilasi_ekspresi(kiri, konteks, keluaran)?;
-                if tipe_kiri == Tipe::Teks {
-                    self.dorong(konteks, keluaran);
-                    let tipe_kanan = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
-                    self.tarik(konteks, keluaran);
-                    if tipe_kanan != Tipe::Teks {
-                        return Err(galat(format!(
-                            "penggabungan teks natif M1 membutuhkan teks di kedua sisi, ditemukan teks dan {}",
-                            tipe_kanan.nama()
-                        )));
-                    }
-                    let _ = writeln!(keluaran, "  mov %rcx, %rdi");
+                self.dorong(konteks, keluaran);
+                let tipe_kanan = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
+                self.tarik(konteks, keluaran);
+
+                if tipe_kiri == Tipe::Teks || tipe_kanan == Tipe::Teks {
+                    // Nilai kiri di %rcx, kanan di %rax. Simpan kanan di %r8
+                    // (dipertahankan oleh helper konversi), lalu ubah kedua
+                    // sisi menjadi teks sebelum digabungkan.
+                    let _ = writeln!(keluaran, "  mov %rax, %r8");
+                    let _ = writeln!(keluaran, "  mov %rcx, %rax");
+                    self.ubah_ke_teks(tipe_kiri, keluaran)?;
+                    let _ = writeln!(keluaran, "  push %rax");
+                    let _ = writeln!(keluaran, "  push %rax");
+                    konteks.tumpukan += 2;
+                    let _ = writeln!(keluaran, "  mov %r8, %rax");
+                    self.ubah_ke_teks(tipe_kanan, keluaran)?;
                     let _ = writeln!(keluaran, "  mov %rax, %rsi");
+                    let _ = writeln!(keluaran, "  pop %rdi");
+                    let _ = writeln!(keluaran, "  add $8, %rsp");
+                    konteks.tumpukan -= 2;
                     let _ = writeln!(keluaran, "  call __svara_gabung_teks");
                     return Ok(Tipe::Teks);
                 }
@@ -961,15 +969,12 @@ impl Penghasil {
                         tipe_kiri.nama()
                     )));
                 }
-                self.dorong(konteks, keluaran);
-                let tipe_kanan = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
                 if tipe_kanan != Tipe::Bilangan {
                     return Err(galat(format!(
                         "operator aritmetika membutuhkan bilangan, ditemukan {}",
                         tipe_kanan.nama()
                     )));
                 }
-                self.tarik(konteks, keluaran);
                 let _ = writeln!(keluaran, "  add %rcx, %rax");
                 Ok(Tipe::Bilangan)
             }
@@ -1050,6 +1055,18 @@ impl Penghasil {
             return self.kompilasi_cetak(argumen, konteks, keluaran);
         }
 
+        if nama == "ke_teks" {
+            if argumen.len() != 1 {
+                return Err(galat(format!(
+                    "'ke_teks' pada backend natif M1 membutuhkan 1 argumen, diberikan {}",
+                    argumen.len()
+                )));
+            }
+            let tipe = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            self.ubah_ke_teks(tipe, keluaran)?;
+            return Ok(Tipe::Teks);
+        }
+
         if nama == "panjang" {
             if argumen.len() != 1 {
                 return Err(galat(format!(
@@ -1123,6 +1140,35 @@ impl Penghasil {
         konteks.tumpukan -= total;
 
         Ok(Tipe::Bilangan)
+    }
+
+    /// Ubah nilai di `%rax` menjadi teks di `%rax` bila perlu.
+    ///
+    /// Helper ini tidak boleh merusak `%r8`, karena pemanggil
+    /// `OperatorBiner::Tambah` menyimpan operand kanan di sana.
+    fn ubah_ke_teks(&mut self, tipe: Tipe, keluaran: &mut String) -> Result<(), Galat> {
+        match tipe {
+            Tipe::Teks => Ok(()),
+            Tipe::Bilangan => {
+                let _ = writeln!(keluaran, "  call __svara_bilangan_ke_teks");
+                Ok(())
+            }
+            Tipe::Logika => {
+                let label_salah = self.label_baru("logika_salah");
+                let label_selesai = self.label_baru("logika_teks");
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  jz {}", label_salah);
+                let _ = writeln!(keluaran, "  lea __svara_teks_benar(%rip), %rax");
+                let _ = writeln!(keluaran, "  jmp {}", label_selesai);
+                let _ = writeln!(keluaran, "{}:", label_salah);
+                let _ = writeln!(keluaran, "  lea __svara_teks_salah(%rip), %rax");
+                let _ = writeln!(keluaran, "{}:", label_selesai);
+                Ok(())
+            }
+            Tipe::Kosong => Err(galat(
+                "nilai kosong tidak bisa diubah menjadi teks pada backend natif M1",
+            )),
+        }
     }
 
     fn kompilasi_cetak(
@@ -1418,6 +1464,59 @@ __svara_gabung_teks:
   pop %rbx
   leave
   ret
+
+# Ubah bilangan bertanda di %rax menjadi teks [panjang][byte].
+__svara_bilangan_ke_teks:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  sub $32, %rsp
+  mov %rax, %r9
+  xor %r10d, %r10d
+  test %r9, %r9
+  jns .Lsvara_bilangan_ke_teks_format
+  mov $1, %r10d
+  neg %r9
+.Lsvara_bilangan_ke_teks_format:
+  lea 32(%rsp), %r12
+  mov %r12, %rsi
+  mov %r9, %rax
+  mov $10, %rcx
+.Lsvara_bilangan_ke_teks_loop:
+  xor %rdx, %rdx
+  div %rcx
+  add $48, %dl
+  dec %rsi
+  mov %dl, (%rsi)
+  test %rax, %rax
+  jnz .Lsvara_bilangan_ke_teks_loop
+  test %r10d, %r10d
+  jz .Lsvara_bilangan_ke_teks_copy
+  dec %rsi
+  movb $45, (%rsi)
+.Lsvara_bilangan_ke_teks_copy:
+  mov %rsi, %r13
+  mov %r12, %r14
+  sub %r13, %r14
+  lea 8(%r14), %rdi
+  call __svara_alokasi
+  mov %rax, %rbx
+  mov %r14, (%rax)
+  lea 8(%rax), %rdi
+  mov %r13, %rsi
+  mov %r14, %rcx
+  rep movsb
+  mov %rbx, %rax
+  add $32, %rsp
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
 "#
         .replace("PESAN_NOL_PANJANG", &PESAN_NOL.len().to_string())
         .replace("PESAN_LANGKAH_PANJANG", &PESAN_LANGKAH.len().to_string())
@@ -1454,6 +1553,14 @@ __svara_gabung_teks:
         let _ = writeln!(self.rodata, "__svara_benar:");
         let _ = writeln!(self.rodata, "  .byte 98, 101, 110, 97, 114");
         let _ = writeln!(self.rodata, "__svara_salah:");
+        let _ = writeln!(self.rodata, "  .byte 115, 97, 108, 97, 104");
+        let _ = writeln!(self.rodata, "  .align 8");
+        let _ = writeln!(self.rodata, "__svara_teks_benar:");
+        let _ = writeln!(self.rodata, "  .quad 5");
+        let _ = writeln!(self.rodata, "  .byte 98, 101, 110, 97, 114");
+        let _ = writeln!(self.rodata, "  .align 8");
+        let _ = writeln!(self.rodata, "__svara_teks_salah:");
+        let _ = writeln!(self.rodata, "  .quad 5");
         let _ = writeln!(self.rodata, "  .byte 115, 97, 108, 97, 104");
         let _ = writeln!(self.rodata, "__svara_pesan_nol:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan);

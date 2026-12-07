@@ -148,7 +148,9 @@ fn paritas_teks() {
          cetak(\"b\" >= \"a\", \"abc\" < \"abd\", \"ab\" < \"abc\", \"\" < \"a\")\n\
          variabel nama = \"Svara\"\n\
          cetak(nama, nama == \"Svara\", panjang(nama))\n\
-         cetak(\"Halo, \" + \"dunia\" + \"!\", panjang(\"a\" + \"bc\"))\n",
+         cetak(\"Halo, \" + \"dunia\" + \"!\", panjang(\"a\" + \"bc\"))\n\
+         cetak(ke_teks(42), ke_teks(-7), ke_teks(benar))\n\
+         cetak(\"hasil: \" + 42, 3 + \"x\", benar + \"!\")\n",
     );
 }
 

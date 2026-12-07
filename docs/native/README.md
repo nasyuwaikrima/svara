@@ -112,7 +112,7 @@ x86-64 untuk subset integer.
 - [x] `variabel`, `tetap`, `jika`, `selama`, `untuk`, `pilih`
 - [x] `untuk ... dalam rentang(...)`
 - [x] Fungsi dan rekursi (System V AMD64)
-- [x] Arena bump allocator statis dan penggabungan `teks + teks`
+- [x] Arena bump allocator statis, `ke_teks`, dan penggabungan teks campuran
 - [x] Test end-to-end: compile lalu jalankan biner hasil
 
 **Gate:** biner hasil berjalan tanpa interpreter dan tanpa runtime Svara.
