@@ -212,7 +212,7 @@ Aturan wajib untuk build yang dapat direproduksi:
 | Codegen x86-64 | Sebagian: subset integer M1 (`i64`, `logika`, teks statis) |
 | Emitter ELF | Belum (M1 memakai `as`/`ld`) |
 | Syscall | Sebagian: `write` dan `exit` |
-| Arena | Belum |
+| Arena | Sebagian: bump allocator statis 1 MiB untuk `teks + teks` |
 | Kompilator di Svara Core | Belum |
 
 Dokumen ini menjadi acuan implementasi. Setiap fitur yang selesai harus

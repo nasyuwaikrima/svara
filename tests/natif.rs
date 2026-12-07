@@ -373,6 +373,41 @@ fn cli_native_menolak_opsi_tanpa_nilai() {
 }
 
 #[test]
+fn biner_natif_menggabungkan_teks() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "gabung-teks",
+        "cetak(\"Halo, \" + \"dunia\" + \"!\")\n\
+         variabel nama = \"Svara\"\n\
+         cetak(nama + \" \" + \"Core\", panjang(nama + \"!!\"))\n\
+         cetak(\"\" + \"x\" + \"\")\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "Halo, dunia!\nSvara Core 7\nx\n");
+}
+
+#[test]
+fn biner_natif_menghentikan_arena_teks_yang_habis() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "arena-habis",
+        "variabel s = \"x\"\n\
+         untuk i dalam rentang(25) { s = s + s }\n\
+         cetak(s)\n",
+    );
+
+    assert_eq!(hasil.status.code(), Some(1));
+    assert!(teks(&hasil.stderr).contains("arena teks habis"));
+}
+
+#[test]
 fn biner_natif_memotong_pembagian_ke_arah_nol() {
     if lewati_tanpa_perkakas() {
         return;

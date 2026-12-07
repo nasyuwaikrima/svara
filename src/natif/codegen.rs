@@ -937,8 +937,43 @@ impl Penghasil {
                 let _ = writeln!(keluaran, "  movzbq %al, %rax");
                 Ok(Tipe::Logika)
             }
-            OperatorBiner::Tambah
-            | OperatorBiner::Kurang
+            OperatorBiner::Tambah => {
+                let tipe_kiri = self.kompilasi_ekspresi(kiri, konteks, keluaran)?;
+                if tipe_kiri == Tipe::Teks {
+                    self.dorong(konteks, keluaran);
+                    let tipe_kanan = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
+                    self.tarik(konteks, keluaran);
+                    if tipe_kanan != Tipe::Teks {
+                        return Err(galat(format!(
+                            "penggabungan teks natif M1 membutuhkan teks di kedua sisi, ditemukan teks dan {}",
+                            tipe_kanan.nama()
+                        )));
+                    }
+                    let _ = writeln!(keluaran, "  mov %rcx, %rdi");
+                    let _ = writeln!(keluaran, "  mov %rax, %rsi");
+                    let _ = writeln!(keluaran, "  call __svara_gabung_teks");
+                    return Ok(Tipe::Teks);
+                }
+
+                if tipe_kiri != Tipe::Bilangan {
+                    return Err(galat(format!(
+                        "operator aritmetika membutuhkan bilangan, ditemukan {}",
+                        tipe_kiri.nama()
+                    )));
+                }
+                self.dorong(konteks, keluaran);
+                let tipe_kanan = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
+                if tipe_kanan != Tipe::Bilangan {
+                    return Err(galat(format!(
+                        "operator aritmetika membutuhkan bilangan, ditemukan {}",
+                        tipe_kanan.nama()
+                    )));
+                }
+                self.tarik(konteks, keluaran);
+                let _ = writeln!(keluaran, "  add %rcx, %rax");
+                Ok(Tipe::Bilangan)
+            }
+            OperatorBiner::Kurang
             | OperatorBiner::Kali
             | OperatorBiner::Bagi
             | OperatorBiner::Modulo
@@ -961,9 +996,6 @@ impl Penghasil {
                 self.tarik(konteks, keluaran);
 
                 match operator {
-                    OperatorBiner::Tambah => {
-                        let _ = writeln!(keluaran, "  add %rcx, %rax");
-                    }
                     OperatorBiner::Kurang => {
                         let _ = writeln!(keluaran, "  sub %rax, %rcx");
                         let _ = writeln!(keluaran, "  mov %rcx, %rax");
@@ -1162,6 +1194,7 @@ impl Penghasil {
     fn emit_runtime(&mut self) {
         const PESAN_NOL: &str = "Galat Runtime: pembagian dengan nol\n";
         const PESAN_LANGKAH: &str = "Galat Runtime: langkah 'rentang' tidak boleh nol\n";
+        const PESAN_ARENA: &str = "Galat Runtime: arena teks habis\n";
 
         let runtime = r#"
 __svara_tulis:
@@ -1328,9 +1361,67 @@ __svara_galat_langkah:
   mov $60, %rax
   mov $1, %rdi
   syscall
+
+# Arena bump allocator. Ukuran selalu dibulatkan ke 8 byte.
+# Masukan: %rdi = ukuran. Keluaran: %rax = pointer.
+__svara_alokasi:
+  add $7, %rdi
+  and $-8, %rdi
+  lea __svara_arena_offset(%rip), %rcx
+  mov (%rcx), %rax
+  lea (%rax,%rdi), %rdx
+  cmp $1048576, %rdx
+  ja .Lsvara_arena_habis
+  mov %rdx, (%rcx)
+  lea __svara_arena(%rip), %rcx
+  add %rcx, %rax
+  ret
+.Lsvara_arena_habis:
+  lea __svara_pesan_arena(%rip), %rsi
+  mov $PESAN_ARENA_PANJANG, %edx
+  mov $1, %rax
+  mov $2, %rdi
+  syscall
+  mov $60, %rax
+  mov $1, %rdi
+  syscall
+
+# Gabungkan dua teks [panjang][byte]. Masukan: %rdi, %rsi.
+__svara_gabung_teks:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  mov %rdi, %rbx
+  mov %rsi, %r12
+  mov (%rbx), %r13
+  mov (%r12), %r14
+  lea 8(%r13,%r14), %rdi
+  call __svara_alokasi
+  mov %rax, %r8
+  mov %r13, %rcx
+  add %r14, %rcx
+  mov %rcx, (%rax)
+  lea 8(%rax), %rdi
+  lea 8(%rbx), %rsi
+  mov %r13, %rcx
+  rep movsb
+  lea 8(%r12), %rsi
+  mov %r14, %rcx
+  rep movsb
+  mov %r8, %rax
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
 "#
         .replace("PESAN_NOL_PANJANG", &PESAN_NOL.len().to_string())
-        .replace("PESAN_LANGKAH_PANJANG", &PESAN_LANGKAH.len().to_string());
+        .replace("PESAN_LANGKAH_PANJANG", &PESAN_LANGKAH.len().to_string())
+        .replace("PESAN_ARENA_PANJANG", &PESAN_ARENA.len().to_string());
 
         self.teks.push_str(&runtime);
 
@@ -1342,6 +1433,13 @@ __svara_galat_langkah:
             .join(", ");
 
         let byte_pesan_langkah = PESAN_LANGKAH
+            .as_bytes()
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let byte_pesan_arena = PESAN_ARENA
             .as_bytes()
             .iter()
             .map(|b| b.to_string())
@@ -1361,6 +1459,16 @@ __svara_galat_langkah:
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan);
         let _ = writeln!(self.rodata, "__svara_pesan_langkah:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_langkah);
+        let _ = writeln!(self.rodata, "__svara_pesan_arena:");
+        let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_arena);
+
+        let _ = writeln!(self.rodata, "  .section .bss");
+        let _ = writeln!(self.rodata, "  .align 16");
+        let _ = writeln!(self.rodata, "__svara_arena:");
+        let _ = writeln!(self.rodata, "  .skip 1048576");
+        let _ = writeln!(self.rodata, "  .align 8");
+        let _ = writeln!(self.rodata, "__svara_arena_offset:");
+        let _ = writeln!(self.rodata, "  .skip 8");
     }
 }
 

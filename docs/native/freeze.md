@@ -41,13 +41,13 @@ interpreter:
 | `selama` / perulangan | Ada | Ada | Rencana | Natif juga mendukung `untuk` C-style |
 | Fungsi dan rekursi | Ada | Ada | Rencana | Natif: maksimal 6 parameter bilangan |
 | Baca/tulis file | Ada (`svara:berkas`) | Belum | Rencana | Via syscall, bukan builtin Rust |
-| Alokasi memori | Tidak ada | Tidak ada | Wajib | Arena/allocator eksplisit |
+| Alokasi memori | Tidak ada | Sebagian | Wajib | Bump allocator 1 MiB untuk teks |
 | Pointer dan alamat | Tidak ada | Tidak ada | Wajib | `*T`, `&x`, `*p` |
 | Array panjang tetap | Sebagian (daftar dinamis) | Belum | Wajib | `[N]T` |
 | Struct | Tidak ada | Tidak ada | Wajib | Layout deterministik |
 | Tipe statis | Tidak ada | Sebagian | Wajib | Natif M1 memeriksa secara inline |
 | Syscall | Tidak ada | Sebagian | Wajib | Natif M1: `write`, `exit` |
-| Tanpa GC | Tidak (Rc/RefCell) | Ya (stack) | Wajib | Arena |
+| Tanpa GC | Tidak (Rc/RefCell) | Sebagian | Wajib | Arena bertambah, belum ada `bebas` |
 | Emitter biner | Tidak ada | Via `as`/`ld` | Wajib | ELF64 statis langsung |
 
 **Kesimpulan:** M1 membuktikan pipeline natif end-to-end, tetapi belum cukup

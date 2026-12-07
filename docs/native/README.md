@@ -112,6 +112,7 @@ x86-64 untuk subset integer.
 - [x] `variabel`, `tetap`, `jika`, `selama`, `untuk`, `pilih`
 - [x] `untuk ... dalam rentang(...)`
 - [x] Fungsi dan rekursi (System V AMD64)
+- [x] Arena bump allocator statis dan penggabungan `teks + teks`
 - [x] Test end-to-end: compile lalu jalankan biner hasil
 
 **Gate:** biner hasil berjalan tanpa interpreter dan tanpa runtime Svara.
@@ -137,10 +138,10 @@ dari gate M1.
 ### F2 — Backend sistem
 
 - [ ] Pointer, array, struct
-- [ ] Arena allocator
+- [ ] Arena allocator umum (bump allocator teks 1 MiB sudah ada)
 - [ ] Syscall `read`, `open`, `close`, `mmap` (`write` dan `exit` sudah dipakai M1)
 - [ ] Emitter ELF64 langsung (tanpa `as`/`ld` untuk rilis)
-- [ ] Runtime minimal: memory copy, string length (integer printing sudah ada di M1)
+- [x] Runtime minimal: memory copy, string length, integer printing
 
 **Gate:** kompilator dapat membaca file, menulis file, dan mengalokasikan
 memori tanpa `std` Rust.

@@ -905,6 +905,8 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - `cetak` untuk bilangan, logika, dan teks.
 - `panjang(teks)` serta perbandingan teks `==`, `!=`, `<`, `>`, `<=`, `>=`
   (berbasis byte UTF-8).
+- Penggabungan teks `teks + teks` melalui arena bump allocator statis 1 MiB di
+  `.bss`.
 - `fungsi utama()` sebagai titik masuk; nilai kembaliannya menjadi kode keluar.
 - Biner deterministik: dua kompilasi sumber yang sama menghasilkan byte identik
   pada mesin dan toolchain yang sama. Simbol dihapus dengan `ld -s` agar nama
@@ -927,6 +929,9 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Perbandingan lintas tipe (misalnya `1 == benar`) ditolak saat kompilasi.
   Interpreter dinamis menganggap nilai bertipe berbeda tidak sama; Core memilih
   galat tipe agar tidak ada perbandingan yang diam-diam salah.
+- Arena teks berukuran tetap 1 MiB, hanya bertambah, dan tidak memiliki
+  `bebas`. Penggabungan yang melebihi arena menghentikan program dengan kode
+  keluar `1`. Penggabungan hanya mendukung `teks + teks`.
 - `as` dan `ld` masih dibutuhkan saat kompilasi. Emitter ELF langsung adalah
   target F2.
 

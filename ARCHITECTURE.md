@@ -150,6 +150,8 @@ oleh REPL.
   menyimpan nilai sementara di stack, bukan di register kalang.
 - Biner natif M1 hanya memakai syscall `write` dan `exit`; tidak ada libc,
   alokator, atau runtime bersama yang ditautkan.
+- Teks dinamis dialokasikan dari arena bump 1 MiB di `.bss`. Arena tidak
+  memiliki `bebas`, sehingga konsumsi memori bertambah monoton selama proses.
 - Nama berkas objek sementara selalu `program.o` di dalam folder unik, dan
   `ld -s` menghapus tabel simbol. Dengan begitu nama acak atau path build tidak
   ikut tertanam dan biner tetap deterministik.
