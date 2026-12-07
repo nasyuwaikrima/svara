@@ -535,19 +535,31 @@ impl Penghasil {
                 iterable,
                 blok,
             } => {
+                let adalah_rentang = matches!(
+                    iterable,
+                    Ekspresi::PanggilFungsi { nama, .. } if nama == "rentang"
+                );
+                if !adalah_rentang {
+                    self.kompilasi_untuk_daftar(
+                        nama,
+                        nama_indeks.as_deref(),
+                        iterable,
+                        blok,
+                        konteks,
+                        keluaran,
+                    )?;
+                    return Ok(());
+                }
+
                 if nama_indeks.is_some() {
                     return Err(galat(
-                        "'untuk ... dalam' dengan indeks belum didukung backend natif M1",
+                        "'untuk ... dalam rentang(...)' dengan indeks belum didukung backend natif M1",
                     ));
                 }
 
                 let argumen = match iterable {
                     Ekspresi::PanggilFungsi { nama, argumen } if nama == "rentang" => argumen,
-                    _ => {
-                        return Err(galat(
-                            "backend natif M1 hanya mendukung 'untuk ... dalam rentang(...)'",
-                        ));
-                    }
+                    _ => unreachable!("iterable 'rentang' sudah diperiksa"),
                 };
 
                 if argumen.is_empty() || argumen.len() > 3 {
@@ -1416,6 +1428,102 @@ impl Penghasil {
         konteks.tumpukan -= 2;
         let _ = writeln!(keluaran, "  call __svara_alamat_indeks");
         let _ = writeln!(keluaran, "  mov %r8, (%rax)");
+        Ok(())
+    }
+
+    /// Iterasi `untuk ... dalam daftar` dengan snapshot, agar mutasi daftar di
+    /// dalam badan perulangan tidak memengaruhi urutan iterasi (sama seperti
+    /// interpreter).
+    fn kompilasi_untuk_daftar(
+        &mut self,
+        nama: &str,
+        nama_indeks: Option<&str>,
+        iterable: &Ekspresi,
+        blok: &[Pernyataan],
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<(), Galat> {
+        konteks.lingkup.push(HashSet::new());
+
+        let slot_daftar = konteks.ambil_slot();
+        let slot_panjang = konteks.ambil_slot();
+        let slot_indeks = konteks.ambil_slot();
+
+        let tipe = self.kompilasi_ekspresi(iterable, konteks, keluaran)?;
+        if tipe != Tipe::Daftar {
+            return Err(galat(format!(
+                "'untuk ... dalam' natif M1 hanya mendukung rentang atau daftar, ditemukan {}",
+                tipe.nama()
+            )));
+        }
+        let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_daftar));
+
+        let _ = writeln!(keluaran, "  mov (%rax), %rcx");
+        let _ = writeln!(keluaran, "  mov %rcx, {}(%rbp)", alamat_slot(slot_panjang));
+        let _ = writeln!(keluaran, "  lea 8(,%rcx,8), %rdi");
+        let _ = writeln!(keluaran, "  call __svara_alokasi");
+        let _ = writeln!(keluaran, "  mov %rax, %rdi");
+        let _ = writeln!(keluaran, "  mov {}(%rbp), %rsi", alamat_slot(slot_daftar));
+        let _ = writeln!(keluaran, "  mov {}(%rbp), %rcx", alamat_slot(slot_panjang));
+        let _ = writeln!(keluaran, "  inc %rcx");
+        let _ = writeln!(keluaran, "  rep movsq");
+        let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_daftar));
+
+        let _ = writeln!(keluaran, "  mov $0, %rax");
+        let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_indeks));
+
+        konteks.deklarasikan(nama, Tipe::Bilangan)?;
+        let slot_nilai = konteks
+            .cari_slot(nama)
+            .expect("variabel perulangan baru saja dideklarasikan")
+            .indeks;
+
+        let slot_indeks_terlihat = match nama_indeks {
+            Some(nama_indeks) => {
+                konteks.deklarasikan(nama_indeks, Tipe::Bilangan)?;
+                Some(
+                    konteks
+                        .cari_slot(nama_indeks)
+                        .expect("variabel indeks baru saja dideklarasikan")
+                        .indeks,
+                )
+            }
+            None => None,
+        };
+
+        let label_mulai = self.label_baru("daftar");
+        let label_langkah = self.label_baru("daftar_langkah");
+        let label_akhir = self.label_baru("daftar_akhir");
+
+        let _ = writeln!(keluaran, "{}:", label_mulai);
+        let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_indeks));
+        let _ = writeln!(keluaran, "  mov {}(%rbp), %rcx", alamat_slot(slot_daftar));
+        let _ = writeln!(keluaran, "  cmp (%rcx), %rax");
+        let _ = writeln!(keluaran, "  jge {}", label_akhir);
+        let _ = writeln!(keluaran, "  mov 8(%rcx,%rax,8), %rdx");
+        let _ = writeln!(keluaran, "  mov %rdx, {}(%rbp)", alamat_slot(slot_nilai));
+        if let Some(slot_indeks_terlihat) = slot_indeks_terlihat {
+            let _ = writeln!(
+                keluaran,
+                "  mov %rax, {}(%rbp)",
+                alamat_slot(slot_indeks_terlihat)
+            );
+        }
+
+        konteks
+            .perulangan
+            .push((label_langkah.clone(), label_akhir.clone()));
+        self.kompilasi_blok(blok, konteks, keluaran, true)?;
+        konteks.perulangan.pop();
+
+        let _ = writeln!(keluaran, "{}:", label_langkah);
+        let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_indeks));
+        let _ = writeln!(keluaran, "  inc %rax");
+        let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_indeks));
+        let _ = writeln!(keluaran, "  jmp {}", label_mulai);
+        let _ = writeln!(keluaran, "{}:", label_akhir);
+
+        konteks.lingkup.pop();
         Ok(())
     }
 

@@ -183,7 +183,17 @@ fn paritas_daftar_bilangan() {
          cetak(buat()[1], panjang(buat()))\n\
          fungsi ubah(d) { d[0] = 99 }\n\
          ubah(a)\n\
-         cetak(a)\n",
+         cetak(a)\n\
+         untuk x dalam [10, 20, 30] { cetak(x) }\n\
+         variabel jumlah_indeks = 0\n\
+         untuk i, y dalam a { jumlah_indeks = jumlah_indeks + i + y }\n\
+         cetak(jumlah_indeks)\n\
+         variabel d = [1, 2, 3]\n\
+         untuk z dalam d {\n\
+             jika z == 1 { d[1] = 99 }\n\
+             cetak(z)\n\
+         }\n\
+         cetak(d)\n",
     );
 }
 

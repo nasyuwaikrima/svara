@@ -902,7 +902,8 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Aritmetika `i64`: `+ - * / % **`, negasi, dan pembagian bulat.
 - Perbandingan serta logika `dan`, `atau`, `tidak`.
 - `jika`/`selainnya`, `selama`, `untuk`, `pilih`, `hentikan`, dan `lanjut`.
-- `untuk ... dalam rentang(...)` dengan langkah positif, negatif, atau bawaan.
+- `untuk ... dalam rentang(...)` dengan langkah positif, negatif, atau bawaan,
+  serta `untuk ... dalam daftar` (dengan snapshot dan indeks opsional).
 - Fungsi dengan maksimal 6 parameter `bilangan`, `logika`, `teks`, atau
   `daftar` serta rekursi (System V AMD64); tipe parameter disimpulkan dari
   argumen dan tipe kembali dari `kembali`.
@@ -911,8 +912,9 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
   (berbasis byte UTF-8).
 - Penggabungan teks dengan nilai `teks`, `bilangan`, atau `logika` melalui
   konversi `ke_teks` dan arena bump allocator statis 1 MiB di `.bss`.
-- Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis, dan indeks
-  negatif; `cetak` menampilkan `[...]` seperti interpreter.
+- Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis, indeks
+  negatif, dan iterasi `untuk ... dalam`; `cetak` menampilkan `[...]` seperti
+  interpreter.
 - `fungsi utama()` sebagai titik masuk; nilai kembaliannya menjadi kode keluar.
 - Biner deterministik: dua kompilasi sumber yang sama menghasilkan byte identik
   pada mesin dan toolchain yang sama. Simbol dihapus dengan `ld -s` agar nama
@@ -922,7 +924,8 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 
 - Daftar hanya mendukung elemen `bilangan`; daftar campuran ditolak. Kamus,
   closure, `coba`/`tangkap`, `impor`, dan `untuk ... dalam` selain
-  `rentang(...)` juga ditolak dengan galat kompilasi yang jelas.
+  `rentang(...)`/daftar bilangan juga ditolak dengan galat kompilasi yang
+  jelas.
 - Parameter fungsi tidak dianotasi; tipenya disimpulkan dari semua titik
   pemanggilan dan harus konsisten. Nilai kembali juga disimpulkan dan boleh
   `bilangan`, `logika`, `teks`, atau `daftar`. Fungsi yang saling memanggil

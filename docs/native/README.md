@@ -111,7 +111,7 @@ x86-64 untuk subset integer.
 - [x] Inferensi tanda tangan fungsi: parameter dan tipe kembali
 - [x] Codegen `cetak(i64)`, aritmetika, perbandingan
 - [x] `variabel`, `tetap`, `jika`, `selama`, `untuk`, `pilih`
-- [x] `untuk ... dalam rentang(...)`
+- [x] `untuk ... dalam rentang(...)` dan `untuk ... dalam daftar`
 - [x] Fungsi dan rekursi (System V AMD64)
 - [x] Arena bump allocator statis, `ke_teks`, dan penggabungan teks campuran
 - [x] Daftar bilangan di arena: literal, indeks baca/tulis, indeks negatif, `panjang`

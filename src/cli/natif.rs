@@ -104,7 +104,8 @@ fn cetak_bantuan() {
          \x20 -h, --help             Tampilkan bantuan ini\n\
          \n\
          Didukung M1: variabel, aritmetika i64, perbandingan dan logika,\n\
-         jika/selainnya, selama, untuk, untuk ... dalam rentang, pilih, fungsi,\n\
+         jika/selainnya, selama, untuk, untuk ... dalam rentang/daftar, pilih,\n\
+         fungsi,\n\
          rekursi, cetak, panjang, perbandingan teks, ke_teks, penggabungan\n\
          teks dengan bilangan/logika, serta daftar bilangan dengan indeks dan\n\
          panjang. Kamus, closure, serta coba/tangkap belum didukung.\n\

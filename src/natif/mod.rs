@@ -11,7 +11,7 @@
 //!   argumen dan `kembali` (`bilangan`, `logika`, `teks`, atau `daftar`);
 //! - `cetak` mendukung bilangan, logika, teks, dan daftar bilangan;
 //! - daftar bilangan `[...]` dialokasikan di arena dan mendukung indeks
-//!   (termasuk negatif) serta `panjang`;
+//!   (termasuk negatif), `panjang`, serta iterasi `untuk ... dalam`;
 //! - kontrol alur: `jika`, `selama`, `untuk`, `hentikan`, `lanjut`;
 //! - operator aritmetika, perbandingan, logika, dan `**` bilangan bulat.
 //!
