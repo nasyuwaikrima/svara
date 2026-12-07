@@ -3,6 +3,41 @@
 Semua perubahan penting pada Svara dicatat di berkas ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [0.6.0] - 2026-12-07
+
+Rilis ini memperluas backend natif M1: tanda tangan fungsi disimpulkan,
+teks dapat dikonversi dan digabung, `pilih` serta `rentang` didukung, dan
+daftar bilangan dapat dibaca, diubah, dicetak, serta diiterasi. Semua nilai
+dinamis memakai arena statis 1 MiB tanpa menambah dependensi Rust.
+
+### Ditambahkan
+
+- Inferensi tanda tangan fungsi: tipe parameter disimpulkan dari argumen dan
+  tipe kembali dari `kembali` (`bilangan`, `logika`, `teks`, atau `daftar`),
+  termasuk fungsi yang saling memanggil.
+- `panjang(teks)` dan perbandingan teks `==`/`!=`/`<`/`>`/`<=`/`>=`.
+- `ke_teks(...)` dan penggabungan teks dengan `teks`, `bilangan`, atau
+  `logika` melalui arena bump allocator statis 1 MiB di `.bss`.
+- `pilih`/`kasus`/`selainnya` pada backend natif.
+- `untuk ... dalam rentang(...)` dengan langkah positif, negatif, atau
+  bawaan; langkah nol menghentikan biner dengan kode keluar `1`.
+- Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis (termasuk
+  indeks negatif), `cetak` bergaya `[1, 2, 3]`, dan `untuk ... dalam daftar`
+  dengan snapshot serta indeks opsional.
+- Folder keluaran `-o` dibuat otomatis bila belum ada.
+- Galat runtime yang jelas untuk indeks daftar di luar batas.
+
+### Diubah
+
+- Dokumentasi M1 menjelaskan semantik integer, tipe yang disimpulkan, dan
+  batasan daftar bilangan.
+- Test bertambah menjadi 30 test natif dan 7 test paritas interpreter/natif.
+
+### Catatan
+
+- Backend masih memakai `as`/`ld`. Emitter ELF langsung dan self-hosting
+  ditargetkan pada fase F2–F4 di `docs/native/`.
+
 ## [0.5.0] - 2026-12-07
 
 Rilis ini menghadirkan jalur kompilasi natif pertama tanpa menambah
@@ -13,24 +48,12 @@ dependensi Rust. Interpreter tetap menjadi jalur utama dan paling lengkap.
 - Perintah `svara native` (alias `natif`) yang mengompilasi subset integer
   menjadi ELF64 statis x86-64 melalui assembly dan GNU `as`/`ld`.
 - Dukungan natif M1: `variabel`, `tetap`, aritmetika `i64`, perbandingan,
-  logika, `jika`, `selama`, `untuk`, `pilih`, `hentikan`, `lanjut`, fungsi
-  maksimal enam parameter, rekursi, `cetak` bilangan/logika/teks,
-  `panjang(teks)`, perbandingan teks `==`/`!=`/`<`/`>`/`<=`/`>=`,
-  penggabungan teks dengan `teks`/`bilangan`/`logika`, `ke_teks(...)`, dan
-  daftar bilangan `[...]` dengan indeks baca/tulis (termasuk negatif) serta
-  `panjang`, semuanya melalui arena bump allocator statis 1 MiB. Tipe
-  parameter dan tipe kembali fungsi disimpulkan (`bilangan`, `logika`,
-  `teks`, atau `daftar`) dari argumen dan `kembali`; `fungsi utama()` menjadi
-  titik masuk.
+  logika, `jika`, `selama`, `untuk`, `hentikan`, `lanjut`, fungsi maksimal
+  enam parameter, rekursi, `cetak` bilangan/logika/teks, dan `fungsi utama()`
+  sebagai titik masuk.
 - Opsi `--simpan-asm` untuk menyimpan assembly perantara.
-- Galat kompilasi yang jelas untuk fitur di luar subset: kamus, closure,
-  `coba`/`tangkap`, `impor`, dan `untuk ... dalam` selain `rentang(...)` atau
-  daftar bilangan.
-- `untuk ... dalam rentang(...)` dan daftar bilangan (snapshot, indeks
-  opsional), termasuk langkah negatif; langkah nol
-  menghentikan biner dengan kode keluar `1`.
-- Biner natif deterministik: dua kompilasi sumber yang sama menghasilkan byte
-  identik; nama objek sementara dibuat tetap dan simbol dihapus dengan `ld -s`.
+- Galat kompilasi yang jelas untuk fitur di luar subset: daftar, kamus,
+  indeks, closure, `coba`/`tangkap`, `impor`, `pilih`, dan `untuk ... dalam`.
 - Pengaman runtime pembagian dengan nol dengan kode keluar `1`.
 - Contoh `examples/natif.svr` dan test end-to-end `tests/natif.rs`.
 

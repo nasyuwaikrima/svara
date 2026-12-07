@@ -130,7 +130,7 @@ Perbandingan lintas tipe juga ditolak saat kompilasi. Interpreter dinamis
 menganggap `1 == benar` sebagai salah karena tipe runtime berbeda; Core
 memilih galat tipe eksplisit.
 
-Status per 0.5.0: gate terpenuhi untuk subset integer. Biner hasil adalah ELF64
+Status per 0.6.0: gate terpenuhi untuk subset integer dan daftar bilangan. Biner hasil adalah ELF64
 statis yang hanya memakai syscall `write` dan `exit`. Kompilasi juga
 deterministik: dua kompilasi sumber yang sama menghasilkan byte identik pada
 mesin dan versi `as`/`ld` yang sama. Namun kompilasi masih memakai GNU `as` dan

@@ -19,14 +19,14 @@ Halo, dunia!
 
 ## Status
 
-- Versi: **0.5.0**
+- Versi: **0.6.0**
 - Model eksekusi: interpreter tree-walking + backend natif M1 (subset integer)
 - Tipe: dinamis di interpreter; statis terbatas (`bilangan`, `logika`, `teks`)
   di backend natif
 - Lisensi: MIT
 
 > **Status jujur:** interpreter tetap jalur utama dan paling lengkap. Sejak
-> 0.5.0, `svara native` sudah menghasilkan ELF64 statis untuk subset integer,
+> 0.6.0, `svara native` sudah menghasilkan ELF64 statis untuk subset integer,
 > tetapi masih memakai GNU `as`/`ld` sebagai perakit dan penaut. Svara belum
 > self-hosting. Peta jalannya ada di
 > [docs/native/README.md](docs/native/README.md).
@@ -755,7 +755,7 @@ Di REPL, ekspresi langsung ditampilkan hasilnya dan state tersimpan antar baris:
 
 ```text
 $ svara repl
-Svara 0.5.0 — REPL interaktif
+Svara 0.6.0 — REPL interaktif
 
 svara> 1 + 2
 3

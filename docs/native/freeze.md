@@ -34,7 +34,7 @@ Kompilator yang ditulis di Svara Core harus mampu mengekspresikan dirinya
 sendiri. Kemampuan minimum yang harus tersedia **di Core**, bukan di
 interpreter:
 
-| Kemampuan | Interpreter 0.5.0 | Natif M1 | Core v0 | Catatan |
+| Kemampuan | Interpreter 0.6.0 | Natif M1 | Core v0 | Catatan |
 |-----------|-------------------|----------|---------|---------|
 | Variabel dan konstanta | Ada | Ada | Rencana | Natif: `bilangan`/`logika`/`teks` |
 | `jika` / `selainnya` | Ada | Ada | Rencana | Sama |
