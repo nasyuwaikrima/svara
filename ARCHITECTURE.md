@@ -46,35 +46,45 @@ main.rs
                           └── util
 ```
 
-## Backend Natif (Direncanakan)
+## Backend Natif (M1)
 
-Lapisan native belum ada di kode. Rencananya adalah pipeline terpisah dari
-evaluator:
+Sejak 0.5.0 tersedia pipeline natif terpisah dari evaluator:
 
 ```text
-sumber .svr (Svara Core)
+sumber .svr
    │
    ▼
-Lexer ──► Parser ──► Type Checker ──► IR ──► Codegen x86-64
-                                              │
-                                              ▼
-                                        ELF64 statis
+Lexer ──► Parser ──► Vec<Pernyataan>
+                          │
+                          ▼
+                    natif::codegen  (subset integer)
+                          │
+                          ▼
+                    assembly x86-64
+                          │
+                          ▼
+                    as + ld ──► ELF64 statis
 ```
 
-Interpreter tetap dipertahankan sebagai jalur skrip dinamis. Svara Core adalah
-subset statis yang lebih kecil, dengan pointer, array, struct, arena allocator,
-dan syscall. Spesifikasi dan gerbang penerimaannya ada di
+M1 belum memakai IR atau type checker terpisah: pemeriksaan tipe dilakukan
+inline saat codegen, dan AST langsung diterjemahkan ke assembly. Ini keputusan
+sadar untuk milestone pertama; IR dan emitter ELF menyusul di F2.
+
+Interpreter tetap jalur skrip dinamis. Svara Core adalah subset statis yang
+lebih kecil, dengan pointer, array, struct, arena allocator, dan syscall penuh.
+Spesifikasi dan gerbang penerimaannya ada di
 [`docs/native/`](docs/native/README.md).
 
-Aturan penting: modul native tidak boleh bergantung pada `runtime::nilai`,
-`runtime::evaluator`, atau `Rc<RefCell<...>>`. Sebaliknya, evaluator tidak
-boleh bergantung pada code generator.
+Aturan penting: `natif` hanya bergantung pada `bahasa::ast`, `diagnostik`, dan
+`mesin` (untuk parsing), bukan pada `runtime::nilai`, `runtime::evaluator`,
+atau `Rc<RefCell<...>>`. Sebaliknya, evaluator tidak boleh bergantung pada code
+generator.
 
 ## Tanggung Jawab Modul
 
 | Modul | Tanggung jawab |
 |-------|----------------|
-| `cli` | Parsing argumen, mode berkas/stdin/REPL, `eval`, `check`, `run`, `init`, `uji`, `install`, dan diagnostik |
+| `cli` | Parsing argumen, mode berkas/stdin/REPL, `eval`, `check`, `run`, `native`, `init`, `uji`, `install`, dan diagnostik |
 | `mesin` | Fasad pipeline: tokenisasi, parsing, eksekusi, state persisten, argumen program, mode uji |
 | `bahasa::token` | Enum token dan posisi baris/kolom |
 | `bahasa::lexer` | Sumber teks menjadi token |
@@ -85,7 +95,8 @@ boleh bergantung pada code generator.
 | `runtime::lingkungan` | Tumpukan scope berbasis `Rc`, deklarasi, pencarian, mutasi |
 | `runtime::evaluator` | Eksekusi AST, kontrol alur, pemanggilan fungsi, impor, fungsi tingkat tinggi, mode uji |
 | `runtime::bawaan` | Registri fungsi bawaan dan modul `svara:*` |
-| `diagnostik` | Galat berposisi dan format cuplikan sumber |
+| `natif` | Kompilasi subset integer ke assembly x86-64 dan ELF64 statis melalui `as`/`ld` |
+| `diagnostik` | Galat berposisi, galat kompilasi, dan format cuplikan sumber |
 
 ## Alur Data
 
@@ -133,6 +144,16 @@ oleh REPL.
   berikutnya.
 - Koleksi bersiklus dibatasi saat representasi dan penyalinan untuk mencegah
   rekursi tak terbatas.
+- Backend natif hanya menerima AST dari `bahasa::ast`; ia tidak boleh menyentuh
+  `runtime::nilai` atau `runtime::evaluator`.
+- Setiap fungsi natif menjaga `%rsp` selaras 16 byte sebelum `call` dan
+  menyimpan nilai sementara di stack, bukan di register kalang.
+- Biner natif M1 hanya memakai syscall `write` dan `exit`; tidak ada libc,
+  alokator, atau runtime bersama yang ditautkan.
+- Konstruksi di luar subset M1 harus ditolak dengan `Galat::kompilasi`, bukan
+  diterjemahkan diam-diam dengan semantik berbeda.
+- Pembagian atau modulo dengan nol menghentikan biner hasil dengan pesan galat
+  dan kode keluar `1`.
 
 ## Fungsi dan Closure
 

@@ -3,6 +3,35 @@
 Semua perubahan penting pada Svara dicatat di berkas ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [0.5.0] - 2026-12-07
+
+Rilis ini menghadirkan jalur kompilasi natif pertama tanpa menambah
+dependensi Rust. Interpreter tetap menjadi jalur utama dan paling lengkap.
+
+### Ditambahkan
+
+- Perintah `svara native` (alias `natif`) yang mengompilasi subset integer
+  menjadi ELF64 statis x86-64 melalui assembly dan GNU `as`/`ld`.
+- Dukungan natif M1: `variabel`, `tetap`, aritmetika `i64`, perbandingan,
+  logika, `jika`, `selama`, `untuk`, `hentikan`, `lanjut`, fungsi maksimal
+  enam parameter, rekursi, `cetak` bilangan/logika/teks, dan `fungsi utama()`
+  sebagai titik masuk.
+- Opsi `--simpan-asm` untuk menyimpan assembly perantara.
+- Galat kompilasi yang jelas untuk fitur di luar subset: daftar, kamus,
+  indeks, closure, `coba`/`tangkap`, `impor`, `pilih`, dan `untuk ... dalam`.
+- Pengaman runtime pembagian dengan nol dengan kode keluar `1`.
+- Contoh `examples/natif.svr` dan test end-to-end `tests/natif.rs`.
+
+### Diubah
+
+- `JenisGalat` memiliki varian baru `Kompilasi`.
+- Dokumentasi status membedakan interpreter dinamis dari backend natif M1.
+
+### Catatan
+
+- Backend masih memakai `as`/`ld`. Emitter ELF langsung dan self-hosting
+  ditargetkan pada fase F2–F4 di `docs/native/`.
+
 ## [0.4.0] - 2026-12-06
 
 Rilis ini memperluas bahasa, pustaka bawaan, dan CLI secara besar-besaran

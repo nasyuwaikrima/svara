@@ -467,7 +467,7 @@ fn cli_versi_bantuan_dan_stdin() {
         .output()
         .expect("gagal menjalankan --version");
     assert!(versi.status.success());
-    assert!(teks(&versi.stdout).contains("Svara 0.4.0"));
+    assert!(teks(&versi.stdout).contains(&format!("Svara {}", env!("CARGO_PKG_VERSION"))));
 
     let bantuan = Command::new(env!("CARGO_BIN_EXE_svara"))
         .arg("--help")
@@ -1393,7 +1393,7 @@ fn cli_install_menyalin_biner() {
         .output()
         .expect("gagal menjalankan biner hasil install");
     assert!(versi.status.success());
-    assert!(teks(&versi.stdout).contains("Svara 0.4.0"));
+    assert!(teks(&versi.stdout).contains(&format!("Svara {}", env!("CARGO_PKG_VERSION"))));
 
     let _ = fs::remove_dir_all(&folder);
 }

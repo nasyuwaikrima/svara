@@ -34,33 +34,34 @@ Kompilator yang ditulis di Svara Core harus mampu mengekspresikan dirinya
 sendiri. Kemampuan minimum yang harus tersedia **di Core**, bukan di
 interpreter:
 
-| Kemampuan | Interpreter 0.4.0 | Core v0 | Catatan |
-|-----------|-------------------|---------|---------|
-| Variabel dan konstanta | Ada | Rencana | Perlu anotasi tipe |
-| `jika` / `selainnya` | Ada | Rencana | Sama |
-| `selama` / perulangan | Ada | Rencana | Sama |
-| Fungsi dan rekursi | Ada | Rencana | Perlu tipe parameter/return |
-| Baca/tulis file | Ada (`svara:berkas`) | Rencana | Via syscall, bukan builtin Rust |
-| Alokasi memori | Tidak ada | Wajib | Arena/allocator eksplisit |
-| Pointer dan alamat | Tidak ada | Wajib | `*T`, `&x`, `*p` |
-| Array panjang tetap | Sebagian (daftar dinamis) | Wajib | `[N]T` |
-| Struct | Tidak ada | Wajib | Layout deterministik |
-| Tipe statis | Tidak ada | Wajib | `i64`, `u8`, `bool`, pointer |
-| Syscall | Tidak ada | Wajib | Linux x86-64 |
-| Tanpa GC | Tidak (Rc/RefCell) | Wajib | Arena |
-| Emitter biner | Tidak ada | Wajib | ELF64 statis |
+| Kemampuan | Interpreter 0.5.0 | Natif M1 | Core v0 | Catatan |
+|-----------|-------------------|----------|---------|---------|
+| Variabel dan konstanta | Ada | Ada | Rencana | Natif: `bilangan`/`logika`/`teks` |
+| `jika` / `selainnya` | Ada | Ada | Rencana | Sama |
+| `selama` / perulangan | Ada | Ada | Rencana | Natif juga mendukung `untuk` C-style |
+| Fungsi dan rekursi | Ada | Ada | Rencana | Natif: maksimal 6 parameter bilangan |
+| Baca/tulis file | Ada (`svara:berkas`) | Belum | Rencana | Via syscall, bukan builtin Rust |
+| Alokasi memori | Tidak ada | Tidak ada | Wajib | Arena/allocator eksplisit |
+| Pointer dan alamat | Tidak ada | Tidak ada | Wajib | `*T`, `&x`, `*p` |
+| Array panjang tetap | Sebagian (daftar dinamis) | Belum | Wajib | `[N]T` |
+| Struct | Tidak ada | Tidak ada | Wajib | Layout deterministik |
+| Tipe statis | Tidak ada | Sebagian | Wajib | Natif M1 memeriksa secara inline |
+| Syscall | Tidak ada | Sebagian | Wajib | Natif M1: `write`, `exit` |
+| Tanpa GC | Tidak (Rc/RefCell) | Ya (stack) | Wajib | Arena |
+| Emitter biner | Tidak ada | Via `as`/`ld` | Wajib | ELF64 statis langsung |
 
-**Kesimpulan:** Stage 1 pada brief awal belum terpenuhi. Empat baris terakhir
-adalah blocker utama dan harus dikerjakan lebih dulu.
+**Kesimpulan:** M1 membuktikan pipeline natif end-to-end, tetapi belum cukup
+untuk menulis kompilator. Pointer, array, struct, arena, syscall lengkap, dan
+emitter ELF langsung tetap menjadi blocker F2 sebelum porting F3.
 
 ---
 
 ## 3. Urutan kerja yang dibekukan
 
 ```text
-1. Spesifikasi Core dan kontrak CLI native   [sedang berjalan]
+1. Spesifikasi Core dan kontrak CLI native   [selesai 0.5.0]
 2. Type annotation + typed AST               [berikutnya]
-3. IR + codegen integer subset               [F1]
+3. IR + codegen integer subset               [codegen M1 selesai; IR belum]
 4. Pointer/array/struct/arena/syscall        [F2]
 5. Porting lexer/parser/typechecker/codegen  [F3]
 6. Bootstrap gen1/gen2/gen3                  [F4]

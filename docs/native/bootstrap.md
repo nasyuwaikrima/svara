@@ -52,8 +52,11 @@ cargo run --release -- native compiler_native/utama.svr -o build/native/svarac-g
   build/native/svarac-gen3
 ```
 
-Perintah `native` dan tanda tangan CLI di atas adalah target F1. Sebelum F1
-selesai, langkah 1 akan gagal dengan pesan yang jelas.
+Perintah `native` sudah tersedia sejak 0.5.0 untuk subset integer, tetapi langkah
+bootstrap di atas belum bisa dijalankan penuh: `compiler_native/utama.svr` belum
+ada, dan backend belum mendukung pointer, struct, array, arena, serta syscall
+yang dibutuhkan kompilator. Langkah 1 baru akan berhasil setelah F2 dan F3
+selesai.
 
 ---
 

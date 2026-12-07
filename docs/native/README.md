@@ -15,20 +15,21 @@ menetapkan gerbang yang harus dilewati sebelum self-hosting diklaim berhasil.
 
 | Area | Kondisi saat ini | Dibutuhkan untuk self-hosting |
 |------|------------------|-------------------------------|
-| Model eksekusi | Interpreter AST `runtime/evaluator.rs` | Code generator + objek/ELF natif |
-| Tipe nilai | Dinamis `Nilai` (`angka`, `teks`, `daftar`, `kamus`, `fungsi`) | Tipe statis dasar: `i64`, `u8`, `bool`, pointer, array, struct |
-| Memori | `Rc<RefCell<...>>` + `HashMap` | Model memori eksplisit/arena tanpa GC |
-| String | `Rc<str>` dinamis | Buffer byte + panjang, alokasi eksplisit |
+| Model eksekusi | Interpreter AST `runtime/evaluator.rs` + backend natif M1 `natif/` | Code generator + objek/ELF natif penuh |
+| Tipe nilai | Dinamis di interpreter; natif M1: `bilangan`, `logika`, `teks` | Tipe statis dasar: `i64`, `u8`, `bool`, pointer, array, struct |
+| Memori | `Rc<RefCell<...>>` + `HashMap`; natif M1: stack + `i64` | Model memori eksplisit/arena tanpa GC |
+| String | `Rc<str>` dinamis; natif M1: pointer ke blok panjang+byte | Buffer byte + panjang, alokasi eksplisit |
 | Koleksi | `Vec`/`HashMap` Rust | Vektor/arena yang ditulis di Svara Core |
 | I/O | Builtin Rust | Syscall atau runtime minimal |
-| Backend | Tidak ada | x86-64 (target awal) + emitter objek/ELF |
-| ABI | Tidak relevan | System V AMD64, stack alignment 16 byte |
+| Backend | Assembly x86-64 lewat `as`/`ld` (M1) | x86-64 + emitter ELF langsung |
+| ABI | System V AMD64 diterapkan pada M1 | System V AMD64, stack alignment 16 byte |
 | Bootstrap | Tidak ada | gen1 → gen2 → gen3, hash gen2 == gen3 |
-| Determinisme | Tidak dijamin | Build reproducible, tanpa timestamp/path absolut |
+| Determinisme | Belum diverifikasi untuk biner natif | Build reproducible, tanpa timestamp/path absolut |
 
 **Kesimpulan audit:** tahap awal yang benar bukan "porting kompilator", tetapi
-**membuat backend natif di Rust untuk subset bahasa yang terdefinisi**. Tanpa
-itu, tidak ada `svarac` yang bisa dipakai untuk bootstrap.
+**membuat backend natif di Rust untuk subset bahasa yang terdefinisi**. Milestone
+M1 sudah menghasilkan ELF64 statis untuk subset integer; pekerjaan berikutnya
+adalah F2 (pointer, arena, syscall, emitter ELF) sebelum bootstrap dapat dimulai.
 
 ---
 
@@ -44,7 +45,7 @@ Urutan yang realistis:
 
 ```text
 F0  Audit + feature freeze + spec Svara Core
-F1  Type checker + IR + backend natif M1 (subset integer) di Rust
+F1  Backend natif M1 (subset integer) di Rust          [selesai 0.5.0]
 F2  Perluas backend: pointer, struct, array, syscall, emitter ELF
 F3  Tulis kompilator Svara Core di Svara Core (lexer/parser/typechecker/codegen)
 F4  Bootstrap gen1 → gen2 → gen3 dan verifikasi hash
@@ -93,7 +94,8 @@ Spesifikasi lengkap ada di [svara-core.md](svara-core.md).
 - [x] Ruang lingkup Core ditetapkan
 - [x] Prosedur bootstrap dan verifikasi ditulis
 - [x] Direktori `compiler_native/` disiapkan sebagai kontrak
-- [ ] Daftar fitur interpreter dibekukan untuk rilis 0.4.x
+- [x] Daftar fitur interpreter dibekukan untuk rilis 0.4.x
+- [x] Dokumen freeze diterbitkan di [freeze.md](freeze.md)
 
 **Gate:** tidak ada fitur bahasa baru yang menambah beban backend sampai M1
 selesai.
@@ -103,23 +105,28 @@ selesai.
 Target: `svara native program.svr -o program` menghasilkan executable Linux
 x86-64 untuk subset integer.
 
-- [ ] Command `svara native`
+- [x] Command `svara native`
 - [ ] IR sederhana (three-address atau stack machine)
-- [ ] Type checker untuk `i64`/`bool`
-- [ ] Codegen `cetak(i64)`, aritmetika, perbandingan
-- [ ] `variabel`, `tetap`, `jika`, `selama`
-- [ ] Fungsi dan rekursi (System V AMD64)
-- [ ] Test end-to-end: compile lalu jalankan biner hasil
+- [x] Pemeriksaan tipe `i64`/`bool` inline di codegen
+- [x] Codegen `cetak(i64)`, aritmetika, perbandingan
+- [x] `variabel`, `tetap`, `jika`, `selama`, `untuk`
+- [x] Fungsi dan rekursi (System V AMD64)
+- [x] Test end-to-end: compile lalu jalankan biner hasil
 
 **Gate:** biner hasil berjalan tanpa interpreter dan tanpa runtime Svara.
+
+Status per 0.5.0: gate terpenuhi untuk subset integer. Biner hasil adalah ELF64
+statis yang hanya memakai syscall `write` dan `exit`. Namun kompilasi masih
+memakai GNU `as` dan `ld`, dan belum ada IR terpisah. Keduanya menjadi pekerjaan
+F2, bukan bagian dari gate M1.
 
 ### F2 — Backend sistem
 
 - [ ] Pointer, array, struct
 - [ ] Arena allocator
-- [ ] Syscall `read`, `write`, `open`, `close`, `mmap`, `exit`
+- [ ] Syscall `read`, `open`, `close`, `mmap` (`write` dan `exit` sudah dipakai M1)
 - [ ] Emitter ELF64 langsung (tanpa `as`/`ld` untuk rilis)
-- [ ] Runtime minimal: integer printing, memory copy, string length
+- [ ] Runtime minimal: memory copy, string length (integer printing sudah ada di M1)
 
 **Gate:** kompilator dapat membaca file, menulis file, dan mengalokasikan
 memori tanpa `std` Rust.
@@ -183,20 +190,20 @@ memori tanpa `std` Rust.
 
 ## 7. Langkah berikutnya
 
-Mulai F1 dengan milestone terkecil yang bisa diverifikasi:
+Milestone M1 sudah lulus untuk subset integer: variabel, kontrol alur, fungsi,
+rekursi, dan `cetak` berjalan sebagai ELF64 statis tanpa interpreter.
 
-```text
-program.svr:
-  cetak(1 + 2 * 3)
+Fokus berikutnya adalah F2:
 
-$ svara native program.svr -o program
-$ ./program
-7
-```
+1. Tambahkan pointer, array panjang tetap, struct, dan arena allocator ke AST
+   serta pemeriksaan tipe.
+2. Perluas codegen untuk alamat, dereference, dan syscall `read`/`open`/
+   `close`/`mmap`.
+3. Ganti ketergantungan `as`/`ld` dengan emitter ELF64 langsung.
+4. Tambahkan test end-to-end untuk operasi berkas dan alokasi memori.
 
-Setelah itu, perluas bertahap ke variabel, `jika`, `selama`, fungsi, rekursi,
-pointer, dan syscall. Setiap langkah harus memiliki test end-to-end yang
-menjalankan biner hasil kompilasi.
+Setiap langkah tetap harus memiliki test yang mengompilasi lalu menjalankan
+biner hasil.
 
 Dokumen pendukung:
 

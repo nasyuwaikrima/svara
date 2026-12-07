@@ -1,9 +1,12 @@
-//! Svara — bahasa pemrograman dinamis berbahasa Indonesia.
+//! Svara — bahasa pemrograman berbahasa Indonesia dengan interpreter dinamis
+//! dan backend natif M1.
 //!
-//! Crate ini menyediakan dua wajah:
+//! Crate ini menyediakan tiga wajah:
 //!
 //! - **API publik** yang kecil untuk menanam Svara di aplikasi Rust lain.
-//! - **Implementasi berlapis** (`bahasa` → `runtime`) untuk alat dan eksperimen.
+//! - **Interpreter berlapis** (`bahasa` → `runtime`) untuk skrip dinamis.
+//! - **Backend natif** (`natif`) untuk mengompilasi subset integer menjadi
+//!   ELF64 statis x86-64.
 //!
 //! Contoh:
 //!

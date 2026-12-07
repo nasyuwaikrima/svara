@@ -1,8 +1,8 @@
 # Svara
 
-**Svara** adalah bahasa pemrograman dinamis berbahasa Indonesia yang ditulis
-dengan Rust. Fokusnya sederhana: sintaks yang enak dibaca, kesalahan yang jelas,
-dan runtime yang ringan.
+**Svara** adalah bahasa pemrograman berbahasa Indonesia dengan interpreter
+dinamis dan backend natif M1 yang ditulis dengan Rust. Fokusnya sederhana:
+sintaks yang enak dibaca, kesalahan yang jelas, dan runtime yang ringan.
 
 ```svara
 fungsi sapa(nama) {
@@ -19,15 +19,17 @@ Halo, dunia!
 
 ## Status
 
-- Versi: **0.4.0**
-- Model eksekusi: interpreter tree-walking
-- Tipe: dinamis (angka, teks, logika, kosong, daftar, kamus, fungsi)
+- Versi: **0.5.0**
+- Model eksekusi: interpreter tree-walking + backend natif M1 (subset integer)
+- Tipe: dinamis di interpreter; statis terbatas (`bilangan`, `logika`, `teks`)
+  di backend natif
 - Lisensi: MIT
 
-> **Status jujur:** rilis ini adalah interpreter, bukan kompilator natif.
-> Backend natif dan self-hosting sedang direncanakan di
-> [docs/native/README.md](docs/native/README.md). Tidak ada klaim bahwa Svara
-> sudah menghasilkan biner natif hari ini.
+> **Status jujur:** interpreter tetap jalur utama dan paling lengkap. Sejak
+> 0.5.0, `svara native` sudah menghasilkan ELF64 statis untuk subset integer,
+> tetapi masih memakai GNU `as`/`ld` sebagai perakit dan penaut. Svara belum
+> self-hosting. Peta jalannya ada di
+> [docs/native/README.md](docs/native/README.md).
 
 ## Keunggulan
 
@@ -40,6 +42,8 @@ Halo, dunia!
 - **Server HTTP bawaan** lewat `svara:http`, cukup satu berkas `.svr`.
 - **Satu biner tanpa dependensi runtime**, dipasang lewat `./install.sh` atau
   `svara install`.
+- **Kompilasi natif M1** untuk subset integer menjadi ELF64 statis tanpa libc,
+  interpreter, atau runtime Svara (`svara native`).
 - **Diagnostik berposisi** dengan cuplikan baris dan penanda kolom.
 
 ## Fitur
@@ -723,6 +727,7 @@ svara <berkas.svr> [arg ...]  Jalankan berkas
 svara run <berkas.svr> [arg ...]  Jalankan berkas dengan argumen eksplisit
 svara eval "<kode>"           Jalankan kode langsung
 svara check <berkas.svr>      Periksa sintaks tanpa menjalankan
+svara native <berkas.svr> [-o <biner>]  Kompilasi ke ELF64 statis (M1)
 svara repl                    Mulai REPL
 svara uji [berkas|folder ...] Jalankan blok uji (default: uji.svr, lalu tests/)
 svara init [folder]           Buat kerangka proyek Svara
@@ -743,14 +748,14 @@ svara run skrip.svr -- --verbose -n 3
 
 `svara init` membuat `modul.svr`, `utama.svr`, `uji.svr`, dan `README.md` yang
 langsung bisa dijalankan. Alias Indonesia yang tersedia: `jalankan` untuk `run`,
-`periksa` untuk `check`, `pasang` untuk `install`, `inisialisasi` untuk `init`,
-dan `test` untuk `uji`.
+`periksa` untuk `check`, `natif` untuk `native`, `pasang` untuk `install`,
+`inisialisasi` untuk `init`, dan `test` untuk `uji`.
 
 Di REPL, ekspresi langsung ditampilkan hasilnya dan state tersimpan antar baris:
 
 ```text
 $ svara repl
-Svara 0.4.0 — REPL interaktif
+Svara 0.5.0 — REPL interaktif
 
 svara> 1 + 2
 3
@@ -824,16 +829,25 @@ src/
       http.rs          modul svara:http
       io.rs            output aman broken pipe
       util.rs          validasi argumen
+  natif/
+    mod.rs             API kompilasi natif M1
+    codegen.rs         AST subset integer menjadi assembly x86-64
+    perakit.rs         Pemanggilan as/ld dan pembersihan berkas sementara
   cli/
     mod.rs             Dispatch perintah dan bantuan
     berkas.rs          Baca, jalankan, token, dan AST
     install.rs         Pemasangan biner
     init.rs            Kerangka proyek
+    natif.rs           Perintah svara native
     uji.rs             Penemuan dan laporan uji
     repl.rs            REPL interaktif
 tests/
-  bahasa.rs            Tes integrasi end-to-end
-examples/              Contoh program
+  bahasa.rs            Tes integrasi interpreter
+  natif.rs             Tes end-to-end kompilasi dan eksekusi natif
+examples/              Contoh program (termasuk natif.svr)
+docs/native/           Spesifikasi, bootstrap, dan gerbang fase
+compiler_native/       Kontrak kompilator self-hosted
+scripts/               Verifikasi bootstrap gen2/gen3
 ```
 
 Penjelasan lengkap batas lapisan, invariant, dan resep ekstensi ada di
@@ -862,14 +876,49 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-## Kompilator Natif dan Self-Hosting
+## Kompilator Natif (M1)
+
+`svara native` mengompilasi subset integer menjadi assembly x86-64, lalu
+menautkannya menjadi ELF64 statis tanpa libc, interpreter, atau runtime Svara:
+
+```bash
+svara native examples/natif.svr -o natif
+./natif
+file natif      # ELF 64-bit LSB executable, x86-64, statically linked
+```
+
+Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
+
+### Yang didukung M1
+
+- `variabel` dan `tetap` bertipe `bilangan`, `logika`, atau `teks`.
+- Aritmetika `i64`: `+ - * / % **`, negasi, dan pembagian bulat.
+- Perbandingan serta logika `dan`, `atau`, `tidak`.
+- `jika`/`selainnya`, `selama`, `untuk`, `hentikan`, dan `lanjut`.
+- Fungsi dengan maksimal 6 parameter bilangan dan rekursi (System V AMD64).
+- `cetak` untuk bilangan, logika, dan teks.
+- `fungsi utama()` sebagai titik masuk; nilai kembaliannya menjadi kode keluar.
+
+### Batasan M1
+
+- Daftar, kamus, indeks, closure, `coba`/`tangkap`, `impor`, `pilih`, dan
+  `untuk ... dalam` ditolak dengan galat kompilasi yang jelas.
+- Parameter dan nilai kembali fungsi selalu `bilangan`. Literal teks hanya
+  untuk variabel lokal dan `cetak`.
+- Literal bilangan dibatasi `|x| <= 2^53` agar tepat direpresentasikan `f64`
+  di AST.
+- Pembagi nol menghentikan program dengan pesan galat dan kode keluar `1`.
+- `as` dan `ld` masih dibutuhkan saat kompilasi. Emitter ELF langsung adalah
+  target F2.
+
+### Arah jangka panjang
 
 Arah jangka panjang Svara adalah kompilator natif zero-dependency yang
 mengompilasi dirinya sendiri. Pekerjaan itu tidak dimulai dengan menghapus
 Rust, melainkan dengan membangun backend natif untuk subset statis **Svara
 Core** di Rust, lalu memindahkan kompilator ke subset tersebut.
 
-Dokumen dan kontrak yang sudah disiapkan:
+Dokumen dan kontrak:
 
 - [docs/native/README.md](docs/native/README.md) — audit, koreksi tahapan,
   gerbang per fase, dan risiko.
@@ -882,23 +931,17 @@ Dokumen dan kontrak yang sudah disiapkan:
 - [scripts/verifikasi-bootstrap.sh](scripts/verifikasi-bootstrap.sh) —
   pembanding SHA-256 gen2/gen3.
 
-Target milestone pertama adalah program integer sederhana yang dikompilasi
-menjadi ELF64 statis dan berjalan tanpa interpreter:
-
-```bash
-svara native program.svr -o program
-./program
-```
-
-Selama milestone tersebut belum lulus, Rust tetap menjadi kompilator seed dan
-satu-satunya jalur build yang didukung.
+Selama emitter ELF dan bootstrap belum selesai, Rust tetap menjadi kompilator
+seed dan `as`/`ld` tetap menjadi perakit resmi milestone M1.
 
 ## Roadmap
 
 - Span posisi untuk galat runtime
 - Fungsi variadik dan parameter bernama
 - Paket manager dan registry modul
-- Backend natif x86-64 dan bootstrap self-hosting (lihat `docs/native/`)
+- Emitter ELF64 langsung tanpa `as`/`ld` (F2)
+- Pointer, array, struct, arena, dan syscall lengkap (F2)
+- Porting kompilator ke Svara Core dan bootstrap gen1/gen2/gen3 (F3–F4)
 - Optimasi bytecode/VM untuk beban kerja besar
 - Routing HTTP deklaratif dan middleware
 - Tipe statis opsional di interpreter

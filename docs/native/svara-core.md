@@ -207,11 +207,11 @@ Aturan wajib untuk build yang dapat direproduksi:
 | Parser anotasi tipe | Belum |
 | Struct | Belum |
 | Pointer dan alamat | Belum |
-| Type checker | Belum |
+| Type checker terpisah | Belum (M1 memeriksa tipe inline saat codegen) |
 | IR | Belum |
-| Codegen x86-64 | Belum |
-| Emitter ELF | Belum |
-| Syscall | Belum |
+| Codegen x86-64 | Sebagian: subset integer M1 (`i64`, `logika`, teks statis) |
+| Emitter ELF | Belum (M1 memakai `as`/`ld`) |
+| Syscall | Sebagian: `write` dan `exit` |
 | Arena | Belum |
 | Kompilator di Svara Core | Belum |
 
