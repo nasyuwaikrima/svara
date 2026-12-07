@@ -109,7 +109,7 @@ x86-64 untuk subset integer.
 - [ ] IR sederhana (three-address atau stack machine)
 - [x] Pemeriksaan tipe `i64`/`bool` inline di codegen
 - [x] Codegen `cetak(i64)`, aritmetika, perbandingan
-- [x] `variabel`, `tetap`, `jika`, `selama`, `untuk`
+- [x] `variabel`, `tetap`, `jika`, `selama`, `untuk`, `pilih`
 - [x] Fungsi dan rekursi (System V AMD64)
 - [x] Test end-to-end: compile lalu jalankan biner hasil
 

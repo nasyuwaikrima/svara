@@ -406,6 +406,75 @@ impl Penghasil {
                 }
                 let _ = writeln!(keluaran, "{}:", label_akhir);
             }
+            Pernyataan::Pilih {
+                nilai,
+                kasus,
+                bawaan,
+            } => {
+                let tipe_target = self.kompilasi_ekspresi(nilai, konteks, keluaran)?;
+                if !matches!(tipe_target, Tipe::Bilangan | Tipe::Logika | Tipe::Teks) {
+                    return Err(galat(format!(
+                        "'pilih' natif M1 hanya mendukung bilangan, logika, dan teks, ditemukan {}",
+                        tipe_target.nama()
+                    )));
+                }
+
+                let slot_target = konteks.ambil_slot();
+                let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_target));
+
+                let label_bawaan = self.label_baru("pilih_bawaan");
+                let label_akhir = self.label_baru("pilih_akhir");
+                let mut label_kasus = Vec::with_capacity(kasus.len());
+
+                for kasus in kasus {
+                    let label = self.label_baru("kasus");
+                    label_kasus.push(label.clone());
+
+                    for pola in &kasus.pola {
+                        let tipe_pola = self.kompilasi_ekspresi(pola, konteks, keluaran)?;
+                        if tipe_pola != tipe_target {
+                            return Err(galat(format!(
+                                "pola 'pilih' bertipe {}, sedangkan target bertipe {}",
+                                tipe_pola.nama(),
+                                tipe_target.nama()
+                            )));
+                        }
+
+                        let _ =
+                            writeln!(keluaran, "  mov {}(%rbp), %rcx", alamat_slot(slot_target));
+                        if tipe_target == Tipe::Teks {
+                            let _ = writeln!(keluaran, "  mov %rcx, %rdi");
+                            let _ = writeln!(keluaran, "  mov %rax, %rsi");
+                            let _ = writeln!(keluaran, "  call __svara_teks_sama");
+                            let _ = writeln!(keluaran, "  test %rax, %rax");
+                            let _ = writeln!(keluaran, "  jnz {}", label);
+                        } else {
+                            let _ = writeln!(keluaran, "  cmp %rax, %rcx");
+                            let _ = writeln!(keluaran, "  je {}", label);
+                        }
+                    }
+                }
+
+                let tujuan_tidak_cocok = if bawaan.is_some() {
+                    &label_bawaan
+                } else {
+                    &label_akhir
+                };
+                let _ = writeln!(keluaran, "  jmp {}", tujuan_tidak_cocok);
+
+                for (kasus, label) in kasus.iter().zip(label_kasus.iter()) {
+                    let _ = writeln!(keluaran, "{}:", label);
+                    self.kompilasi_blok(&kasus.blok, konteks, keluaran, true)?;
+                    let _ = writeln!(keluaran, "  jmp {}", label_akhir);
+                }
+
+                if let Some(blok) = bawaan {
+                    let _ = writeln!(keluaran, "{}:", label_bawaan);
+                    self.kompilasi_blok(blok, konteks, keluaran, true)?;
+                }
+
+                let _ = writeln!(keluaran, "{}:", label_akhir);
+            }
             Pernyataan::Ulang { kondisi, blok } => {
                 let label_mulai = self.label_baru("ulang");
                 let label_akhir = self.label_baru("akhir");

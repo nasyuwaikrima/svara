@@ -234,6 +234,41 @@ fn contoh_natif_berjalan() {
 }
 
 #[test]
+fn biner_natif_mendukung_pilih() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "pilih",
+        "pilih 2 {\n\
+             kasus 1 { cetak(\"satu\") }\n\
+             kasus 2, 3 { cetak(\"dua atau tiga\") }\n\
+             selainnya { cetak(\"lain\") }\n\
+         }\n\
+         pilih \"b\" {\n\
+             kasus \"a\" { cetak(\"A\") }\n\
+             kasus \"b\" { cetak(\"B\") }\n\
+         }\n\
+         pilih 9 {\n\
+             kasus 1 { cetak(\"x\") }\n\
+             selainnya { cetak(\"default\") }\n\
+         }\n\
+         variabel i = 0\n\
+         selama benar {\n\
+             pilih i {\n\
+                 kasus 2 { hentikan }\n\
+                 selainnya { cetak(i) }\n\
+             }\n\
+             i = i + 1\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "dua atau tiga\nB\ndefault\n0\n1\n");
+}
+
+#[test]
 fn biner_natif_mendukung_panjang_dan_perbandingan_teks() {
     if lewati_tanpa_perkakas() {
         return;
