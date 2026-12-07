@@ -217,6 +217,19 @@ fn biner_natif_menolak_fitur_di_luar_subset() {
 }
 
 #[test]
+fn biner_natif_menolak_perbandingan_lintas_tipe() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("lintas-tipe");
+    let (kompilasi, _) = proyek.kompilasi("cetak(1 == benar)\n");
+
+    assert!(!kompilasi.status.success());
+    assert!(teks(&kompilasi.stderr).contains("tipe yang sama"));
+}
+
+#[test]
 fn contoh_natif_berjalan() {
     if lewati_tanpa_perkakas() {
         return;

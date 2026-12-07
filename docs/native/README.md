@@ -123,6 +123,10 @@ pecahan atau `2 ** -1 == 0.5` belum kompatibel dengan biner natif. Ini adalah
 konsekuensi Svara Core yang tidak memiliki floating-point (lihat
 [svara-core.md](svara-core.md)).
 
+Perbandingan lintas tipe juga ditolak saat kompilasi. Interpreter dinamis
+menganggap `1 == benar` sebagai salah karena tipe runtime berbeda; Core
+memilih galat tipe eksplisit.
+
 Status per 0.5.0: gate terpenuhi untuk subset integer. Biner hasil adalah ELF64
 statis yang hanya memakai syscall `write` dan `exit`. Kompilasi juga
 deterministik: dua kompilasi sumber yang sama menghasilkan byte identik pada
