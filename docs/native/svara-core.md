@@ -207,7 +207,7 @@ Aturan wajib untuk build yang dapat direproduksi:
 | Parser anotasi tipe | Belum |
 | Struct | Belum |
 | Pointer dan alamat | Belum |
-| Type checker terpisah | Belum (M1 memeriksa tipe inline saat codegen) |
+| Type checker terpisah | Sebagian: inferensi tipe kembali; ekspresi diperiksa inline |
 | IR | Belum |
 | Codegen x86-64 | Sebagian: subset integer M1 (`i64`, `logika`, teks statis) |
 | Emitter ELF | Belum (M1 memakai `as`/`ld`) |

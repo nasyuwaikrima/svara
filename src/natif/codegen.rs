@@ -5,30 +5,11 @@
 //! belum dipakai. Setiap fungsi memakai ABI System V AMD64 dan frame yang
 //! selalu selaras 16 byte.
 
+use super::tipe::Tipe;
 use crate::bahasa::ast::{Ekspresi, OperatorBiner, Parameter, Pernyataan};
 use crate::diagnostik::Galat;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
-
-/// Tipe statis yang dikenal backend M1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tipe {
-    Bilangan,
-    Logika,
-    Teks,
-    Kosong,
-}
-
-impl Tipe {
-    fn nama(self) -> &'static str {
-        match self {
-            Tipe::Bilangan => "bilangan",
-            Tipe::Logika => "logika",
-            Tipe::Teks => "teks",
-            Tipe::Kosong => "kosong",
-        }
-    }
-}
 
 struct Slot {
     indeks: usize,
@@ -42,17 +23,19 @@ struct Konteks {
     lingkup: Vec<HashSet<String>>,
     perulangan: Vec<(String, String)>,
     label_kembali: String,
+    tipe_kembali: Tipe,
     tumpukan: usize,
 }
 
 impl Konteks {
-    fn baru(label_kembali: String, parameter: &[Parameter]) -> Self {
+    fn baru(label_kembali: String, parameter: &[Parameter], tipe_kembali: Tipe) -> Self {
         let mut konteks = Self {
             slot: HashMap::new(),
             slot_berikut: 0,
             lingkup: vec![HashSet::new()],
             perulangan: Vec::new(),
             label_kembali,
+            tipe_kembali,
             tumpukan: 0,
         };
 
@@ -127,16 +110,21 @@ struct Penghasil {
     nomor_label: usize,
     nomor_teks: usize,
     fungsi: HashMap<String, usize>,
+    tipe_kembali: HashMap<String, Tipe>,
     ada_utama: bool,
 }
 
-pub(super) fn hasilkan(program: &[Pernyataan]) -> Result<String, Galat> {
+pub(super) fn hasilkan(
+    program: &[Pernyataan],
+    tipe_kembali: &HashMap<String, Tipe>,
+) -> Result<String, Galat> {
     let mut penghasil = Penghasil {
         teks: String::new(),
         rodata: String::new(),
         nomor_label: 0,
         nomor_teks: 0,
         fungsi: HashMap::new(),
+        tipe_kembali: tipe_kembali.clone(),
         ada_utama: false,
     };
 
@@ -182,7 +170,21 @@ pub(super) fn hasilkan(program: &[Pernyataan]) -> Result<String, Galat> {
     }
 
     for (nama, parameter, blok) in fungsi {
-        penghasil.kompilasi_fungsi(&format!("__svara_fn_{}", nama), parameter, blok)?;
+        let tipe_kembali = if nama == "utama" {
+            Tipe::Bilangan
+        } else {
+            penghasil
+                .tipe_kembali
+                .get(nama)
+                .copied()
+                .unwrap_or(Tipe::Bilangan)
+        };
+        penghasil.kompilasi_fungsi(
+            &format!("__svara_fn_{}", nama),
+            parameter,
+            blok,
+            tipe_kembali,
+        )?;
     }
 
     if !penghasil.ada_utama {
@@ -235,6 +237,7 @@ impl Penghasil {
         label: &str,
         parameter: &[Parameter],
         blok: &[Pernyataan],
+        tipe_kembali: Tipe,
     ) -> Result<(), Galat> {
         if parameter.len() > 6 {
             return Err(galat(format!(
@@ -254,7 +257,7 @@ impl Penghasil {
         }
 
         let label_kembali = self.label_baru("kembali");
-        let mut konteks = Konteks::baru(label_kembali.clone(), parameter);
+        let mut konteks = Konteks::baru(label_kembali.clone(), parameter, tipe_kembali);
         let mut isi = String::new();
 
         for pernyataan in blok {
@@ -262,13 +265,20 @@ impl Penghasil {
         }
 
         let jumlah_slot = konteks.slot_berikut;
-        self.bungkus_fungsi(label, parameter, jumlah_slot, &isi, &label_kembali);
+        self.bungkus_fungsi(
+            label,
+            parameter,
+            jumlah_slot,
+            &isi,
+            &label_kembali,
+            tipe_kembali,
+        );
         Ok(())
     }
 
     fn kompilasi_utama_tanpa_parameter(&mut self, pernyataan: &[&Pernyataan]) -> Result<(), Galat> {
         let label_kembali = self.label_baru("kembali");
-        let mut konteks = Konteks::baru(label_kembali.clone(), &[]);
+        let mut konteks = Konteks::baru(label_kembali.clone(), &[], Tipe::Bilangan);
         let mut isi = String::new();
 
         for pernyataan in pernyataan {
@@ -276,7 +286,14 @@ impl Penghasil {
         }
 
         let jumlah_slot = konteks.slot_berikut;
-        self.bungkus_fungsi("__svara_utama", &[], jumlah_slot, &isi, &label_kembali);
+        self.bungkus_fungsi(
+            "__svara_utama",
+            &[],
+            jumlah_slot,
+            &isi,
+            &label_kembali,
+            Tipe::Bilangan,
+        );
         Ok(())
     }
 
@@ -287,6 +304,7 @@ impl Penghasil {
         jumlah_slot: usize,
         isi: &str,
         label_kembali: &str,
+        tipe_kembali: Tipe,
     ) {
         let ukuran_frame = (jumlah_slot * 8).div_ceil(16) * 16;
         let register = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"];
@@ -308,7 +326,11 @@ impl Penghasil {
         }
 
         self.teks.push_str(isi);
-        let _ = writeln!(self.teks, "  mov $0, %rax");
+        if tipe_kembali == Tipe::Teks {
+            let _ = writeln!(self.teks, "  lea __svara_teks_kosong(%rip), %rax");
+        } else {
+            let _ = writeln!(self.teks, "  mov $0, %rax");
+        }
         let _ = writeln!(self.teks, "{}:", label_kembali);
         let _ = writeln!(self.teks, "  leave");
         let _ = writeln!(self.teks, "  ret");
@@ -665,14 +687,21 @@ impl Penghasil {
                 match nilai {
                     Some(ekspresi) => {
                         let tipe = self.kompilasi_ekspresi(ekspresi, konteks, keluaran)?;
-                        if tipe != Tipe::Bilangan {
+                        if tipe != konteks.tipe_kembali {
                             return Err(galat(format!(
-                                "fungsi natif M1 hanya bisa mengembalikan bilangan, ditemukan {}",
+                                "fungsi ini mengembalikan {}, ditemukan {}",
+                                konteks.tipe_kembali.nama(),
                                 tipe.nama()
                             )));
                         }
                     }
                     None => {
+                        if konteks.tipe_kembali != Tipe::Bilangan {
+                            return Err(galat(format!(
+                                "fungsi bertipe {} harus mengembalikan nilai",
+                                konteks.tipe_kembali.nama()
+                            )));
+                        }
                         let _ = writeln!(keluaran, "  mov $0, %rax");
                     }
                 }
@@ -1139,7 +1168,11 @@ impl Penghasil {
         let _ = writeln!(keluaran, "  add ${}, %rsp", total * 8);
         konteks.tumpukan -= total;
 
-        Ok(Tipe::Bilangan)
+        Ok(self
+            .tipe_kembali
+            .get(nama)
+            .copied()
+            .unwrap_or(Tipe::Bilangan))
     }
 
     /// Ubah nilai di `%rax` menjadi teks di `%rax` bila perlu.
@@ -1562,6 +1595,10 @@ __svara_bilangan_ke_teks:
         let _ = writeln!(self.rodata, "__svara_teks_salah:");
         let _ = writeln!(self.rodata, "  .quad 5");
         let _ = writeln!(self.rodata, "  .byte 115, 97, 108, 97, 104");
+        let _ = writeln!(self.rodata, "  .align 8");
+        let _ = writeln!(self.rodata, "__svara_teks_kosong:");
+        let _ = writeln!(self.rodata, "  .quad 0");
+        let _ = writeln!(self.rodata, "  .byte 0");
         let _ = writeln!(self.rodata, "__svara_pesan_nol:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan);
         let _ = writeln!(self.rodata, "__svara_pesan_langkah:");

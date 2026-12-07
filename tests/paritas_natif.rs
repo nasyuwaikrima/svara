@@ -150,7 +150,10 @@ fn paritas_teks() {
          cetak(nama, nama == \"Svara\", panjang(nama))\n\
          cetak(\"Halo, \" + \"dunia\" + \"!\", panjang(\"a\" + \"bc\"))\n\
          cetak(ke_teks(42), ke_teks(-7), ke_teks(benar))\n\
-         cetak(\"hasil: \" + 42, 3 + \"x\", benar + \"!\")\n",
+         cetak(\"hasil: \" + 42, 3 + \"x\", benar + \"!\")\n\
+         fungsi label(n) { kembali \"angka \" + n }\n\
+         fungsi genap(n) { kembali n % 2 == 0 }\n\
+         cetak(label(5), genap(6), genap(7))\n",
     );
 }
 

@@ -414,6 +414,73 @@ fn biner_natif_mendukung_ke_teks_dan_gabung_campuran() {
 }
 
 #[test]
+fn biner_natif_fungsi_mengembalikan_teks_dan_logika() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "kembali-teks",
+        "fungsi label(n) { kembali \"angka \" + n }\n\
+         fungsi genap(n) { kembali n % 2 == 0 }\n\
+         fungsi ulangi(n) {\n\
+             jika n <= 0 { kembali \"\" }\n\
+             kembali \"x\" + ulangi(n - 1)\n\
+         }\n\
+         fungsi bolak_balik(n) {\n\
+             jika n <= 0 { kembali \"A\" }\n\
+             kembali lain(n - 1)\n\
+         }\n\
+         fungsi lain(n) {\n\
+             jika n <= 0 { kembali \"B\" }\n\
+             kembali bolak_balik(n - 1)\n\
+         }\n\
+         cetak(label(3), genap(4), genap(5))\n\
+         cetak(ulangi(4), panjang(ulangi(4)))\n\
+         cetak(bolak_balik(3), bolak_balik(2))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "angka 3 benar salah\nxxxx 4\nB A\n");
+}
+
+#[test]
+fn biner_natif_menolak_kembali_bertipe_campur() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("kembali-campur");
+    let (kompilasi, _) = proyek.kompilasi(
+        "fungsi rusak(x) {\n\
+             jika x > 0 { kembali 1 }\n\
+             kembali \"nol\"\n\
+         }\n\
+         cetak(rusak(1))\n",
+    );
+
+    assert!(!kompilasi.status.success());
+    assert!(teks(&kompilasi.stderr).contains("semua 'kembali' harus bertipe sama"));
+}
+
+#[test]
+fn biner_natif_menolak_kembali_tak_terurai() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("kembali-tak-terurai");
+    let (kompilasi, _) = proyek.kompilasi(
+        "fungsi a() { kembali b() }\n\
+         fungsi b() { kembali a() }\n\
+         cetak(a())\n",
+    );
+
+    assert!(!kompilasi.status.success());
+    assert!(teks(&kompilasi.stderr).contains("tidak dapat menyimpulkan tipe kembali"));
+}
+
+#[test]
 fn biner_natif_membuat_folder_keluaran() {
     if lewati_tanpa_perkakas() {
         return;

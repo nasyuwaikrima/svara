@@ -7,8 +7,9 @@
 //! Milestone M1 sengaja kecil dan deterministik:
 //!
 //! - nilai `bilangan` adalah `i64`, `logika` direpresentasikan `0`/`1`;
-//! - parameter dan nilai kembali fungsi adalah `bilangan`;
-//! - `cetak` mendukung bilangan, logika, dan literal teks;
+//! - parameter fungsi adalah `bilangan`; tipe kembali disimpulkan dari
+//!   `kembali` (`bilangan`, `logika`, atau `teks`);
+//! - `cetak` mendukung bilangan, logika, dan teks;
 //! - kontrol alur: `jika`, `selama`, `untuk`, `hentikan`, `lanjut`;
 //! - operator aritmetika, perbandingan, logika, dan `**` bilangan bulat.
 //!
@@ -16,7 +17,9 @@
 //! dengan pesan kompilasi yang jelas sampai backend tahap berikutnya siap.
 
 mod codegen;
+mod inferensi;
 mod perakit;
+mod tipe;
 
 use crate::bahasa::ast::Pernyataan;
 use crate::diagnostik::Galat;
@@ -56,7 +59,8 @@ pub fn kompilasi_program(
     keluaran: &Path,
     opsi: &OpsiNatif,
 ) -> Result<HasilNatif, Galat> {
-    let asm = codegen::hasilkan(program)?;
+    let tipe_kembali = inferensi::inferensi(program)?;
+    let asm = codegen::hasilkan(program, &tipe_kembali)?;
 
     if let Some(jalur) = &opsi.simpan_asm {
         if let Some(induk) = jalur.parent().filter(|p| !p.as_os_str().is_empty()) {
