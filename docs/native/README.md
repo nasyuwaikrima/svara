@@ -116,6 +116,13 @@ x86-64 untuk subset integer.
 
 **Gate:** biner hasil berjalan tanpa interpreter dan tanpa runtime Svara.
 
+Catatan semantik: interpreter memakai `f64`, sedangkan M1 memakai `i64`.
+Pembagian bulat memotong ke arah nol (`7 / 2 == 3`, `-7 / 2 == -3`) dan
+pangkat dengan eksponen negatif menghasilkan `1`. Program yang mengandalkan
+pecahan atau `2 ** -1 == 0.5` belum kompatibel dengan biner natif. Ini adalah
+konsekuensi Svara Core yang tidak memiliki floating-point (lihat
+[svara-core.md](svara-core.md)).
+
 Status per 0.5.0: gate terpenuhi untuk subset integer. Biner hasil adalah ELF64
 statis yang hanya memakai syscall `write` dan `exit`. Kompilasi juga
 deterministik: dua kompilasi sumber yang sama menghasilkan byte identik pada

@@ -360,6 +360,21 @@ fn cli_native_menolak_opsi_tanpa_nilai() {
 }
 
 #[test]
+fn biner_natif_memotong_pembagian_ke_arah_nol() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "pembagian-bulat",
+        "cetak(7 / 2, -7 / 2, 7 / -2, -7 % 2, 2 ** -1)\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "3 -3 -3 -1 1\n");
+}
+
+#[test]
 fn biner_natif_deterministik() {
     if lewati_tanpa_perkakas() {
         return;

@@ -914,6 +914,10 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
   untuk variabel lokal dan `cetak`.
 - Literal bilangan dibatasi `|x| <= 2^53` agar tepat direpresentasikan `f64`
   di AST.
+- **Semantik angka berbeda dari interpreter.** Interpreter memakai `f64`,
+  sedangkan natif memakai `i64`. Karena itu `7 / 2` bernilai `3` (bukan `3.5`)
+  dan `2 ** -1` bernilai `1` (bukan `0.5`) pada biner natif. Pembagian dan
+  modulo bulat memotong ke arah nol.
 - Pembagi nol menghentikan program dengan pesan galat dan kode keluar `1`.
 - `as` dan `ld` masih dibutuhkan saat kompilasi. Emitter ELF langsung adalah
   target F2.
