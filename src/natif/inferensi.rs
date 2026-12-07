@@ -1,19 +1,29 @@
-//! Inferensi tipe nilai kembali fungsi untuk backend natif M1.
+//! Inferensi tanda tangan fungsi untuk backend natif M1.
 //!
-//! Backend M1 belum memiliki anotasi tipe di permukaan bahasa. Karena itu,
-//! tipe kembali disimpulkan dari `kembali` di badan fungsi. Parameter tetap
-//! bertipe `bilangan` pada tahap ini.
+//! Backend M1 belum memiliki anotasi tipe di permukaan bahasa. Karena itu:
 //!
-//! Analisis berjalan sampai titik tetap agar fungsi yang saling memanggil
-//! tetap bisa disimpulkan. Fungsi tanpa `kembali` eksplisit dianggap
-//! mengembalikan `bilangan` (nilai `0`), sama seperti perilaku code generator.
+//! - tipe parameter disimpulkan dari tipe argumen di setiap titik pemanggilan;
+//! - tipe kembali disimpulkan dari ekspresi `kembali` di badan fungsi.
+//!
+//! Analisis berjalan sampai titik tetap agar fungsi yang saling memanggil tetap
+//! dapat disimpulkan. Parameter yang tidak pernah dipanggil dan tidak bisa
+//! disimpulkan akan memakai `bilangan`, sama seperti perilaku awal backend.
 
 use super::tipe::Tipe;
-use crate::bahasa::ast::{Ekspresi, OperatorBiner, Pernyataan};
+use crate::bahasa::ast::{Ekspresi, KasusPilih, OperatorBiner, Pernyataan};
 use crate::diagnostik::Galat;
 use std::collections::HashMap;
 
-/// Hasil pemindaian satu fungsi.
+/// Tanda tangan hasil inferensi untuk satu fungsi.
+#[derive(Debug, Clone)]
+pub(super) struct TandaTangan {
+    pub parameter: Vec<Tipe>,
+    pub kembali: Tipe,
+}
+
+type PetaKembali = HashMap<String, Option<Tipe>>;
+type PetaParameter = HashMap<String, Vec<Option<Tipe>>>;
+
 #[derive(Default)]
 struct HasilKembali {
     tipe: Option<Tipe>,
@@ -49,11 +59,11 @@ fn galat(pesan: impl Into<String>) -> Galat {
     Galat::kompilasi(pesan)
 }
 
-/// Simpulkan tipe kembali setiap fungsi tingkat atas.
+/// Simpulkan tanda tangan setiap fungsi tingkat atas.
 ///
-/// `utama` tidak disertakan karena nilai kembaliannya dipakai sebagai kode
-/// keluar dan selalu diperlakukan sebagai `bilangan` oleh code generator.
-pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, Tipe>, Galat> {
+/// `utama` tidak disertakan karena tidak boleh memiliki parameter dan nilai
+/// kembaliannya selalu diperlakukan sebagai kode keluar `bilangan`.
+pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, TandaTangan>, Galat> {
     let mut fungsi = Vec::new();
     for pernyataan in program {
         if let Pernyataan::DeklarasiFungsi {
@@ -67,24 +77,51 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, Tipe>,
         }
     }
 
-    let mut kembali: HashMap<String, Option<Tipe>> = HashMap::new();
-    for (nama, _, _) in &fungsi {
+    let mut kembali: PetaKembali = HashMap::new();
+    let mut parameter: PetaParameter = HashMap::new();
+    for (nama, bentuk, _) in &fungsi {
         kembali.insert((*nama).to_string(), None);
+        parameter.insert((*nama).to_string(), vec![None; bentuk.len()]);
     }
-    let mut eksplisit: HashMap<String, bool> = HashMap::new();
 
+    // Pemanggilan di tingkat atas (termasuk badan `utama`) juga menentukan
+    // tipe parameter, jadi ikut dipindai.
+    let mut level_atas = Vec::new();
+    for pernyataan in program {
+        match pernyataan {
+            Pernyataan::DeklarasiFungsi { nama, blok, .. } if nama == "utama" => {
+                level_atas.extend(blok.iter());
+            }
+            Pernyataan::DeklarasiFungsi { .. } | Pernyataan::Impor(_) => {}
+            lain => level_atas.push(lain),
+        }
+    }
+
+    let mut default_diterapkan = false;
     loop {
         let mut berubah = false;
 
-        for (nama, parameter, blok) in &fungsi {
+        for (nama, bentuk, blok) in &fungsi {
             let mut lokal = HashMap::new();
-            for parameter in *parameter {
-                lokal.insert(parameter.nama.clone(), Some(Tipe::Bilangan));
+            for (parameter, tipe) in bentuk.iter().zip(
+                parameter
+                    .get(*nama)
+                    .expect("setiap fungsi sudah terdaftar")
+                    .iter(),
+            ) {
+                lokal.insert(parameter.nama.clone(), *tipe);
             }
 
             let mut hasil = HasilKembali::default();
-            analisis_blok(blok, &mut lokal, &kembali, &mut hasil, nama)?;
-            eksplisit.insert((*nama).to_string(), hasil.ada_kembali);
+            analisis_blok(
+                blok,
+                &mut lokal,
+                &kembali,
+                &mut parameter,
+                &mut hasil,
+                nama,
+                &mut berubah,
+            )?;
 
             if let Some(tipe) = hasil.tipe {
                 let slot = kembali
@@ -106,28 +143,91 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, Tipe>,
                     }
                 }
             }
+
+            let _ = hasil.ada_kembali;
         }
 
-        if !berubah {
-            break;
+        let mut lokal_atas = HashMap::new();
+        for pernyataan in &level_atas {
+            let mut hasil_atas = HasilKembali::default();
+            analisis_blok(
+                std::slice::from_ref(*pernyataan),
+                &mut lokal_atas,
+                &kembali,
+                &mut parameter,
+                &mut hasil_atas,
+                "utama",
+                &mut berubah,
+            )?;
         }
+
+        if berubah {
+            continue;
+        }
+
+        if !default_diterapkan {
+            default_diterapkan = true;
+            let mut ada_default = false;
+            for bentuk in parameter.values_mut() {
+                for slot in bentuk {
+                    if slot.is_none() {
+                        *slot = Some(Tipe::Bilangan);
+                        ada_default = true;
+                    }
+                }
+            }
+            if ada_default {
+                continue;
+            }
+        }
+
+        break;
     }
 
     let mut hasil = HashMap::new();
-    for (nama, _, _) in &fungsi {
-        match kembali.get(*nama).copied().flatten() {
-            Some(tipe) => {
-                hasil.insert((*nama).to_string(), tipe);
-            }
-            None => {
-                if eksplisit.get(*nama).copied().unwrap_or(false) {
-                    return Err(galat(format!(
-                        "tidak dapat menyimpulkan tipe kembali fungsi '{}'; periksa ekspresi 'kembali'",
-                        nama
-                    )));
-                }
-                hasil.insert((*nama).to_string(), Tipe::Bilangan);
-            }
+    for (nama, _bentuk, _) in &fungsi {
+        let parameter = parameter
+            .get(*nama)
+            .expect("setiap fungsi sudah terdaftar")
+            .iter()
+            .map(|tipe| tipe.expect("parameter tanpa tipe sudah diberi nilai bawaan"))
+            .collect();
+        let kembali = kembali
+            .get(*nama)
+            .copied()
+            .flatten()
+            .unwrap_or(Tipe::Bilangan);
+        hasil.insert((*nama).to_string(), TandaTangan { parameter, kembali });
+    }
+
+    // Fungsi yang punya `kembali` eksplisit tetapi tipenya tetap tak terurai
+    // tidak boleh diam-diam dianggap bilangan.
+    for (nama, bentuk, blok) in &fungsi {
+        let mut lokal = HashMap::new();
+        for (parameter, tipe) in bentuk.iter().zip(
+            parameter
+                .get(*nama)
+                .expect("setiap fungsi sudah terdaftar")
+                .iter(),
+        ) {
+            lokal.insert(parameter.nama.clone(), *tipe);
+        }
+        let mut hasil_kembali = HasilKembali::default();
+        let mut berubah = false;
+        analisis_blok(
+            blok,
+            &mut lokal,
+            &kembali,
+            &mut parameter,
+            &mut hasil_kembali,
+            nama,
+            &mut berubah,
+        )?;
+        if hasil_kembali.ada_kembali && hasil_kembali.tipe.is_none() {
+            return Err(galat(format!(
+                "tidak dapat menyimpulkan tipe kembali fungsi '{}'; periksa ekspresi 'kembali'",
+                nama
+            )));
         }
     }
 
@@ -137,18 +237,22 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, Tipe>,
 fn analisis_blok(
     blok: &[Pernyataan],
     lokal: &mut HashMap<String, Option<Tipe>>,
-    kembali: &HashMap<String, Option<Tipe>>,
+    kembali: &PetaKembali,
+    parameter: &mut PetaParameter,
     hasil: &mut HasilKembali,
     nama_fungsi: &str,
+    berubah: &mut bool,
 ) -> Result<(), Galat> {
     for pernyataan in blok {
         match pernyataan {
             Pernyataan::DeklarasiTetap { nama, nilai }
             | Pernyataan::DeklarasiVariabel { nama, nilai } => {
+                kumpulkan_panggilan(nilai, lokal, kembali, parameter, nama_fungsi, berubah)?;
                 let tipe = tipe_ekspresi(nilai, lokal, kembali);
                 lokal.insert(nama.clone(), tipe);
             }
             Pernyataan::UbahVariabel { nama, nilai } => {
+                kumpulkan_panggilan(nilai, lokal, kembali, parameter, nama_fungsi, berubah)?;
                 let tipe = tipe_ekspresi(nilai, lokal, kembali);
                 if let Some(slot) = lokal.get_mut(nama)
                     && slot.is_none()
@@ -156,18 +260,35 @@ fn analisis_blok(
                     *slot = tipe;
                 }
             }
+            Pernyataan::UbahIndeks {
+                objek,
+                indeks,
+                nilai,
+            } => {
+                kumpulkan_panggilan(objek, lokal, kembali, parameter, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(indeks, lokal, kembali, parameter, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(nilai, lokal, kembali, parameter, nama_fungsi, berubah)?;
+            }
             Pernyataan::Ekspresi(ekspresi) => {
-                let _ = tipe_ekspresi(ekspresi, lokal, kembali);
+                kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, nama_fungsi, berubah)?;
             }
             Pernyataan::Jika {
                 kondisi,
                 blok_jika,
                 blok_selainnya,
             } => {
-                let _ = tipe_ekspresi(kondisi, lokal, kembali);
-                analisis_blok(blok_jika, lokal, kembali, hasil, nama_fungsi)?;
+                kumpulkan_panggilan(kondisi, lokal, kembali, parameter, nama_fungsi, berubah)?;
+                analisis_blok(
+                    blok_jika,
+                    lokal,
+                    kembali,
+                    parameter,
+                    hasil,
+                    nama_fungsi,
+                    berubah,
+                )?;
                 if let Some(blok) = blok_selainnya {
-                    analisis_blok(blok, lokal, kembali, hasil, nama_fungsi)?;
+                    analisis_blok(blok, lokal, kembali, parameter, hasil, nama_fungsi, berubah)?;
                 }
             }
             Pernyataan::Pilih {
@@ -175,20 +296,20 @@ fn analisis_blok(
                 kasus,
                 bawaan,
             } => {
-                let _ = tipe_ekspresi(nilai, lokal, kembali);
-                for kasus in kasus {
-                    for pola in &kasus.pola {
-                        let _ = tipe_ekspresi(pola, lokal, kembali);
+                kumpulkan_panggilan(nilai, lokal, kembali, parameter, nama_fungsi, berubah)?;
+                for KasusPilih { pola, blok } in kasus {
+                    for pola in pola {
+                        kumpulkan_panggilan(pola, lokal, kembali, parameter, nama_fungsi, berubah)?;
                     }
-                    analisis_blok(&kasus.blok, lokal, kembali, hasil, nama_fungsi)?;
+                    analisis_blok(blok, lokal, kembali, parameter, hasil, nama_fungsi, berubah)?;
                 }
                 if let Some(blok) = bawaan {
-                    analisis_blok(blok, lokal, kembali, hasil, nama_fungsi)?;
+                    analisis_blok(blok, lokal, kembali, parameter, hasil, nama_fungsi, berubah)?;
                 }
             }
             Pernyataan::Ulang { kondisi, blok } => {
-                let _ = tipe_ekspresi(kondisi, lokal, kembali);
-                analisis_blok(blok, lokal, kembali, hasil, nama_fungsi)?;
+                kumpulkan_panggilan(kondisi, lokal, kembali, parameter, nama_fungsi, berubah)?;
+                analisis_blok(blok, lokal, kembali, parameter, hasil, nama_fungsi, berubah)?;
             }
             Pernyataan::Untuk {
                 inisialisasi,
@@ -201,23 +322,27 @@ fn analisis_blok(
                         std::slice::from_ref(inisialisasi.as_ref()),
                         lokal,
                         kembali,
+                        parameter,
                         hasil,
                         nama_fungsi,
+                        berubah,
                     )?;
                 }
                 if let Some(kondisi) = kondisi {
-                    let _ = tipe_ekspresi(kondisi, lokal, kembali);
+                    kumpulkan_panggilan(kondisi, lokal, kembali, parameter, nama_fungsi, berubah)?;
                 }
                 if let Some(langkah) = langkah {
                     analisis_blok(
                         std::slice::from_ref(langkah.as_ref()),
                         lokal,
                         kembali,
+                        parameter,
                         hasil,
                         nama_fungsi,
+                        berubah,
                     )?;
                 }
-                analisis_blok(blok, lokal, kembali, hasil, nama_fungsi)?;
+                analisis_blok(blok, lokal, kembali, parameter, hasil, nama_fungsi, berubah)?;
             }
             Pernyataan::UntukDalam {
                 nama,
@@ -225,15 +350,16 @@ fn analisis_blok(
                 iterable,
                 blok,
             } => {
-                let _ = tipe_ekspresi(iterable, lokal, kembali);
+                kumpulkan_panggilan(iterable, lokal, kembali, parameter, nama_fungsi, berubah)?;
                 lokal.insert(nama.clone(), Some(Tipe::Bilangan));
                 if let Some(indeks) = nama_indeks {
                     lokal.insert(indeks.clone(), Some(Tipe::Bilangan));
                 }
-                analisis_blok(blok, lokal, kembali, hasil, nama_fungsi)?;
+                analisis_blok(blok, lokal, kembali, parameter, hasil, nama_fungsi, berubah)?;
             }
             Pernyataan::Kembali(Some(ekspresi)) => {
                 hasil.ada_kembali = true;
+                kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, nama_fungsi, berubah)?;
                 if let Some(tipe) = tipe_ekspresi(ekspresi, lokal, kembali) {
                     hasil.catat(tipe, nama_fungsi)?;
                 }
@@ -246,10 +372,113 @@ fn analisis_blok(
     Ok(())
 }
 
+fn kumpulkan_panggilan(
+    ekspresi: &Ekspresi,
+    lokal: &HashMap<String, Option<Tipe>>,
+    kembali: &PetaKembali,
+    parameter: &mut PetaParameter,
+    nama_fungsi: &str,
+    berubah: &mut bool,
+) -> Result<(), Galat> {
+    match ekspresi {
+        Ekspresi::PanggilFungsi { nama, argumen } => {
+            for argumen in argumen {
+                kumpulkan_panggilan(argumen, lokal, kembali, parameter, nama_fungsi, berubah)?;
+            }
+
+            match parameter.get(nama) {
+                Some(bentuk) if bentuk.len() == argumen.len() => {}
+                _ => return Ok(()),
+            }
+
+            let tipe_argumen: Vec<Option<Tipe>> = argumen
+                .iter()
+                .map(|argumen| tipe_ekspresi(argumen, lokal, kembali))
+                .collect();
+
+            for (indeks, tipe) in tipe_argumen.iter().enumerate() {
+                let Some(tipe) = tipe else {
+                    continue;
+                };
+                let bentuk = parameter
+                    .get_mut(nama)
+                    .expect("bentuk parameter sudah diperiksa ada");
+                match bentuk[indeks] {
+                    None => {
+                        bentuk[indeks] = Some(*tipe);
+                        *berubah = true;
+                    }
+                    Some(lama) if lama != *tipe => {
+                        return Err(galat(format!(
+                            "parameter ke-{} fungsi '{}' dipanggil dengan tipe {} dan {} di {}",
+                            indeks + 1,
+                            nama,
+                            lama.nama(),
+                            tipe.nama(),
+                            nama_fungsi
+                        )));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        Ekspresi::Daftar(isi) => {
+            for ekspresi in isi {
+                kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, nama_fungsi, berubah)?;
+            }
+        }
+        Ekspresi::Kamus(isi) => {
+            for (_, ekspresi) in isi {
+                kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, nama_fungsi, berubah)?;
+            }
+        }
+        Ekspresi::Indeks { objek, indeks } => {
+            kumpulkan_panggilan(objek, lokal, kembali, parameter, nama_fungsi, berubah)?;
+            kumpulkan_panggilan(indeks, lokal, kembali, parameter, nama_fungsi, berubah)?;
+        }
+        Ekspresi::Negasi(ekspresi) | Ekspresi::Tidak(ekspresi) => {
+            kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, nama_fungsi, berubah)?;
+        }
+        Ekspresi::OperasiBiner { kiri, kanan, .. } => {
+            kumpulkan_panggilan(kiri, lokal, kembali, parameter, nama_fungsi, berubah)?;
+            kumpulkan_panggilan(kanan, lokal, kembali, parameter, nama_fungsi, berubah)?;
+        }
+        Ekspresi::Kondisional {
+            kondisi,
+            jika_benar,
+            jika_salah,
+        } => {
+            kumpulkan_panggilan(kondisi, lokal, kembali, parameter, nama_fungsi, berubah)?;
+            kumpulkan_panggilan(jika_benar, lokal, kembali, parameter, nama_fungsi, berubah)?;
+            kumpulkan_panggilan(jika_salah, lokal, kembali, parameter, nama_fungsi, berubah)?;
+        }
+        Ekspresi::FungsiAnonim { blok, .. } => {
+            let mut lokal_anonim = lokal.clone();
+            let mut hasil = HasilKembali::default();
+            analisis_blok(
+                blok,
+                &mut lokal_anonim,
+                kembali,
+                parameter,
+                &mut hasil,
+                nama_fungsi,
+                berubah,
+            )?;
+        }
+        Ekspresi::Angka(_)
+        | Ekspresi::Teks(_)
+        | Ekspresi::Logika(_)
+        | Ekspresi::Kosong
+        | Ekspresi::Identitas(_) => {}
+    }
+
+    Ok(())
+}
+
 fn tipe_ekspresi(
     ekspresi: &Ekspresi,
     lokal: &HashMap<String, Option<Tipe>>,
-    kembali: &HashMap<String, Option<Tipe>>,
+    kembali: &PetaKembali,
 ) -> Option<Tipe> {
     match ekspresi {
         Ekspresi::Angka(_) => Some(Tipe::Bilangan),

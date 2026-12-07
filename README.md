@@ -832,7 +832,7 @@ src/
   natif/
     mod.rs             API kompilasi natif M1
     tipe.rs            Tipe statis bersama
-    inferensi.rs       Inferensi tipe kembali fungsi
+    inferensi.rs       Inferensi tanda tangan fungsi (parameter dan kembali)
     codegen.rs         AST subset integer menjadi assembly x86-64
     perakit.rs         Pemanggilan as/ld dan pembersihan berkas sementara
   cli/
@@ -903,8 +903,9 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Perbandingan serta logika `dan`, `atau`, `tidak`.
 - `jika`/`selainnya`, `selama`, `untuk`, `pilih`, `hentikan`, dan `lanjut`.
 - `untuk ... dalam rentang(...)` dengan langkah positif, negatif, atau bawaan.
-- Fungsi dengan maksimal 6 parameter bilangan dan rekursi (System V AMD64);
-  tipe kembali (`bilangan`, `logika`, `teks`) disimpulkan dari `kembali`.
+- Fungsi dengan maksimal 6 parameter `bilangan`, `logika`, atau `teks` serta
+  rekursi (System V AMD64); tipe parameter disimpulkan dari argumen dan tipe
+  kembali dari `kembali`.
 - `cetak` untuk bilangan, logika, dan teks.
 - `panjang(teks)` serta perbandingan teks `==`, `!=`, `<`, `>`, `<=`, `>=`
   (berbasis byte UTF-8).
@@ -920,9 +921,10 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Daftar, kamus, indeks, closure, `coba`/`tangkap`, `impor`, dan
   `untuk ... dalam` selain `rentang(...)` ditolak dengan galat kompilasi yang
   jelas.
-- Parameter fungsi selalu `bilangan`, tetapi nilai kembali fungsi kini
-  disimpulkan dari `kembali` dan boleh `bilangan`, `logika`, atau `teks`.
-  Fungsi yang saling memanggil diselesaikan sampai titik tetap.
+- Parameter fungsi tidak dianotasi; tipenya disimpulkan dari semua titik
+  pemanggilan dan harus konsisten. Nilai kembali juga disimpulkan dan boleh
+  `bilangan`, `logika`, atau `teks`. Fungsi yang saling memanggil diselesaikan
+  sampai titik tetap.
 - Literal bilangan dibatasi `|x| <= 2^53` agar tepat direpresentasikan `f64`
   di AST.
 - **Semantik angka berbeda dari interpreter.** Interpreter memakai `f64`,

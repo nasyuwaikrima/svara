@@ -445,6 +445,48 @@ fn biner_natif_fungsi_mengembalikan_teks_dan_logika() {
 }
 
 #[test]
+fn biner_natif_fungsi_menerima_teks_dan_logika() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "parameter-tipe",
+        "fungsi sambung(a, b) { kembali a + b }\n\
+         fungsi ambil(kondisi, a, b) {\n\
+             jika kondisi { kembali a }\n\
+             kembali b\n\
+         }\n\
+         fungsi ulangi(teks, n) {\n\
+             jika n <= 0 { kembali \"\" }\n\
+             kembali teks + ulangi(teks, n - 1)\n\
+         }\n\
+         cetak(sambung(\"ha\", \"lo\"))\n\
+         cetak(ambil(benar, \"ya\", \"tidak\"), ambil(salah, \"ya\", \"tidak\"))\n\
+         cetak(ulangi(\"ab\", 3), panjang(ulangi(\"ab\", 3)))\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(teks(&hasil.stdout), "halo\nya tidak\nababab 6\n");
+}
+
+#[test]
+fn biner_natif_menolak_argumen_bertipe_salah() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("argumen-tipe");
+    let (kompilasi, _) = proyek.kompilasi(
+        "fungsi tambah_satu(x) { kembali x + 1 }\n\
+         cetak(tambah_satu(1), tambah_satu(\"a\"))\n",
+    );
+
+    assert!(!kompilasi.status.success());
+    assert!(teks(&kompilasi.stderr).contains("dipanggil dengan tipe"));
+}
+
+#[test]
 fn biner_natif_menolak_kembali_bertipe_campur() {
     if lewati_tanpa_perkakas() {
         return;

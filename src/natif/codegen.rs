@@ -5,6 +5,7 @@
 //! belum dipakai. Setiap fungsi memakai ABI System V AMD64 dan frame yang
 //! selalu selaras 16 byte.
 
+use super::inferensi::TandaTangan;
 use super::tipe::Tipe;
 use crate::bahasa::ast::{Ekspresi, OperatorBiner, Parameter, Pernyataan};
 use crate::diagnostik::Galat;
@@ -28,7 +29,12 @@ struct Konteks {
 }
 
 impl Konteks {
-    fn baru(label_kembali: String, parameter: &[Parameter], tipe_kembali: Tipe) -> Self {
+    fn baru(
+        label_kembali: String,
+        parameter: &[Parameter],
+        tipe_parameter: &[Tipe],
+        tipe_kembali: Tipe,
+    ) -> Self {
         let mut konteks = Self {
             slot: HashMap::new(),
             slot_berikut: 0,
@@ -39,13 +45,13 @@ impl Konteks {
             tumpukan: 0,
         };
 
-        for parameter in parameter {
+        for (parameter, tipe) in parameter.iter().zip(tipe_parameter.iter()) {
             let indeks = konteks.ambil_slot();
             konteks.slot.insert(
                 parameter.nama.clone(),
                 Slot {
                     indeks,
-                    tipe: Tipe::Bilangan,
+                    tipe: *tipe,
                 },
             );
             konteks
@@ -110,13 +116,13 @@ struct Penghasil {
     nomor_label: usize,
     nomor_teks: usize,
     fungsi: HashMap<String, usize>,
-    tipe_kembali: HashMap<String, Tipe>,
+    tanda_tangan: HashMap<String, TandaTangan>,
     ada_utama: bool,
 }
 
 pub(super) fn hasilkan(
     program: &[Pernyataan],
-    tipe_kembali: &HashMap<String, Tipe>,
+    tanda_tangan: &HashMap<String, TandaTangan>,
 ) -> Result<String, Galat> {
     let mut penghasil = Penghasil {
         teks: String::new(),
@@ -124,7 +130,7 @@ pub(super) fn hasilkan(
         nomor_label: 0,
         nomor_teks: 0,
         fungsi: HashMap::new(),
-        tipe_kembali: tipe_kembali.clone(),
+        tanda_tangan: tanda_tangan.clone(),
         ada_utama: false,
     };
 
@@ -170,20 +176,27 @@ pub(super) fn hasilkan(
     }
 
     for (nama, parameter, blok) in fungsi {
-        let tipe_kembali = if nama == "utama" {
-            Tipe::Bilangan
+        let tanda = if nama == "utama" {
+            TandaTangan {
+                parameter: Vec::new(),
+                kembali: Tipe::Bilangan,
+            }
         } else {
             penghasil
-                .tipe_kembali
+                .tanda_tangan
                 .get(nama)
-                .copied()
-                .unwrap_or(Tipe::Bilangan)
+                .cloned()
+                .unwrap_or_else(|| TandaTangan {
+                    parameter: vec![Tipe::Bilangan; parameter.len()],
+                    kembali: Tipe::Bilangan,
+                })
         };
         penghasil.kompilasi_fungsi(
             &format!("__svara_fn_{}", nama),
             parameter,
+            &tanda.parameter,
             blok,
-            tipe_kembali,
+            tanda.kembali,
         )?;
     }
 
@@ -236,6 +249,7 @@ impl Penghasil {
         &mut self,
         label: &str,
         parameter: &[Parameter],
+        tipe_parameter: &[Tipe],
         blok: &[Pernyataan],
         tipe_kembali: Tipe,
     ) -> Result<(), Galat> {
@@ -257,7 +271,12 @@ impl Penghasil {
         }
 
         let label_kembali = self.label_baru("kembali");
-        let mut konteks = Konteks::baru(label_kembali.clone(), parameter, tipe_kembali);
+        let mut konteks = Konteks::baru(
+            label_kembali.clone(),
+            parameter,
+            tipe_parameter,
+            tipe_kembali,
+        );
         let mut isi = String::new();
 
         for pernyataan in blok {
@@ -278,7 +297,7 @@ impl Penghasil {
 
     fn kompilasi_utama_tanpa_parameter(&mut self, pernyataan: &[&Pernyataan]) -> Result<(), Galat> {
         let label_kembali = self.label_baru("kembali");
-        let mut konteks = Konteks::baru(label_kembali.clone(), &[], Tipe::Bilangan);
+        let mut konteks = Konteks::baru(label_kembali.clone(), &[], &[], Tipe::Bilangan);
         let mut isi = String::new();
 
         for pernyataan in pernyataan {
@@ -1137,12 +1156,24 @@ impl Penghasil {
             )));
         }
 
-        for argumen in argumen {
+        let tanda = self
+            .tanda_tangan
+            .get(nama)
+            .cloned()
+            .unwrap_or_else(|| TandaTangan {
+                parameter: vec![Tipe::Bilangan; aritas],
+                kembali: Tipe::Bilangan,
+            });
+
+        for (indeks, argumen) in argumen.iter().enumerate() {
             let tipe = self.kompilasi_ekspresi(argumen, konteks, keluaran)?;
-            if tipe != Tipe::Bilangan {
+            let diharapkan = tanda.parameter[indeks];
+            if tipe != diharapkan {
                 return Err(galat(format!(
-                    "argumen fungsi '{}' harus bilangan, ditemukan {}",
+                    "argumen ke-{} fungsi '{}' harus {}, ditemukan {}",
+                    indeks + 1,
                     nama,
+                    diharapkan.nama(),
                     tipe.nama()
                 )));
             }
@@ -1168,11 +1199,7 @@ impl Penghasil {
         let _ = writeln!(keluaran, "  add ${}, %rsp", total * 8);
         konteks.tumpukan -= total;
 
-        Ok(self
-            .tipe_kembali
-            .get(nama)
-            .copied()
-            .unwrap_or(Tipe::Bilangan))
+        Ok(tanda.kembali)
     }
 
     /// Ubah nilai di `%rax` menjadi teks di `%rax` bila perlu.

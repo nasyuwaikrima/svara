@@ -153,7 +153,13 @@ fn paritas_teks() {
          cetak(\"hasil: \" + 42, 3 + \"x\", benar + \"!\")\n\
          fungsi label(n) { kembali \"angka \" + n }\n\
          fungsi genap(n) { kembali n % 2 == 0 }\n\
-         cetak(label(5), genap(6), genap(7))\n",
+         cetak(label(5), genap(6), genap(7))\n\
+         fungsi sambung(a, b) { kembali a + b }\n\
+         fungsi ambil(kondisi, a, b) {\n\
+             jika kondisi { kembali a }\n\
+             kembali b\n\
+         }\n\
+         cetak(sambung(\"ha\", \"lo\"), ambil(benar, \"ya\", \"tidak\"))\n",
     );
 }
 

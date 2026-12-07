@@ -17,9 +17,9 @@ dependensi Rust. Interpreter tetap menjadi jalur utama dan paling lengkap.
   maksimal enam parameter, rekursi, `cetak` bilangan/logika/teks,
   `panjang(teks)`, perbandingan teks `==`/`!=`/`<`/`>`/`<=`/`>=`,
   penggabungan teks dengan `teks`/`bilangan`/`logika`, dan `ke_teks(...)`
-  melalui arena bump allocator statis 1 MiB. Tipe kembali fungsi disimpulkan
-  dari `kembali` dan boleh `bilangan`, `logika`, atau `teks`; `fungsi utama()`
-  menjadi titik masuk.
+  melalui arena bump allocator statis 1 MiB. Tipe parameter dan tipe kembali
+  fungsi disimpulkan (`bilangan`, `logika`, atau `teks`) dari argumen dan
+  `kembali`; `fungsi utama()` menjadi titik masuk.
 - Opsi `--simpan-asm` untuk menyimpan assembly perantara.
 - Galat kompilasi yang jelas untuk fitur di luar subset: daftar, kamus,
   indeks, closure, `coba`/`tangkap`, `impor`, dan `untuk ... dalam` selain

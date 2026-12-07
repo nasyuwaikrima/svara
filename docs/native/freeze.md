@@ -39,7 +39,7 @@ interpreter:
 | Variabel dan konstanta | Ada | Ada | Rencana | Natif: `bilangan`/`logika`/`teks` |
 | `jika` / `selainnya` | Ada | Ada | Rencana | Sama |
 | `selama` / perulangan | Ada | Ada | Rencana | Natif juga mendukung `untuk` C-style |
-| Fungsi dan rekursi | Ada | Ada | Rencana | Natif: maksimal 6 parameter bilangan |
+| Fungsi dan rekursi | Ada | Ada | Rencana | Natif: maksimal 6 parameter, tipe disimpulkan |
 | Baca/tulis file | Ada (`svara:berkas`) | Belum | Rencana | Via syscall, bukan builtin Rust |
 | Alokasi memori | Tidak ada | Sebagian | Wajib | Bump allocator 1 MiB untuk teks |
 | Pointer dan alamat | Tidak ada | Tidak ada | Wajib | `*T`, `&x`, `*p` |

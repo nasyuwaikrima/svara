@@ -108,7 +108,7 @@ x86-64 untuk subset integer.
 - [x] Command `svara native`
 - [ ] IR sederhana (three-address atau stack machine)
 - [x] Pemeriksaan tipe `i64`/`bool` inline di codegen
-- [x] Inferensi tipe kembali fungsi (`bilangan`, `logika`, `teks`)
+- [x] Inferensi tanda tangan fungsi: parameter dan tipe kembali
 - [x] Codegen `cetak(i64)`, aritmetika, perbandingan
 - [x] `variabel`, `tetap`, `jika`, `selama`, `untuk`, `pilih`
 - [x] `untuk ... dalam rentang(...)`

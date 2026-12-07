@@ -59,8 +59,8 @@ pub fn kompilasi_program(
     keluaran: &Path,
     opsi: &OpsiNatif,
 ) -> Result<HasilNatif, Galat> {
-    let tipe_kembali = inferensi::inferensi(program)?;
-    let asm = codegen::hasilkan(program, &tipe_kembali)?;
+    let tanda_tangan = inferensi::inferensi(program)?;
+    let asm = codegen::hasilkan(program, &tanda_tangan)?;
 
     if let Some(jalur) = &opsi.simpan_asm {
         if let Some(induk) = jalur.parent().filter(|p| !p.as_os_str().is_empty()) {
