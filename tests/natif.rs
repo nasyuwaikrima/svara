@@ -534,6 +534,42 @@ fn biner_natif_mendukung_daftar_bilangan() {
 }
 
 #[test]
+fn biner_natif_memotong_teks_dan_daftar() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "potong",
+        "cetak(potong(\"halo dunia\", 0, 4))\n\
+         cetak(potong(\"halo dunia\", 5))\n\
+         cetak(potong(\"halo\", -2))\n\
+         cetak(potong(\"héllo\", 1, 3))\n\
+         cetak(potong([1, 2, 3, 4, 5], 1, 3))\n\
+         cetak(potong([1, 2, 3, 4, 5], -2))\n\
+         cetak(potong([], 0))\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(
+        teks(&hasil.stdout),
+        "halo\ndunia\nlo\nél\n[2, 3]\n[4, 5]\n[]\n"
+    );
+}
+
+#[test]
+fn biner_natif_menolak_potong_di_luar_batas() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif("potong-luar", "cetak(potong(\"abc\", 0, 9))\n");
+
+    assert_eq!(hasil.status.code(), Some(1));
+    assert!(teks(&hasil.stderr).contains("posisi potong di luar batas"));
+}
+
+#[test]
 fn biner_natif_menolak_indeks_di_luar_batas() {
     if lewati_tanpa_perkakas() {
         return;

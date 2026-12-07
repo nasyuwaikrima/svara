@@ -24,17 +24,19 @@ dinamis memakai arena statis 1 MiB tanpa menambah dependensi Rust.
 - Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis (termasuk
   indeks negatif), `cetak` bergaya `[1, 2, 3]`, dan `untuk ... dalam daftar`
   dengan snapshot serta indeks opsional.
+- `potong(teks|daftar, mulai[, akhir])` berbasis karakter untuk teks dan
+  elemen untuk daftar, termasuk indeks negatif.
 - Folder keluaran `-o` dibuat otomatis bila belum ada.
 - Dukungan `impor "svara:berkas"` dengan `berkas_baca`, `berkas_tulis`,
   `berkas_tambah`, dan `berkas_ada` melalui syscall Linux langsung.
-- Galat runtime yang jelas untuk indeks daftar di luar batas dan kegagalan
-  membaca/menulis berkas.
+- Galat runtime yang jelas untuk indeks daftar di luar batas, posisi potong
+  di luar batas, dan kegagalan membaca/menulis berkas.
 
 ### Diubah
 
 - Dokumentasi M1 menjelaskan semantik integer, tipe yang disimpulkan, dan
   batasan daftar bilangan.
-- Test bertambah menjadi 34 test natif dan 7 test paritas interpreter/natif.
+- Test bertambah menjadi 36 test natif dan 8 test paritas interpreter/natif.
 
 ### Catatan
 

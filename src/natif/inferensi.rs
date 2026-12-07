@@ -523,10 +523,14 @@ fn tipe_ekspresi(
                 OperatorBiner::GabungKosong => None,
             }
         }
-        Ekspresi::PanggilFungsi { nama, .. } => match nama.as_str() {
+        Ekspresi::PanggilFungsi { nama, argumen } => match nama.as_str() {
             "cetak" => Some(Tipe::Kosong),
             "panjang" => Some(Tipe::Bilangan),
             "ke_teks" => Some(Tipe::Teks),
+            "potong" => argumen
+                .first()
+                .and_then(|argumen| tipe_ekspresi(argumen, lokal, kembali))
+                .filter(|tipe| matches!(tipe, Tipe::Teks | Tipe::Daftar)),
             "berkas_baca" => Some(Tipe::Teks),
             "berkas_tulis" | "berkas_tambah" | "berkas_ada" => Some(Tipe::Logika),
             _ => kembali.get(nama).copied().flatten(),

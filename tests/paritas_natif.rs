@@ -198,6 +198,20 @@ fn paritas_daftar_bilangan() {
 }
 
 #[test]
+fn paritas_potong() {
+    urai(
+        "potong",
+        "cetak(potong(\"halo dunia\", 0, 4))\n\
+         cetak(potong(\"halo dunia\", 5))\n\
+         cetak(potong(\"halo\", -2))\n\
+         cetak(potong(\"héllo\", 1, 3))\n\
+         cetak(potong([1, 2, 3, 4, 5], 1, 3))\n\
+         cetak(potong([1, 2, 3, 4, 5], -2))\n\
+         cetak(potong([], 0))\n",
+    );
+}
+
+#[test]
 fn paritas_pilih_dan_rentang() {
     urai(
         "pilih-rentang",

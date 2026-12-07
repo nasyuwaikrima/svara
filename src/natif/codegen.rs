@@ -1183,6 +1183,10 @@ impl Penghasil {
             return Ok(Tipe::Bilangan);
         }
 
+        if nama == "potong" {
+            return self.kompilasi_potong(argumen, konteks, keluaran);
+        }
+
         if let Some(tipe) = self.kompilasi_berkas(nama, argumen, konteks, keluaran)? {
             return Ok(tipe);
         }
@@ -1324,6 +1328,72 @@ impl Penghasil {
 
         self.tulis_tetap(keluaran, "__svara_baris", 1);
         Ok(Tipe::Kosong)
+    }
+
+    fn kompilasi_potong(
+        &mut self,
+        argumen: &[Ekspresi],
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Tipe, Galat> {
+        if !(2..=3).contains(&argumen.len()) {
+            return Err(galat(format!(
+                "'potong' membutuhkan 2 atau 3 argumen, diberikan {}",
+                argumen.len()
+            )));
+        }
+
+        let tipe_target = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+        let helper = match tipe_target {
+            Tipe::Teks => "__svara_potong_teks",
+            Tipe::Daftar => "__svara_potong_daftar",
+            lain => {
+                return Err(galat(format!(
+                    "'potong' natif M1 hanya mendukung teks atau daftar, ditemukan {}",
+                    lain.nama()
+                )));
+            }
+        };
+        self.dorong(konteks, keluaran);
+
+        let tipe_mulai = self.kompilasi_ekspresi(&argumen[1], konteks, keluaran)?;
+        if tipe_mulai != Tipe::Bilangan {
+            return Err(galat(format!(
+                "posisi mulai 'potong' harus bilangan, ditemukan {}",
+                tipe_mulai.nama()
+            )));
+        }
+        self.dorong(konteks, keluaran);
+
+        if argumen.len() == 3 {
+            let tipe_akhir = self.kompilasi_ekspresi(&argumen[2], konteks, keluaran)?;
+            if tipe_akhir != Tipe::Bilangan {
+                return Err(galat(format!(
+                    "posisi akhir 'potong' harus bilangan, ditemukan {}",
+                    tipe_akhir.nama()
+                )));
+            }
+            let _ = writeln!(keluaran, "  mov %rax, %rdx");
+            let _ = writeln!(keluaran, "  pop %rsi");
+            let _ = writeln!(keluaran, "  pop %rdi");
+            konteks.tumpukan -= 2;
+        } else {
+            let _ = writeln!(keluaran, "  pop %rsi");
+            let _ = writeln!(keluaran, "  pop %rdi");
+            konteks.tumpukan -= 2;
+            if tipe_target == Tipe::Daftar {
+                let _ = writeln!(keluaran, "  mov (%rdi), %rdx");
+            } else {
+                let _ = writeln!(keluaran, "  mov %rsi, %r8");
+                let _ = writeln!(keluaran, "  mov %rdi, %rax");
+                let _ = writeln!(keluaran, "  call __svara_panjang_teks");
+                let _ = writeln!(keluaran, "  mov %rax, %rdx");
+                let _ = writeln!(keluaran, "  mov %r8, %rsi");
+            }
+        }
+
+        let _ = writeln!(keluaran, "  call {}", helper);
+        Ok(tipe_target)
     }
 
     /// Fungsi bawaan modul `svara:berkas` yang didukung backend natif.
@@ -1655,6 +1725,7 @@ impl Penghasil {
         const PESAN_INDEKS: &str = "Galat Runtime: indeks daftar di luar batas\n";
         const PESAN_BERKAS_BACA: &str = "Galat Runtime: gagal membaca berkas\n";
         const PESAN_BERKAS_TULIS: &str = "Galat Runtime: gagal menulis berkas\n";
+        const PESAN_POTONG: &str = "Galat Runtime: posisi potong di luar batas\n";
 
         let runtime = r#"
 __svara_tulis:
@@ -1700,6 +1771,149 @@ __svara_alamat_indeks:
 .Lsvara_indeks_galat:
   lea __svara_pesan_indeks(%rip), %rsi
   mov $PESAN_INDEKS_PANJANG, %edx
+  mov $1, %rax
+  mov $2, %rdi
+  syscall
+  mov $60, %rax
+  mov $1, %rdi
+  syscall
+
+# Hitung offset byte untuk karakter ke-k. Masukan: %rdi = data byte,
+# %rcx = panjang byte, %rsi = indeks karakter. Keluaran: %rax = offset byte.
+__svara_karakter_ke_byte:
+  xor %eax, %eax
+  test %rsi, %rsi
+  jz .Lsvara_karakter_selesai
+.Lsvara_karakter_loop:
+  cmp %rcx, %rax
+  jae .Lsvara_karakter_selesai
+  inc %rax
+.Lsvara_karakter_gabung:
+  cmp %rcx, %rax
+  jae .Lsvara_karakter_lanjut
+  movzbl (%rdi,%rax), %edx
+  and $0xC0, %edx
+  cmp $0x80, %edx
+  jne .Lsvara_karakter_lanjut
+  inc %rax
+  jmp .Lsvara_karakter_gabung
+.Lsvara_karakter_lanjut:
+  dec %rsi
+  jnz .Lsvara_karakter_loop
+.Lsvara_karakter_selesai:
+  ret
+
+# Potong teks berbasis karakter. Masukan: %rdi = teks, %rsi = mulai,
+# %rdx = akhir. Keluaran: %rax = teks baru.
+__svara_potong_teks:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  mov %rdi, %rbx
+  mov %rdx, %r12
+  mov %rsi, %r14
+  mov %rbx, %rax
+  call __svara_panjang_teks
+  mov %rax, %r13
+  test %r14, %r14
+  jns .Lsvara_potong_teks_mulai_ok
+  add %r13, %r14
+.Lsvara_potong_teks_mulai_ok:
+  test %r14, %r14
+  js .Lsvara_potong_galat
+  cmp %r13, %r14
+  jg .Lsvara_potong_galat
+  test %r12, %r12
+  jns .Lsvara_potong_teks_akhir_ok
+  add %r13, %r12
+.Lsvara_potong_teks_akhir_ok:
+  test %r12, %r12
+  js .Lsvara_potong_galat
+  cmp %r13, %r12
+  jg .Lsvara_potong_galat
+  cmp %r14, %r12
+  jl .Lsvara_potong_galat
+  lea 8(%rbx), %rdi
+  mov (%rbx), %rcx
+  mov %r14, %rsi
+  call __svara_karakter_ke_byte
+  mov %rax, %r14
+  lea 8(%rbx), %rdi
+  mov (%rbx), %rcx
+  mov %r12, %rsi
+  call __svara_karakter_ke_byte
+  mov %rax, %r12
+  sub %r14, %r12
+  lea 8(%r12), %rdi
+  call __svara_alokasi
+  mov %rax, %r13
+  mov %r12, (%r13)
+  lea 8(%r13), %rdi
+  lea 8(%rbx,%r14), %rsi
+  mov %r12, %rcx
+  rep movsb
+  mov %r13, %rax
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
+
+# Potong daftar bilangan. Masukan: %rdi = daftar, %rsi = mulai,
+# %rdx = akhir. Keluaran: %rax = daftar baru.
+__svara_potong_daftar:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  mov %rdi, %rbx
+  mov (%rbx), %r13
+  mov %rsi, %r14
+  mov %rdx, %r12
+  test %r14, %r14
+  jns .Lsvara_potong_daftar_mulai_ok
+  add %r13, %r14
+.Lsvara_potong_daftar_mulai_ok:
+  test %r14, %r14
+  js .Lsvara_potong_galat
+  cmp %r13, %r14
+  jg .Lsvara_potong_galat
+  test %r12, %r12
+  jns .Lsvara_potong_daftar_akhir_ok
+  add %r13, %r12
+.Lsvara_potong_daftar_akhir_ok:
+  test %r12, %r12
+  js .Lsvara_potong_galat
+  cmp %r13, %r12
+  jg .Lsvara_potong_galat
+  cmp %r14, %r12
+  jl .Lsvara_potong_galat
+  sub %r14, %r12
+  lea 8(,%r12,8), %rdi
+  call __svara_alokasi
+  mov %rax, %r13
+  mov %r12, (%r13)
+  lea 8(%r13), %rdi
+  lea 8(%rbx,%r14,8), %rsi
+  mov %r12, %rcx
+  rep movsq
+  mov %r13, %rax
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
+
+.Lsvara_potong_galat:
+  lea __svara_pesan_potong(%rip), %rsi
+  mov $PESAN_POTONG_PANJANG, %edx
   mov $1, %rax
   mov $2, %rdi
   syscall
@@ -2206,7 +2420,8 @@ __svara_bilangan_ke_teks:
         .replace(
             "PESAN_BERKAS_TULIS_PANJANG",
             &PESAN_BERKAS_TULIS.len().to_string(),
-        );
+        )
+        .replace("PESAN_POTONG_PANJANG", &PESAN_POTONG.len().to_string());
 
         self.teks.push_str(&runtime);
 
@@ -2252,6 +2467,13 @@ __svara_bilangan_ke_teks:
             .collect::<Vec<_>>()
             .join(", ");
 
+        let byte_pesan_potong = PESAN_POTONG
+            .as_bytes()
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
         let _ = writeln!(self.rodata, "  .section .rodata");
         let _ = writeln!(self.rodata, "__svara_spasi:");
         let _ = writeln!(self.rodata, "  .byte 32");
@@ -2288,6 +2510,8 @@ __svara_bilangan_ke_teks:
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_berkas_baca);
         let _ = writeln!(self.rodata, "__svara_pesan_berkas_tulis:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_berkas_tulis);
+        let _ = writeln!(self.rodata, "__svara_pesan_potong:");
+        let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_potong);
         let _ = writeln!(self.rodata, "__svara_buka_daftar:");
         let _ = writeln!(self.rodata, "  .byte 91");
         let _ = writeln!(self.rodata, "__svara_tutup_daftar:");
