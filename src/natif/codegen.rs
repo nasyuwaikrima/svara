@@ -475,6 +475,129 @@ impl Penghasil {
 
                 let _ = writeln!(keluaran, "{}:", label_akhir);
             }
+            Pernyataan::UntukDalam {
+                nama,
+                nama_indeks,
+                iterable,
+                blok,
+            } => {
+                if nama_indeks.is_some() {
+                    return Err(galat(
+                        "'untuk ... dalam' dengan indeks belum didukung backend natif M1",
+                    ));
+                }
+
+                let argumen = match iterable {
+                    Ekspresi::PanggilFungsi { nama, argumen } if nama == "rentang" => argumen,
+                    _ => {
+                        return Err(galat(
+                            "backend natif M1 hanya mendukung 'untuk ... dalam rentang(...)'",
+                        ));
+                    }
+                };
+
+                if argumen.is_empty() || argumen.len() > 3 {
+                    return Err(galat(format!(
+                        "'rentang' pada backend natif M1 membutuhkan 1 sampai 3 argumen, diberikan {}",
+                        argumen.len()
+                    )));
+                }
+
+                konteks.lingkup.push(HashSet::new());
+
+                let slot_mulai = konteks.ambil_slot();
+                let slot_akhir = konteks.ambil_slot();
+                let slot_langkah = konteks.ambil_slot();
+
+                let simpan_bilangan = |penghasil: &mut Penghasil,
+                                       nilai: &Ekspresi,
+                                       slot: usize,
+                                       konteks: &mut Konteks,
+                                       keluaran: &mut String|
+                 -> Result<(), Galat> {
+                    let tipe = penghasil.kompilasi_ekspresi(nilai, konteks, keluaran)?;
+                    if tipe != Tipe::Bilangan {
+                        return Err(galat(format!(
+                            "batas 'rentang' harus bilangan, ditemukan {}",
+                            tipe.nama()
+                        )));
+                    }
+                    let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot));
+                    Ok(())
+                };
+
+                if argumen.len() == 1 {
+                    let _ = writeln!(keluaran, "  mov $0, %rax");
+                    let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_mulai));
+                    simpan_bilangan(self, &argumen[0], slot_akhir, konteks, keluaran)?;
+                    let _ = writeln!(keluaran, "  mov $1, %rax");
+                    let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_langkah));
+                } else {
+                    simpan_bilangan(self, &argumen[0], slot_mulai, konteks, keluaran)?;
+                    simpan_bilangan(self, &argumen[1], slot_akhir, konteks, keluaran)?;
+                    if argumen.len() == 3 {
+                        simpan_bilangan(self, &argumen[2], slot_langkah, konteks, keluaran)?;
+                    } else {
+                        let _ = writeln!(keluaran, "  mov $1, %rax");
+                        let _ =
+                            writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_langkah));
+                    }
+                }
+
+                let label_langkah_aman = self.label_baru("rentang_aman");
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_langkah));
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  jne {}", label_langkah_aman);
+                let _ = writeln!(keluaran, "  call __svara_galat_langkah");
+                let _ = writeln!(keluaran, "{}:", label_langkah_aman);
+
+                konteks.deklarasikan(nama, Tipe::Bilangan)?;
+                let slot_variabel = konteks
+                    .cari_slot(nama)
+                    .expect("variabel perulangan baru saja dideklarasikan")
+                    .indeks;
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_mulai));
+                let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_variabel));
+
+                let label_mulai = self.label_baru("rentang");
+                let label_langkah = self.label_baru("rentang_langkah");
+                let label_akhir = self.label_baru("rentang_akhir");
+                let label_negatif = self.label_baru("rentang_negatif");
+                let label_badan = self.label_baru("rentang_badan");
+
+                let _ = writeln!(keluaran, "{}:", label_mulai);
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_langkah));
+                let _ = writeln!(keluaran, "  test %rax, %rax");
+                let _ = writeln!(keluaran, "  js {}", label_negatif);
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rcx", alamat_slot(slot_variabel));
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_akhir));
+                let _ = writeln!(keluaran, "  cmp %rax, %rcx");
+                let _ = writeln!(keluaran, "  jge {}", label_akhir);
+                let _ = writeln!(keluaran, "  jmp {}", label_badan);
+
+                let _ = writeln!(keluaran, "{}:", label_negatif);
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rcx", alamat_slot(slot_variabel));
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_akhir));
+                let _ = writeln!(keluaran, "  cmp %rax, %rcx");
+                let _ = writeln!(keluaran, "  jle {}", label_akhir);
+
+                let _ = writeln!(keluaran, "{}:", label_badan);
+                konteks
+                    .perulangan
+                    .push((label_langkah.clone(), label_akhir.clone()));
+                self.kompilasi_blok(blok, konteks, keluaran, true)?;
+                konteks.perulangan.pop();
+
+                let _ = writeln!(keluaran, "{}:", label_langkah);
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_variabel));
+                let _ = writeln!(keluaran, "  mov {}(%rbp), %rcx", alamat_slot(slot_langkah));
+                let _ = writeln!(keluaran, "  add %rcx, %rax");
+                let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_variabel));
+                let _ = writeln!(keluaran, "  jmp {}", label_mulai);
+                let _ = writeln!(keluaran, "{}:", label_akhir);
+
+                konteks.lingkup.pop();
+            }
             Pernyataan::Ulang { kondisi, blok } => {
                 let label_mulai = self.label_baru("ulang");
                 let label_akhir = self.label_baru("akhir");
@@ -1028,6 +1151,7 @@ impl Penghasil {
 
     fn emit_runtime(&mut self) {
         const PESAN_NOL: &str = "Galat Runtime: pembagian dengan nol\n";
+        const PESAN_LANGKAH: &str = "Galat Runtime: langkah 'rentang' tidak boleh nol\n";
 
         let runtime = r#"
 __svara_tulis:
@@ -1150,12 +1274,30 @@ __svara_galat_nol:
   mov $60, %rax
   mov $1, %rdi
   syscall
+
+__svara_galat_langkah:
+  lea __svara_pesan_langkah(%rip), %rsi
+  mov $PESAN_LANGKAH_PANJANG, %edx
+  mov $1, %rax
+  mov $2, %rdi
+  syscall
+  mov $60, %rax
+  mov $1, %rdi
+  syscall
 "#
-        .replace("PESAN_NOL_PANJANG", &PESAN_NOL.len().to_string());
+        .replace("PESAN_NOL_PANJANG", &PESAN_NOL.len().to_string())
+        .replace("PESAN_LANGKAH_PANJANG", &PESAN_LANGKAH.len().to_string());
 
         self.teks.push_str(&runtime);
 
         let byte_pesan = PESAN_NOL
+            .as_bytes()
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let byte_pesan_langkah = PESAN_LANGKAH
             .as_bytes()
             .iter()
             .map(|b| b.to_string())
@@ -1173,6 +1315,8 @@ __svara_galat_nol:
         let _ = writeln!(self.rodata, "  .byte 115, 97, 108, 97, 104");
         let _ = writeln!(self.rodata, "__svara_pesan_nol:");
         let _ = writeln!(self.rodata, "  .byte {}", byte_pesan);
+        let _ = writeln!(self.rodata, "__svara_pesan_langkah:");
+        let _ = writeln!(self.rodata, "  .byte {}", byte_pesan_langkah);
     }
 }
 

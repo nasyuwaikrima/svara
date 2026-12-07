@@ -19,7 +19,10 @@ dependensi Rust. Interpreter tetap menjadi jalur utama dan paling lengkap.
   titik masuk.
 - Opsi `--simpan-asm` untuk menyimpan assembly perantara.
 - Galat kompilasi yang jelas untuk fitur di luar subset: daftar, kamus,
-  indeks, closure, `coba`/`tangkap`, `impor`, dan `untuk ... dalam`.
+  indeks, closure, `coba`/`tangkap`, `impor`, dan `untuk ... dalam` selain
+  `rentang(...)`.
+- `untuk ... dalam rentang(...)`, termasuk langkah negatif; langkah nol
+  menghentikan biner dengan kode keluar `1`.
 - Biner natif deterministik: dua kompilasi sumber yang sama menghasilkan byte
   identik; nama objek sementara dibuat tetap dan simbol dihapus dengan `ld -s`.
 - Pengaman runtime pembagian dengan nol dengan kode keluar `1`.

@@ -895,6 +895,7 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Aritmetika `i64`: `+ - * / % **`, negasi, dan pembagian bulat.
 - Perbandingan serta logika `dan`, `atau`, `tidak`.
 - `jika`/`selainnya`, `selama`, `untuk`, `pilih`, `hentikan`, dan `lanjut`.
+- `untuk ... dalam rentang(...)` dengan langkah positif, negatif, atau bawaan.
 - Fungsi dengan maksimal 6 parameter bilangan dan rekursi (System V AMD64).
 - `cetak` untuk bilangan, logika, dan teks.
 - `panjang(teks)` serta perbandingan teks `==`/`!=` (berbasis byte UTF-8).
@@ -906,7 +907,8 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 ### Batasan M1
 
 - Daftar, kamus, indeks, closure, `coba`/`tangkap`, `impor`, dan
-  `untuk ... dalam` ditolak dengan galat kompilasi yang jelas.
+  `untuk ... dalam` selain `rentang(...)` ditolak dengan galat kompilasi yang
+  jelas.
 - Parameter dan nilai kembali fungsi selalu `bilangan`. Literal teks hanya
   untuk variabel lokal dan `cetak`.
 - Literal bilangan dibatasi `|x| <= 2^53` agar tepat direpresentasikan `f64`

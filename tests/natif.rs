@@ -287,6 +287,43 @@ fn biner_natif_mendukung_panjang_dan_perbandingan_teks() {
 }
 
 #[test]
+fn biner_natif_mendukung_untuk_dalam_rentang() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "rentang",
+        "untuk i dalam rentang(3) { cetak(i) }\n\
+         untuk j dalam rentang(2, 5) { cetak(j) }\n\
+         untuk k dalam rentang(5, 0, -2) { cetak(k) }\n\
+         untuk n dalam rentang(10) {\n\
+             jika n == 1 { lanjut }\n\
+             jika n == 3 { hentikan }\n\
+             cetak(n)\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "0\n1\n2\n2\n3\n4\n5\n3\n1\n0\n2\n");
+}
+
+#[test]
+fn biner_natif_menolak_langkah_rentang_nol() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "rentang-nol",
+        "untuk i dalam rentang(0, 3, 0) { cetak(i) }\n",
+    );
+
+    assert_eq!(hasil.status.code(), Some(1));
+    assert!(teks(&hasil.stderr).contains("langkah 'rentang' tidak boleh nol"));
+}
+
+#[test]
 fn biner_natif_deterministik() {
     if lewati_tanpa_perkakas() {
         return;
