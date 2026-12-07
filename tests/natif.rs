@@ -414,6 +414,29 @@ fn biner_natif_mendukung_ke_teks_dan_gabung_campuran() {
 }
 
 #[test]
+fn biner_natif_membuat_folder_keluaran() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("folder-keluaran");
+    let (kompilasi, biner) = proyek.kompilasi_ke("cetak(7)\n", "sub/dir/program");
+
+    assert!(
+        kompilasi.status.success(),
+        "kompilasi gagal: {}",
+        teks(&kompilasi.stderr)
+    );
+    assert!(biner.is_file());
+
+    let hasil = Command::new(&biner)
+        .output()
+        .expect("gagal menjalankan biner hasil");
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "7\n");
+}
+
+#[test]
 fn biner_natif_menghentikan_arena_teks_yang_habis() {
     if lewati_tanpa_perkakas() {
         return;

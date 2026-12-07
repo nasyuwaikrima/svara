@@ -77,8 +77,17 @@ pub fn kompilasi_program(
         })?;
     }
 
-    perakit::rakit(&asm, keluaran)?;
+    if let Some(induk) = keluaran.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(induk).map_err(|e| {
+            Galat::kompilasi(format!(
+                "gagal membuat folder keluaran '{}': {}",
+                induk.display(),
+                e
+            ))
+        })?;
+    }
 
+    perakit::rakit(&asm, keluaran)?;
     Ok(HasilNatif {
         keluaran: keluaran.to_path_buf(),
         asm,
