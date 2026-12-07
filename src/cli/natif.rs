@@ -95,7 +95,7 @@ fn cetak_bantuan() {
     println!(
         "Penggunaan: svara native <berkas.svr> [opsi]\n\
          \n\
-         Kompilasi subset integer Svara menjadi biner ELF64 statis x86-64.\n\
+         Kompilasi subset Svara menjadi biner ELF64 statis x86-64.\n\
          Biner hasil tidak memerlukan interpreter, libc, atau runtime Svara.\n\
          \n\
          Opsi:\n\
@@ -103,9 +103,10 @@ fn cetak_bantuan() {
          \x20 --simpan-asm <jalur>   Simpan assembly x86-64 perantara\n\
          \x20 -h, --help             Tampilkan bantuan ini\n\
          \n\
-         Didukung M1: variabel, aritmetika i64, perbandingan, logika, jika,\n\
-         selama, untuk, fungsi, rekursi, dan cetak. Daftar, kamus, closure,\n\
-         serta coba/tangkap belum didukung.\n\
+         Didukung M1: variabel, aritmetika i64, perbandingan dan logika,\n\
+         jika/selainnya, selama, untuk, untuk ... dalam rentang, pilih, fungsi,\n\
+         rekursi, cetak, panjang(teks), dan perbandingan teks. Daftar, kamus,\n\
+         indeks, closure, serta coba/tangkap belum didukung.\n\
          \n\
          Contoh:\n\
          \x20 svara native halo.svr -o halo\n\

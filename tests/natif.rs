@@ -329,6 +329,37 @@ fn biner_natif_menolak_langkah_rentang_nol() {
 }
 
 #[test]
+fn cli_native_mencetak_bantuan_lengkap() {
+    let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args(["native", "--help"])
+        .output()
+        .expect("gagal menjalankan 'svara native --help'");
+
+    assert!(hasil.status.success());
+    let bantuan = teks(&hasil.stdout);
+    for kata in [
+        "svara native",
+        "--simpan-asm",
+        "rentang",
+        "pilih",
+        "panjang",
+    ] {
+        assert!(bantuan.contains(kata), "bantuan tidak menyebut '{}'", kata);
+    }
+}
+
+#[test]
+fn cli_native_menolak_opsi_tanpa_nilai() {
+    let hasil = Command::new(env!("CARGO_BIN_EXE_svara"))
+        .args(["native", "-o"])
+        .output()
+        .expect("gagal menjalankan 'svara native -o'");
+
+    assert_eq!(hasil.status.code(), Some(2));
+    assert!(teks(&hasil.stderr).contains("membutuhkan jalur keluaran"));
+}
+
+#[test]
 fn biner_natif_deterministik() {
     if lewati_tanpa_perkakas() {
         return;
