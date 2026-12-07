@@ -689,9 +689,9 @@ impl Penghasil {
             | OperatorBiner::LebihBesarSama
             | OperatorBiner::LebihKecilSama => {
                 let tipe_kiri = self.kompilasi_ekspresi(kiri, konteks, keluaran)?;
-                if !matches!(tipe_kiri, Tipe::Bilangan | Tipe::Logika) {
+                if !matches!(tipe_kiri, Tipe::Bilangan | Tipe::Logika | Tipe::Teks) {
                     return Err(galat(format!(
-                        "perbandingan natif M1 hanya mendukung bilangan dan logika, ditemukan {}",
+                        "perbandingan natif M1 hanya mendukung bilangan, logika, dan teks, ditemukan {}",
                         tipe_kiri.nama()
                     )));
                 }
@@ -705,6 +705,21 @@ impl Penghasil {
                     )));
                 }
                 self.tarik(konteks, keluaran);
+
+                if tipe_kiri == Tipe::Teks {
+                    if !matches!(operator, OperatorBiner::SamaSama | OperatorBiner::TidakSama) {
+                        return Err(galat(
+                            "perbandingan teks natif M1 hanya mendukung '==' dan '!='",
+                        ));
+                    }
+                    let _ = writeln!(keluaran, "  mov %rcx, %rdi");
+                    let _ = writeln!(keluaran, "  mov %rax, %rsi");
+                    let _ = writeln!(keluaran, "  call __svara_teks_sama");
+                    if matches!(operator, OperatorBiner::TidakSama) {
+                        let _ = writeln!(keluaran, "  xor $1, %rax");
+                    }
+                    return Ok(Tipe::Logika);
+                }
 
                 let instruksi = match operator {
                     OperatorBiner::SamaSama => "sete",
@@ -799,6 +814,24 @@ impl Penghasil {
     ) -> Result<Tipe, Galat> {
         if nama == "cetak" {
             return self.kompilasi_cetak(argumen, konteks, keluaran);
+        }
+
+        if nama == "panjang" {
+            if argumen.len() != 1 {
+                return Err(galat(format!(
+                    "'panjang' pada backend natif M1 membutuhkan 1 argumen, diberikan {}",
+                    argumen.len()
+                )));
+            }
+            let tipe = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            if tipe != Tipe::Teks {
+                return Err(galat(format!(
+                    "'panjang' pada backend natif M1 hanya mendukung teks, ditemukan {}",
+                    tipe.nama()
+                )));
+            }
+            let _ = writeln!(keluaran, "  call __svara_panjang_teks");
+            return Ok(Tipe::Bilangan);
         }
 
         let aritas = *self.fungsi.get(nama).ok_or_else(|| {
@@ -932,6 +965,48 @@ __svara_tulis:
   mov $1, %rax
   mov $1, %rdi
   syscall
+  ret
+
+__svara_panjang_teks:
+  mov (%rax), %rcx
+  lea 8(%rax), %rsi
+  xor %eax, %eax
+.Lsvara_panjang_loop:
+  test %rcx, %rcx
+  jz .Lsvara_panjang_selesai
+  movzbl (%rsi), %edx
+  and $0xC0, %dl
+  cmp $0x80, %dl
+  je .Lsvara_panjang_lanjut
+  inc %rax
+.Lsvara_panjang_lanjut:
+  inc %rsi
+  dec %rcx
+  jmp .Lsvara_panjang_loop
+.Lsvara_panjang_selesai:
+  ret
+
+__svara_teks_sama:
+  mov (%rdi), %rcx
+  cmp (%rsi), %rcx
+  jne .Lsvara_teks_beda
+  add $8, %rdi
+  add $8, %rsi
+.Lsvara_teks_loop:
+  test %rcx, %rcx
+  jz .Lsvara_teks_sama_hasil
+  movzbl (%rdi), %eax
+  cmpb (%rsi), %al
+  jne .Lsvara_teks_beda
+  inc %rdi
+  inc %rsi
+  dec %rcx
+  jmp .Lsvara_teks_loop
+.Lsvara_teks_sama_hasil:
+  mov $1, %rax
+  ret
+.Lsvara_teks_beda:
+  xor %eax, %eax
   ret
 
 __svara_cetak_bilangan:

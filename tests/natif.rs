@@ -234,6 +234,24 @@ fn contoh_natif_berjalan() {
 }
 
 #[test]
+fn biner_natif_mendukung_panjang_dan_perbandingan_teks() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "teks-lanjut",
+        "cetak(panjang(\"halo\"), panjang(\"ñ☃\"))\n\
+         cetak(\"a\" == \"a\", \"a\" != \"b\", \"a\" == \"b\")\n\
+         variabel nama = \"Svara\"\n\
+         cetak(nama == \"Svara\", panjang(nama))\n",
+    );
+
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "4 2\nbenar benar salah\nbenar 5\n");
+}
+
+#[test]
 fn biner_natif_deterministik() {
     if lewati_tanpa_perkakas() {
         return;
