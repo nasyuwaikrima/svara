@@ -198,6 +198,33 @@ fn paritas_daftar_bilangan() {
 }
 
 #[test]
+fn paritas_variabel_global() {
+    urai(
+        "global",
+        "variabel hitung = 0\n\
+         variabel nama = \"svara\"\n\
+         variabel data = [1, 2, 3]\n\
+         variabel aktif = benar\n\
+         tetap batas = 3\n\
+         fungsi naikkan() {\n\
+             hitung = hitung + 1\n\
+             kembali hitung\n\
+         }\n\
+         fungsi label() { kembali nama + \"-\" + hitung }\n\
+         fungsi rata() {\n\
+             variabel total = 0\n\
+             untuk x dalam data { total = total + x }\n\
+             kembali total\n\
+         }\n\
+         naikkan()\n\
+         naikkan()\n\
+         cetak(label(), rata(), aktif, batas)\n\
+         data[0] = 10\n\
+         cetak(data)\n",
+    );
+}
+
+#[test]
 fn paritas_teks_dan_kode_karakter() {
     urai(
         "teks-karakter",

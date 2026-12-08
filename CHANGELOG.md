@@ -28,6 +28,8 @@ dinamis memakai arena statis 1 MiB tanpa menambah dependensi Rust.
   dengan snapshot serta indeks opsional.
 - `potong(teks|daftar, mulai[, akhir])` berbasis karakter untuk teks dan
   elemen untuk daftar, termasuk indeks negatif.
+- Variabel global level atas yang dapat diakses dan diubah dari fungsi;
+  dengan `fungsi utama()`, deklarasi global dijalankan sebelum `utama`.
 - Folder keluaran `-o` dibuat otomatis bila belum ada.
 - Dukungan `impor "svara:berkas"` dengan `berkas_baca`, `berkas_tulis`,
   `berkas_tambah`, dan `berkas_ada` melalui syscall Linux langsung.
@@ -38,7 +40,7 @@ dinamis memakai arena statis 1 MiB tanpa menambah dependensi Rust.
 
 - Dokumentasi M1 menjelaskan semantik integer, tipe yang disimpulkan, dan
   batasan daftar bilangan.
-- Test bertambah menjadi 39 test natif dan 9 test paritas interpreter/natif.
+- Test bertambah menjadi 42 test natif dan 10 test paritas interpreter/natif.
 
 ### Catatan
 

@@ -13,6 +13,7 @@
 //! - daftar bilangan `[...]` dialokasikan di arena dan mendukung indeks
 //!   (termasuk negatif), `panjang`, `potong`, serta iterasi `untuk ... dalam`;
 //! - teks mendukung indeks karakter, `potong`, `kode_karakter`, dan `karakter`;
+//! - variabel global level atas dapat dibaca dan diubah dari fungsi;
 //! - `impor "svara:berkas"` menyediakan baca/tulis/tambah/cek berkas lewat
 //!   syscall Linux langsung;
 //! - kontrol alur: `jika`, `selama`, `untuk`, `hentikan`, `lanjut`;
@@ -64,8 +65,8 @@ pub fn kompilasi_program(
     keluaran: &Path,
     opsi: &OpsiNatif,
 ) -> Result<HasilNatif, Galat> {
-    let tanda_tangan = inferensi::inferensi(program)?;
-    let asm = codegen::hasilkan(program, &tanda_tangan)?;
+    let inferensi = inferensi::inferensi(program)?;
+    let asm = codegen::hasilkan(program, &inferensi.fungsi, &inferensi.global)?;
 
     if let Some(jalur) = &opsi.simpan_asm {
         if let Some(induk) = jalur.parent().filter(|p| !p.as_os_str().is_empty()) {

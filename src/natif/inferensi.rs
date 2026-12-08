@@ -21,6 +21,13 @@ pub(super) struct TandaTangan {
     pub kembali: Tipe,
 }
 
+/// Hasil lengkap inferensi: tanda tangan fungsi dan tipe variabel global.
+#[derive(Debug, Clone)]
+pub(super) struct HasilInferensi {
+    pub fungsi: HashMap<String, TandaTangan>,
+    pub global: HashMap<String, Tipe>,
+}
+
 type PetaKembali = HashMap<String, Option<Tipe>>;
 type PetaParameter = HashMap<String, Vec<Option<Tipe>>>;
 
@@ -63,7 +70,7 @@ fn galat(pesan: impl Into<String>) -> Galat {
 ///
 /// `utama` tidak disertakan karena tidak boleh memiliki parameter dan nilai
 /// kembaliannya selalu diperlakukan sebagai kode keluar `bilangan`.
-pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, TandaTangan>, Galat> {
+pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HasilInferensi, Galat> {
     let mut fungsi = Vec::new();
     for pernyataan in program {
         if let Pernyataan::DeklarasiFungsi {
@@ -77,12 +84,27 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, TandaT
         }
     }
 
+    let mut global_urut = Vec::new();
+    let mut global_nilai = HashMap::new();
+    for pernyataan in program {
+        if let Pernyataan::DeklarasiVariabel { nama, nilai }
+        | Pernyataan::DeklarasiTetap { nama, nilai } = pernyataan
+        {
+            global_urut.push(nama.clone());
+            global_nilai.insert(nama.clone(), nilai);
+        }
+    }
+
     let mut kembali: PetaKembali = HashMap::new();
     let mut parameter: PetaParameter = HashMap::new();
     for (nama, bentuk, _) in &fungsi {
         kembali.insert((*nama).to_string(), None);
         parameter.insert((*nama).to_string(), vec![None; bentuk.len()]);
     }
+    let mut global: HashMap<String, Option<Tipe>> = global_urut
+        .iter()
+        .map(|nama| (nama.clone(), None))
+        .collect();
 
     // Pemanggilan di tingkat atas (termasuk badan `utama`) juga menentukan
     // tipe parameter, jadi ikut dipindai.
@@ -103,6 +125,15 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, TandaT
 
         for (nama, bentuk, blok) in &fungsi {
             let mut lokal = HashMap::new();
+            for nama_global in &global_urut {
+                lokal.insert(
+                    nama_global.clone(),
+                    global
+                        .get(nama_global)
+                        .copied()
+                        .expect("setiap global sudah terdaftar"),
+                );
+            }
             for (parameter, tipe) in bentuk.iter().zip(
                 parameter
                     .get(*nama)
@@ -147,7 +178,13 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, TandaT
             let _ = hasil.ada_kembali;
         }
 
-        let mut lokal_atas = HashMap::new();
+        let mut lokal_atas: HashMap<String, Option<Tipe>> = HashMap::new();
+        for nama_global in &global_urut {
+            lokal_atas.insert(
+                nama_global.clone(),
+                global.get(nama_global).copied().unwrap_or(None),
+            );
+        }
         for pernyataan in &level_atas {
             let mut hasil_atas = HasilKembali::default();
             analisis_blok(
@@ -159,6 +196,29 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, TandaT
                 "utama",
                 &mut berubah,
             )?;
+        }
+
+        for nama_global in &global_urut {
+            if let Some(Some(tipe)) = lokal_atas.get(nama_global).copied() {
+                let slot = global
+                    .get_mut(nama_global)
+                    .expect("setiap global sudah terdaftar");
+                match slot {
+                    Some(lama) if *lama != tipe => {
+                        return Err(galat(format!(
+                            "variabel global '{}' memiliki tipe {} dan {}",
+                            nama_global,
+                            lama.nama(),
+                            tipe.nama()
+                        )));
+                    }
+                    Some(_) => {}
+                    None => {
+                        *slot = Some(tipe);
+                        berubah = true;
+                    }
+                }
+            }
         }
 
         if berubah {
@@ -184,7 +244,7 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, TandaT
         break;
     }
 
-    let mut hasil = HashMap::new();
+    let mut hasil_fungsi = HashMap::new();
     for (nama, _bentuk, _) in &fungsi {
         let parameter = parameter
             .get(*nama)
@@ -197,13 +257,33 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, TandaT
             .copied()
             .flatten()
             .unwrap_or(Tipe::Bilangan);
-        hasil.insert((*nama).to_string(), TandaTangan { parameter, kembali });
+        hasil_fungsi.insert((*nama).to_string(), TandaTangan { parameter, kembali });
+    }
+
+    let mut tipe_global = HashMap::new();
+    for nama_global in &global_urut {
+        let tipe = global.get(nama_global).copied().flatten().ok_or_else(|| {
+            match global_nilai.get(nama_global).copied() {
+                Some(Ekspresi::FungsiAnonim { .. }) => galat(
+                    "closure dan fungsi anonim belum didukung backend natif M1",
+                ),
+                Some(Ekspresi::Kamus(_)) => galat("kamus belum didukung backend natif M1"),
+                _ => galat(format!(
+                    "tidak dapat menyimpulkan tipe variabel global '{}'; beri nilai awal yang jelas",
+                    nama_global
+                )),
+            }
+        })?;
+        tipe_global.insert(nama_global.clone(), tipe);
     }
 
     // Fungsi yang punya `kembali` eksplisit tetapi tipenya tetap tak terurai
     // tidak boleh diam-diam dianggap bilangan.
     for (nama, bentuk, blok) in &fungsi {
         let mut lokal = HashMap::new();
+        for nama_global in &global_urut {
+            lokal.insert(nama_global.clone(), tipe_global.get(nama_global).copied());
+        }
         for (parameter, tipe) in bentuk.iter().zip(
             parameter
                 .get(*nama)
@@ -231,7 +311,10 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HashMap<String, TandaT
         }
     }
 
-    Ok(hasil)
+    Ok(HasilInferensi {
+        fungsi: hasil_fungsi,
+        global: tipe_global,
+    })
 }
 
 fn analisis_blok(
@@ -563,6 +646,7 @@ fn tipe_ekspresi(
         }
         Ekspresi::Indeks { objek, .. } => match tipe_ekspresi(objek, lokal, kembali) {
             Some(Tipe::Daftar) => Some(Tipe::Bilangan),
+            Some(Tipe::Teks) => Some(Tipe::Teks),
             _ => None,
         },
         Ekspresi::Kamus(_) | Ekspresi::FungsiAnonim { .. } => None,

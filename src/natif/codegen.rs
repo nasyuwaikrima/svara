@@ -26,6 +26,7 @@ struct Konteks {
     label_kembali: String,
     tipe_kembali: Tipe,
     tumpukan: usize,
+    level_atas: bool,
 }
 
 impl Konteks {
@@ -43,6 +44,7 @@ impl Konteks {
             label_kembali,
             tipe_kembali,
             tumpukan: 0,
+            level_atas: false,
         };
 
         for (parameter, tipe) in parameter.iter().zip(tipe_parameter.iter()) {
@@ -109,14 +111,22 @@ fn alamat_slot(indeks: usize) -> i64 {
     -8 * (indeks as i64 + 1)
 }
 
+struct Global {
+    label: String,
+    tipe: Tipe,
+}
+
 /// Penghasil assembly untuk satu unit kompilasi.
 struct Penghasil {
     teks: String,
     rodata: String,
+    bss: String,
     nomor_label: usize,
     nomor_teks: usize,
     fungsi: HashMap<String, usize>,
     tanda_tangan: HashMap<String, TandaTangan>,
+    global: HashMap<String, Global>,
+    global_urut: Vec<String>,
     modul_berkas: bool,
     ada_utama: bool,
 }
@@ -124,6 +134,7 @@ struct Penghasil {
 pub(super) fn hasilkan(
     program: &[Pernyataan],
     tanda_tangan: &HashMap<String, TandaTangan>,
+    tipe_global: &HashMap<String, Tipe>,
 ) -> Result<String, Galat> {
     let modul_berkas = program
         .iter()
@@ -131,10 +142,13 @@ pub(super) fn hasilkan(
     let mut penghasil = Penghasil {
         teks: String::new(),
         rodata: String::new(),
+        bss: String::new(),
         nomor_label: 0,
         nomor_teks: 0,
         fungsi: HashMap::new(),
         tanda_tangan: tanda_tangan.clone(),
+        global: HashMap::new(),
+        global_urut: Vec::new(),
         modul_berkas,
         ada_utama: false,
     };
@@ -165,9 +179,47 @@ pub(super) fn hasilkan(
         }
     }
 
-    if penghasil.ada_utama && !level_atas.is_empty() {
+    let mut deklarasi_global = Vec::new();
+    for pernyataan in program {
+        if let Pernyataan::DeklarasiVariabel { nama, .. }
+        | Pernyataan::DeklarasiTetap { nama, .. } = pernyataan
+        {
+            if penghasil.fungsi.contains_key(nama) {
+                return Err(galat(format!(
+                    "variabel global '{}' tidak boleh memakai nama fungsi",
+                    nama
+                )));
+            }
+            if penghasil.global.contains_key(nama) {
+                return Err(galat(format!(
+                    "variabel global '{}' dideklarasikan lebih dari sekali",
+                    nama
+                )));
+            }
+            let tipe = tipe_global.get(nama).copied().ok_or_else(|| {
+                galat(format!(
+                    "tipe variabel global '{}' tidak diketahui compiler",
+                    nama
+                ))
+            })?;
+            let label = format!("__svara_global_{}", penghasil.global_urut.len());
+            penghasil
+                .global
+                .insert(nama.clone(), Global { label, tipe });
+            penghasil.global_urut.push(nama.clone());
+            deklarasi_global.push(pernyataan);
+        }
+    }
+
+    let ada_pernyataan_lain = level_atas.iter().any(|pernyataan| {
+        !matches!(
+            pernyataan,
+            Pernyataan::DeklarasiVariabel { .. } | Pernyataan::DeklarasiTetap { .. }
+        )
+    });
+    if penghasil.ada_utama && ada_pernyataan_lain {
         return Err(galat(
-            "program yang mendefinisikan fungsi 'utama' tidak boleh memiliki pernyataan di level atas",
+            "program yang mendefinisikan fungsi 'utama' tidak boleh memiliki pernyataan di level atas selain deklarasi variabel",
         ));
     }
 
@@ -205,17 +257,23 @@ pub(super) fn hasilkan(
         )?;
     }
 
-    if !penghasil.ada_utama {
+    if penghasil.ada_utama {
+        if !deklarasi_global.is_empty() {
+            penghasil.kompilasi_init_global(&deklarasi_global)?;
+        }
+    } else {
         penghasil.kompilasi_utama_tanpa_parameter(&level_atas)?;
     }
 
     penghasil.emit_titik_masuk();
     penghasil.emit_runtime();
+    penghasil.emit_global();
 
     let mut hasil = String::new();
     hasil.push_str(".text\n");
     hasil.push_str(&penghasil.teks);
     hasil.push_str(&penghasil.rodata);
+    hasil.push_str(&penghasil.bss);
     hasil.push_str(".section .note.GNU-stack,\"\",@progbits\n");
     Ok(hasil)
 }
@@ -303,6 +361,7 @@ impl Penghasil {
     fn kompilasi_utama_tanpa_parameter(&mut self, pernyataan: &[&Pernyataan]) -> Result<(), Galat> {
         let label_kembali = self.label_baru("kembali");
         let mut konteks = Konteks::baru(label_kembali.clone(), &[], &[], Tipe::Bilangan);
+        konteks.level_atas = true;
         let mut isi = String::new();
 
         for pernyataan in pernyataan {
@@ -312,6 +371,28 @@ impl Penghasil {
         let jumlah_slot = konteks.slot_berikut;
         self.bungkus_fungsi(
             "__svara_utama",
+            &[],
+            jumlah_slot,
+            &isi,
+            &label_kembali,
+            Tipe::Bilangan,
+        );
+        Ok(())
+    }
+
+    fn kompilasi_init_global(&mut self, pernyataan: &[&Pernyataan]) -> Result<(), Galat> {
+        let label_kembali = self.label_baru("kembali");
+        let mut konteks = Konteks::baru(label_kembali.clone(), &[], &[], Tipe::Bilangan);
+        konteks.level_atas = true;
+        let mut isi = String::new();
+
+        for pernyataan in pernyataan {
+            self.kompilasi_pernyataan(pernyataan, &mut konteks, &mut isi)?;
+        }
+
+        let jumlah_slot = konteks.slot_berikut;
+        self.bungkus_fungsi(
+            "__svara_init_global",
             &[],
             jumlah_slot,
             &isi,
@@ -373,8 +454,10 @@ impl Penghasil {
         keluaran: &mut String,
         buka_lingkup: bool,
     ) -> Result<(), Galat> {
+        let level_atas_lama = konteks.level_atas;
         if buka_lingkup {
             konteks.lingkup.push(HashSet::new());
+            konteks.level_atas = false;
         }
 
         for pernyataan in blok {
@@ -383,6 +466,7 @@ impl Penghasil {
 
         if buka_lingkup {
             konteks.lingkup.pop();
+            konteks.level_atas = level_atas_lama;
         }
 
         Ok(())
@@ -412,6 +496,25 @@ impl Penghasil {
                         nama
                     )));
                 }
+                if konteks.level_atas {
+                    let global = self.global.get(nama).ok_or_else(|| {
+                        galat(format!(
+                            "variabel '{}' bukan variabel global yang terdaftar",
+                            nama
+                        ))
+                    })?;
+                    if global.tipe != tipe {
+                        return Err(galat(format!(
+                            "variabel global '{}' bertipe {}, diberi nilai {}",
+                            nama,
+                            global.tipe.nama(),
+                            tipe.nama()
+                        )));
+                    }
+                    let label = global.label.clone();
+                    let _ = writeln!(keluaran, "  mov %rax, {}(%rip)", label);
+                    return Ok(());
+                }
                 konteks.deklarasikan(nama, tipe)?;
                 let indeks = konteks
                     .cari_slot(nama)
@@ -420,9 +523,16 @@ impl Penghasil {
                 let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(indeks));
             }
             Pernyataan::UbahVariabel { nama, nilai } => {
-                let tipe_lama = konteks
-                    .cari_tipe(nama)
-                    .ok_or_else(|| galat(format!("variabel '{}' belum dideklarasikan", nama)))?;
+                let global = self
+                    .global
+                    .get(nama)
+                    .map(|global| (global.label.clone(), global.tipe));
+                let tipe_lama = match &global {
+                    Some((_, tipe)) => *tipe,
+                    None => konteks.cari_tipe(nama).ok_or_else(|| {
+                        galat(format!("variabel '{}' belum dideklarasikan", nama))
+                    })?,
+                };
                 let tipe_baru = self.kompilasi_ekspresi(nilai, konteks, keluaran)?;
                 if tipe_baru != tipe_lama {
                     return Err(galat(format!(
@@ -432,11 +542,15 @@ impl Penghasil {
                         tipe_baru.nama()
                     )));
                 }
-                let indeks = konteks
-                    .cari_slot(nama)
-                    .expect("variabel yang dicari sudah terbukti ada")
-                    .indeks;
-                let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(indeks));
+                if let Some((label, _)) = global {
+                    let _ = writeln!(keluaran, "  mov %rax, {}(%rip)", label);
+                } else {
+                    let indeks = konteks
+                        .cari_slot(nama)
+                        .expect("variabel yang dicari sudah terbukti ada")
+                        .indeks;
+                    let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(indeks));
+                }
             }
             Pernyataan::UbahIndeks {
                 objek,
@@ -704,6 +818,8 @@ impl Penghasil {
                 langkah,
                 blok,
             } => {
+                let level_atas_lama = konteks.level_atas;
+                konteks.level_atas = false;
                 konteks.lingkup.push(HashSet::new());
                 if let Some(inisialisasi) = inisialisasi {
                     self.kompilasi_pernyataan(inisialisasi.as_ref(), konteks, keluaran)?;
@@ -739,6 +855,7 @@ impl Penghasil {
                 let _ = writeln!(keluaran, "  jmp {}", label_mulai);
                 let _ = writeln!(keluaran, "{}:", label_akhir);
                 konteks.lingkup.pop();
+                konteks.level_atas = level_atas_lama;
             }
             Pernyataan::Kembali(nilai) => {
                 match nilai {
@@ -822,11 +939,15 @@ impl Penghasil {
             }
             Ekspresi::Kosong => Err(galat("nilai 'kosong' belum didukung backend natif M1")),
             Ekspresi::Identitas(nama) => {
-                let slot = konteks
-                    .cari_slot(nama)
-                    .ok_or_else(|| galat(format!("variabel '{}' belum dideklarasikan", nama)))?;
-                let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot.indeks));
-                Ok(slot.tipe)
+                if let Some(slot) = konteks.cari_slot(nama) {
+                    let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot.indeks));
+                    return Ok(slot.tipe);
+                }
+                if let Some(global) = self.global.get(nama) {
+                    let _ = writeln!(keluaran, "  mov {}(%rip), %rax", global.label);
+                    return Ok(global.tipe);
+                }
+                Err(galat(format!("variabel '{}' belum dideklarasikan", nama)))
             }
             Ekspresi::Negasi(ekspresi) => {
                 let tipe = self.kompilasi_ekspresi(ekspresi, konteks, keluaran)?;
@@ -1759,10 +1880,29 @@ impl Penghasil {
 
         let _ = writeln!(self.teks, ".global _start");
         let _ = writeln!(self.teks, "_start:");
+        if self.ada_utama && !self.global_urut.is_empty() {
+            let _ = writeln!(self.teks, "  call __svara_init_global");
+        }
         let _ = writeln!(self.teks, "  call {}", entri);
         let _ = writeln!(self.teks, "  mov %rax, %rdi");
         let _ = writeln!(self.teks, "  mov $60, %rax");
         let _ = writeln!(self.teks, "  syscall");
+    }
+
+    fn emit_global(&mut self) {
+        if self.global_urut.is_empty() {
+            return;
+        }
+        let _ = writeln!(self.bss, "  .section .bss");
+        for nama in &self.global_urut {
+            let global = self
+                .global
+                .get(nama)
+                .expect("setiap global yang diurutkan sudah terdaftar");
+            let _ = writeln!(self.bss, "  .align 8");
+            let _ = writeln!(self.bss, "{}:", global.label);
+            let _ = writeln!(self.bss, "  .zero 8");
+        }
     }
 
     fn emit_runtime(&mut self) {

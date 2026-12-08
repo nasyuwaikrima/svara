@@ -917,6 +917,9 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis, indeks
   negatif, dan iterasi `untuk ... dalam`; `cetak` menampilkan `[...]` seperti
   interpreter.
+- Variabel global di level atas (termasuk `tetap`) yang dapat dibaca dan
+  diubah dari fungsi; dengan `fungsi utama()` global diinisialisasi sebelum
+  `utama` dipanggil.
 - `potong(teks|daftar, mulai[, akhir])` berbasis karakter untuk teks dan
   elemen untuk daftar, dengan indeks negatif seperti interpreter.
 - Modul `svara:berkas` untuk `berkas_baca`, `berkas_tulis`, `berkas_tambah`,

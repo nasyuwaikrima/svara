@@ -577,6 +577,73 @@ fn biner_natif_menolak_kode_karakter_tidak_valid() {
 }
 
 #[test]
+fn biner_natif_mendukung_variabel_global() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "global",
+        "variabel hitung = 0\n\
+         variabel nama = \"svara\"\n\
+         variabel data = [1, 2, 3]\n\
+         variabel aktif = benar\n\
+         tetap batas = 3\n\
+         fungsi naikkan() {\n\
+             hitung = hitung + 1\n\
+             kembali hitung\n\
+         }\n\
+         fungsi label() { kembali nama + \"-\" + hitung }\n\
+         fungsi rata() {\n\
+             variabel total = 0\n\
+             untuk x dalam data { total = total + x }\n\
+             kembali total\n\
+         }\n\
+         naikkan()\n\
+         naikkan()\n\
+         cetak(label(), rata(), aktif, batas)\n\
+         data[0] = 10\n\
+         cetak(data)\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(teks(&hasil.stdout), "svara-2 6 benar 3\n[10, 2, 3]\n");
+}
+
+#[test]
+fn biner_natif_menginisialisasi_global_sebelum_utama() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "global-utama",
+        "variabel hitung = 4\n\
+         variabel nama = \"svara\"\n\
+         fungsi utama() {\n\
+             cetak(\"utama\", hitung, nama)\n\
+             kembali 0\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(teks(&hasil.stdout), "utama 4 svara\n");
+}
+
+#[test]
+fn biner_natif_menolak_global_bertipe_campur() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let proyek = Proyek::baru("global-campur");
+    let (kompilasi, _) = proyek.kompilasi("variabel g = 1\ng = \"teks\"\n");
+
+    assert!(!kompilasi.status.success());
+    assert!(teks(&kompilasi.stderr).contains("variabel 'g'"));
+}
+
+#[test]
 fn biner_natif_memotong_teks_dan_daftar() {
     if lewati_tanpa_perkakas() {
         return;
