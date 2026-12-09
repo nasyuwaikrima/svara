@@ -941,3 +941,17 @@ fungsi utama() -> i64 {\n\
     );
     assert_eq!(teks(&hasil.stdout), "65 68\n200 201\n");
 }
+#[test]
+fn biner_natif_adalah_elf64_tanpa_interpreter_dinamis() {
+    let proyek = Proyek::baru("f2-elf");
+    let (kompilasi, biner) = proyek.kompilasi("cetak(1)\n");
+    assert!(kompilasi.status.success());
+    let isi = fs::read(&biner).expect("gagal membaca biner ELF");
+    assert_eq!(&isi[..4], b"\x7fELF");
+    assert_eq!(isi[4], 2, "biner harus ELF64");
+    assert_eq!(u16::from_le_bytes([isi[16], isi[17]]), 2, "harus ET_EXEC");
+    assert!(
+        !isi.windows(9).any(|jendela| jendela == b"ld-linux"),
+        "biner tidak boleh menautkan interpreter dinamis"
+    );
+}
