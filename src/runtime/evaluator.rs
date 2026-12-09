@@ -956,9 +956,9 @@ impl Evaluator {
                 }
                 Ok(Nilai::kamus(isi))
             }
-            Ekspresi::Alamat(_) | Ekspresi::Deref(_) => Err(
-                "Galat Tipe: pointer dan dereference hanya didukung backend natif".to_string(),
-            ),
+            Ekspresi::Alamat(_) | Ekspresi::Deref(_) => {
+                Err("Galat Tipe: pointer dan dereference hanya didukung backend natif".to_string())
+            }
             Ekspresi::Indeks { objek, indeks } => {
                 let nilai_objek = self.evaluasi_ekspresi(objek)?;
                 let nilai_indeks = self.evaluasi_ekspresi(indeks)?;
@@ -983,9 +983,7 @@ impl Evaluator {
             },
             Ekspresi::BitTidak(ekspresi) => match self.evaluasi_ekspresi(ekspresi)? {
                 Nilai::Angka(n) => Ok(Nilai::Angka((!(n as i64)) as f64)),
-                _ => Err(
-                    "Galat Tipe: Operator '~' hanya dapat digunakan pada angka".to_string(),
-                ),
+                _ => Err("Galat Tipe: Operator '~' hanya dapat digunakan pada angka".to_string()),
             },
             Ekspresi::Identitas(nama) => self
                 .cari_variabel(nama)
@@ -1147,12 +1145,12 @@ impl Evaluator {
                     (Nilai::Angka(a), OperatorBiner::BitXor, Nilai::Angka(b)) => {
                         Ok(Nilai::Angka(((a as i64) ^ (b as i64)) as f64))
                     }
-                    (Nilai::Angka(a), OperatorBiner::GeserKiri, Nilai::Angka(b)) => Ok(Nilai::Angka(
-                        ((a as i64) << ((b as u32) & 63)) as f64,
-                    )),
-                    (Nilai::Angka(a), OperatorBiner::GeserKanan, Nilai::Angka(b)) => Ok(Nilai::Angka(
-                        ((a as i64) >> ((b as u32) & 63)) as f64,
-                    )),
+                    (Nilai::Angka(a), OperatorBiner::GeserKiri, Nilai::Angka(b)) => {
+                        Ok(Nilai::Angka(((a as i64) << ((b as u32) & 63)) as f64))
+                    }
+                    (Nilai::Angka(a), OperatorBiner::GeserKanan, Nilai::Angka(b)) => {
+                        Ok(Nilai::Angka(((a as i64) >> ((b as u32) & 63)) as f64))
+                    }
                     (Nilai::Angka(a), OperatorBiner::LebihBesar, Nilai::Angka(b)) => {
                         Ok(Nilai::Logika(a > b))
                     }

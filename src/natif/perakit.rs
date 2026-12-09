@@ -176,13 +176,14 @@ impl Perakit {
             return self.proses_direktif(sisa, nomor);
         }
         // Label yang diikuti instruksi pada baris yang sama (`label: instr`).
-        if let Some((label, sisa)) = isi.split_once(':') {
-            if !label.trim().is_empty() && !label.trim().contains(' ') {
-                let posisi = self.posisi_sekarang();
-                self.label
-                    .insert(label.trim().to_string(), (self.bagian, posisi));
-                return self.proses_baris(sisa.trim(), nomor);
-            }
+        if let Some((label, sisa)) = isi.split_once(':')
+            && !label.trim().is_empty()
+            && !label.trim().contains(' ')
+        {
+            let posisi = self.posisi_sekarang();
+            self.label
+                .insert(label.trim().to_string(), (self.bagian, posisi));
+            return self.proses_baris(sisa.trim(), nomor);
         }
         self.proses_instruksi(isi, nomor)
     }
@@ -217,9 +218,8 @@ impl Perakit {
                     if item.is_empty() {
                         continue;
                     }
-                    let nilai = parse_angka(item).ok_or_else(|| {
-                        self.galat(nomor, format!("byte '{}' tidak valid", item))
-                    })?;
+                    let nilai = parse_angka(item)
+                        .ok_or_else(|| self.galat(nomor, format!("byte '{}' tidak valid", item)))?;
                     self.tulis_byte(nilai as u8);
                 }
             }
@@ -230,9 +230,8 @@ impl Perakit {
                     if item.is_empty() {
                         continue;
                     }
-                    let nilai = parse_angka(item).ok_or_else(|| {
-                        self.galat(nomor, format!("quad '{}' tidak valid", item))
-                    })?;
+                    let nilai = parse_angka(item)
+                        .ok_or_else(|| self.galat(nomor, format!("quad '{}' tidak valid", item)))?;
                     self.tulis_quad(nilai as u64);
                 }
             }
@@ -266,7 +265,11 @@ impl Perakit {
             return;
         }
         let isi = batas - sisa;
-        let pengisi = if self.bagian == Bagian::Teks { 0x90 } else { 0x00 };
+        let pengisi = if self.bagian == Bagian::Teks {
+            0x90
+        } else {
+            0x00
+        };
         match self.bagian {
             Bagian::Teks | Bagian::Rodata => {
                 for _ in 0..isi {
@@ -355,22 +358,16 @@ impl Perakit {
                 return Err(self.galat(nomor, format!("rep '{}' belum didukung", lain)));
             }
         }
-        let dasar = self.posisi_sekarang();
         self.tulis_byte(0xf3);
         if let Some(byte) = rex.byte() {
             self.tulis_byte(byte);
         }
         self.lampirkan(&kode);
-        let _ = dasar;
         Ok(())
     }
 
     fn galat(&self, nomor: usize, pesan: impl Into<String>) -> Galat {
-        Galat::kompilasi(format!(
-            "perakit natif baris {}: {}",
-            nomor,
-            pesan.into()
-        ))
+        Galat::kompilasi(format!("perakit natif baris {}: {}", nomor, pesan.into()))
     }
 
     fn bentuk_berkas(&mut self) -> Result<Vec<u8>, Galat> {
@@ -396,19 +393,19 @@ impl Perakit {
             .get("_start")
             .cloned()
             .ok_or_else(|| Galat::kompilasi("perakit natif: label '_start' tidak ditemukan"))?;
-        let entri = alamat(bagian_masuk, offset_masuk)
-            .ok_or_else(|| Galat::kompilasi("perakit natif: '_start' tidak berada di bagian kode"))?;
+        let entri = alamat(bagian_masuk, offset_masuk).ok_or_else(|| {
+            Galat::kompilasi("perakit natif: '_start' tidak berada di bagian kode")
+        })?;
 
         let mut tempelan = Vec::new();
         for relok in &self.relokasi {
-            let (bagian_target, offset_target) = self.label.get(&relok.simbol).cloned().ok_or_else(
-                || {
+            let (bagian_target, offset_target) =
+                self.label.get(&relok.simbol).cloned().ok_or_else(|| {
                     Galat::kompilasi(format!(
                         "perakit natif: label '{}' tidak ditemukan",
                         relok.simbol
                     ))
-                },
-            )?;
+                })?;
             let tujuan = alamat(bagian_target, offset_target).ok_or_else(|| {
                 Galat::kompilasi(format!(
                     "perakit natif: label '{}' tidak menunjuk lokasi yang dapat dialamatkan",
@@ -426,14 +423,15 @@ impl Perakit {
                 }
             };
             let sumber = dasar_bagian + relok.posisi as u64;
-            let selisih = tujuan as i64 - (sumber as i64 + 4);
+            let selisih = match relok.jenis {
+                JenisRelokasi::Rel32 | JenisRelokasi::Rip32 => tujuan as i64 - (sumber as i64 + 4),
+            };
             let selisih = i32::try_from(selisih).map_err(|_| {
                 Galat::kompilasi(format!(
                     "perakit natif: jarak relokasi '{}' terlalu jauh",
                     relok.simbol
                 ))
             })?;
-            let _ = relok.jenis;
             tempelan.push((relok.bagian, relok.posisi, selisih));
         }
 
@@ -445,7 +443,9 @@ impl Perakit {
             };
             let akhir = posisi + 4;
             if akhir > buffer.len() {
-                return Err(Galat::kompilasi("perakit natif: relokasi di luar batas bagian"));
+                return Err(Galat::kompilasi(
+                    "perakit natif: relokasi di luar batas bagian",
+                ));
             }
             buffer[posisi..akhir].copy_from_slice(&nilai.to_le_bytes());
         }
@@ -570,7 +570,8 @@ fn urai_satu(teks: &str) -> Result<Operand, String> {
         let dasar = komponen.first().copied().unwrap_or("");
         if !dasar.is_empty() {
             let nama = dasar.strip_prefix('%').unwrap_or(dasar);
-            let reg = urai_reg(nama).ok_or_else(|| format!("register dasar '{}' tidak dikenal", dasar))?;
+            let reg = urai_reg(nama)
+                .ok_or_else(|| format!("register dasar '{}' tidak dikenal", dasar))?;
             if nama == "rip" {
                 mem.rip = true;
             } else {
@@ -580,7 +581,8 @@ fn urai_satu(teks: &str) -> Result<Operand, String> {
         if let Some(indeks) = komponen.get(1).filter(|s| !s.is_empty()) {
             let nama = indeks.strip_prefix('%').unwrap_or(indeks);
             mem.indeks = Some(
-                urai_reg(nama).ok_or_else(|| format!("register indeks '{}' tidak dikenal", indeks))?,
+                urai_reg(nama)
+                    .ok_or_else(|| format!("register indeks '{}' tidak dikenal", indeks))?,
             );
         }
         if let Some(skala) = komponen.get(2).filter(|s| !s.is_empty()) {
@@ -733,7 +735,7 @@ fn tulis_rm(
         Operand::Mem(mem) => {
             atur_rex_rm(rex, rm);
             if mem.rip {
-                keluaran.push((0x00 << 6) | ((field_reg & 0x07) << 3) | 0x05);
+                keluaran.push(((field_reg & 0x07) << 3) | 0x05);
                 let posisi = keluaran.len();
                 keluaran.extend_from_slice(&[0, 0, 0, 0]);
                 if let Some(simbol) = &mem.simbol {
@@ -746,16 +748,16 @@ fn tulis_rm(
             let indeks = mem.indeks.as_ref().map(|r| r.kode & 0x07);
             let butuh_sib = indeks.is_some() || dasar == Some(4) || dasar.is_none();
 
-            let (mod_bits, disp_bytes) = if dasar.is_none() {
-                (0x00, Some(mem.disp))
-            } else {
-                let dasar_kode = dasar.unwrap();
-                if mem.disp == 0 && dasar_kode != 5 {
-                    (0x00, None)
-                } else if (-128..=127).contains(&mem.disp) {
-                    (0x01, Some(mem.disp))
-                } else {
-                    (0x02, Some(mem.disp))
+            let (mod_bits, disp_bytes) = match dasar {
+                None => (0x00, Some(mem.disp)),
+                Some(dasar_kode) => {
+                    if mem.disp == 0 && dasar_kode != 5 {
+                        (0x00, None)
+                    } else if (-128..=127).contains(&mem.disp) {
+                        (0x01, Some(mem.disp))
+                    } else {
+                        (0x02, Some(mem.disp))
+                    }
                 }
             };
 
@@ -795,10 +797,7 @@ fn ukuran_operand(operand: &Operand) -> Option<u8> {
 }
 
 fn ukuran_utama(operand: &[Operand], bawaan: u8) -> u8 {
-    operand
-        .iter()
-        .find_map(ukuran_operand)
-        .unwrap_or(bawaan)
+    operand.iter().find_map(ukuran_operand).unwrap_or(bawaan)
 }
 
 fn reg_dari(operand: &Operand) -> Option<&Reg> {
@@ -819,14 +818,7 @@ impl Perakit {
         nomor: usize,
     ) -> Result<Vec<(usize, String, JenisRelokasi)>, Galat> {
         let mut relokasi_sementara: Vec<(usize, String, JenisRelokasi)> = Vec::new();
-        self.encode_dalam(
-            mnemonic,
-            operand,
-            kode,
-            rex,
-            &mut relokasi_sementara,
-            nomor,
-        )?;
+        self.encode_dalam(mnemonic, operand, kode, rex, &mut relokasi_sementara, nomor)?;
         Ok(relokasi_sementara)
     }
 
@@ -846,7 +838,12 @@ impl Perakit {
             } else {
                 Err(self.galat(
                     nomor,
-                    format!("'{}' membutuhkan {} operand, diberikan {}", mnemonic, n, operand.len()),
+                    format!(
+                        "'{}' membutuhkan {} operand, diberikan {}",
+                        mnemonic,
+                        n,
+                        operand.len()
+                    ),
                 ))
             }
         };
@@ -931,7 +928,9 @@ impl Perakit {
                     if reg.ukuran == 1 && reg.kode == 1 {
                         kode.push(0xd3);
                     } else {
-                        return Err(self.galat(nomor, "hanya '%cl' register yang didukung untuk shift"));
+                        return Err(
+                            self.galat(nomor, "hanya '%cl' register yang didukung untuk shift")
+                        );
                     }
                 } else {
                     let nilai = match sumber {
@@ -947,8 +946,8 @@ impl Perakit {
                 }
                 Ok(())
             }
-            "setl" | "setle" | "sete" | "setne" | "setg" | "setge" | "seta" | "setae"
-            | "setb" | "setbe" | "sets" | "setns" => {
+            "setl" | "setle" | "sete" | "setne" | "setg" | "setge" | "seta" | "setae" | "setb"
+            | "setbe" | "sets" | "setns" => {
                 aritas(1)?;
                 let opcode = match mnemonic {
                     "sete" => 0x94,
@@ -971,8 +970,9 @@ impl Perakit {
             }
             "push" | "pop" => {
                 aritas(1)?;
-                let reg = reg_dari(&operand[0])
-                    .ok_or_else(|| self.galat(nomor, format!("'{}' hanya menerima register", mnemonic)))?;
+                let reg = reg_dari(&operand[0]).ok_or_else(|| {
+                    self.galat(nomor, format!("'{}' hanya menerima register", mnemonic))
+                })?;
                 if reg.kode >= 8 {
                     rex.b = true;
                 }
@@ -996,8 +996,8 @@ impl Perakit {
                 kode.extend_from_slice(&[0, 0, 0, 0]);
                 Ok(())
             }
-            "je" | "jz" | "jne" | "jnz" | "ja" | "jae" | "jb" | "jbe" | "jg" | "jge"
-            | "jl" | "jle" | "js" | "jns" => {
+            "je" | "jz" | "jne" | "jnz" | "ja" | "jae" | "jb" | "jbe" | "jg" | "jge" | "jl"
+            | "jle" | "js" | "jns" => {
                 aritas(1)?;
                 let opcode = match mnemonic {
                     "je" | "jz" => 0x84,
@@ -1102,7 +1102,7 @@ impl Perakit {
                             rex.b = true;
                         }
                         kode.push(0xb8 + reg_kode(&reg));
-                        kode.extend_from_slice(&(*nilai as i64).to_le_bytes());
+                        kode.extend_from_slice(&nilai.to_le_bytes());
                     }
                 }
                 Ok(())
@@ -1166,10 +1166,7 @@ impl Perakit {
         nomor: usize,
     ) -> Result<(), Galat> {
         if operand.len() != 2 {
-            return Err(self.galat(
-                nomor,
-                format!("'{}' membutuhkan 2 operand", mnemonic),
-            ));
+            return Err(self.galat(nomor, format!("'{}' membutuhkan 2 operand", mnemonic)));
         }
         let ext = match mnemonic {
             "add" => 0,
@@ -1238,7 +1235,11 @@ impl Perakit {
                 if butuh_rex_8bit(&reg) {
                     rex.paksa = true;
                 }
-                kode.push(if ukuran == 1 { opcode_reg - 1 } else { opcode_reg });
+                kode.push(if ukuran == 1 {
+                    opcode_reg - 1
+                } else {
+                    opcode_reg
+                });
                 tulis_rm(rex, tujuan, reg.kode, kode, rel);
             }
             (Operand::Mem(_), Operand::Reg(_)) => {
@@ -1324,11 +1325,7 @@ impl Perakit {
     }
 }
 
-fn simbol_dari(
-    operand: &Operand,
-    perakit: &Perakit,
-    nomor: usize,
-) -> Result<String, Galat> {
+fn simbol_dari(operand: &Operand, perakit: &Perakit, nomor: usize) -> Result<String, Galat> {
     match operand {
         Operand::Simbol(nama) => Ok(nama.clone()),
         Operand::Mem(mem) if mem.rip => mem
@@ -1338,5 +1335,3 @@ fn simbol_dari(
         _ => Err(perakit.galat(nomor, "operand harus berupa label")),
     }
 }
-
-

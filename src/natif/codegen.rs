@@ -554,12 +554,8 @@ impl Penghasil {
                     Some(anotasi) => Some(resolusi(anotasi, &self.struktur)?),
                     None => None,
                 };
-                let tipe = self.kompilasi_dengan_harapan(
-                    nilai,
-                    diharapkan.as_ref(),
-                    konteks,
-                    keluaran,
-                )?;
+                let tipe =
+                    self.kompilasi_dengan_harapan(nilai, diharapkan.as_ref(), konteks, keluaran)?;
                 if tipe == Tipe::Kosong {
                     return Err(galat(format!(
                         "variabel '{}' tidak bisa diisi nilai kosong",
@@ -1107,12 +1103,8 @@ impl Penghasil {
             Ekspresi::Struktur { nama, bidang } => {
                 self.kompilasi_struktur(nama, bidang, konteks, keluaran)
             }
-            Ekspresi::Alamat(ekspresi) => {
-                self.kompilasi_alamat(ekspresi, konteks, keluaran)
-            }
-            Ekspresi::Deref(ekspresi) => {
-                self.kompilasi_deref(ekspresi, konteks, keluaran)
-            }
+            Ekspresi::Alamat(ekspresi) => self.kompilasi_alamat(ekspresi, konteks, keluaran),
+            Ekspresi::Deref(ekspresi) => self.kompilasi_deref(ekspresi, konteks, keluaran),
             Ekspresi::BitTidak(ekspresi) => {
                 let tipe = self.kompilasi_ekspresi(ekspresi, konteks, keluaran)?;
                 if tipe != Tipe::Bilangan {
@@ -1324,31 +1316,31 @@ impl Penghasil {
                 let tipe_kanan = self.kompilasi_ekspresi(kanan, konteks, keluaran)?;
                 self.tarik(konteks, keluaran);
 
-                if matches!(operator, OperatorBiner::Kurang) {
-                    if let Tipe::Penunjuk(dalam) = &tipe_kiri {
-                        if matches!(tipe_kanan, Tipe::Penunjuk(_)) {
-                            let ukuran = self.ukuran_data(dalam)?;
-                            let _ = writeln!(keluaran, "  sub %rax, %rcx");
-                            let _ = writeln!(keluaran, "  mov %rcx, %rax");
-                            if ukuran != 1 {
-                                let _ = writeln!(keluaran, "  cqto");
-                                let _ = writeln!(keluaran, "  mov ${}, %rcx", ukuran);
-                                let _ = writeln!(keluaran, "  idiv %rcx");
-                            }
-                            return Ok(Tipe::Bilangan);
-                        }
-                        if !matches!(tipe_kanan, Tipe::Bilangan | Tipe::U8) {
-                            return Err(galat(format!(
-                                "pengurangan pointer membutuhkan bilangan, ditemukan {}",
-                                tipe_kanan.nama()
-                            )));
-                        }
+                if matches!(operator, OperatorBiner::Kurang)
+                    && let Tipe::Penunjuk(dalam) = &tipe_kiri
+                {
+                    if matches!(tipe_kanan, Tipe::Penunjuk(_)) {
                         let ukuran = self.ukuran_data(dalam)?;
-                        let _ = writeln!(keluaran, "  imul ${}, %rax", ukuran);
                         let _ = writeln!(keluaran, "  sub %rax, %rcx");
                         let _ = writeln!(keluaran, "  mov %rcx, %rax");
-                        return Ok(tipe_kiri);
+                        if ukuran != 1 {
+                            let _ = writeln!(keluaran, "  cqto");
+                            let _ = writeln!(keluaran, "  mov ${}, %rcx", ukuran);
+                            let _ = writeln!(keluaran, "  idiv %rcx");
+                        }
+                        return Ok(Tipe::Bilangan);
                     }
+                    if !matches!(tipe_kanan, Tipe::Bilangan | Tipe::U8) {
+                        return Err(galat(format!(
+                            "pengurangan pointer membutuhkan bilangan, ditemukan {}",
+                            tipe_kanan.nama()
+                        )));
+                    }
+                    let ukuran = self.ukuran_data(dalam)?;
+                    let _ = writeln!(keluaran, "  imul ${}, %rax", ukuran);
+                    let _ = writeln!(keluaran, "  sub %rax, %rcx");
+                    let _ = writeln!(keluaran, "  mov %rcx, %rax");
+                    return Ok(tipe_kiri);
                 }
 
                 if !matches!(tipe_kanan, Tipe::Bilangan | Tipe::U8) {
@@ -1502,12 +1494,7 @@ impl Penghasil {
         self.dorong(konteks, keluaran);
 
         for (indeks, nilai) in isi.iter().enumerate() {
-            let tipe = self.kompilasi_dengan_harapan(
-                nilai,
-                Some(elemen),
-                konteks,
-                keluaran,
-            )?;
+            let tipe = self.kompilasi_dengan_harapan(nilai, Some(elemen), konteks, keluaran)?;
             if !cocok(&tipe, elemen) {
                 return Err(galat(format!(
                     "elemen ke-{} array harus {}, ditemukan {}",
@@ -1602,12 +1589,8 @@ impl Penghasil {
 
         for (nama_bidang, nilai) in bidang {
             let (tipe_bidang, offset) = self.bidang_info(nama, nama_bidang)?;
-            let tipe = self.kompilasi_dengan_harapan(
-                nilai,
-                Some(&tipe_bidang),
-                konteks,
-                keluaran,
-            )?;
+            let tipe =
+                self.kompilasi_dengan_harapan(nilai, Some(&tipe_bidang), konteks, keluaran)?;
             if !cocok(&tipe, &tipe_bidang) {
                 return Err(galat(format!(
                     "bidang '{}.{}' bertipe {}, diberi nilai {}",
@@ -1637,17 +1620,11 @@ impl Penghasil {
                 if let Some(slot) = konteks.cari_slot(nama) {
                     let tipe = slot.tipe.clone();
                     if matches!(tipe, Tipe::Struktur(_) | Tipe::Array(_, _)) {
-                        let _ = writeln!(
-                            keluaran,
-                            "  mov {}(%rbp), %rax",
-                            alamat_slot(slot.indeks)
-                        );
+                        let _ =
+                            writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot.indeks));
                     } else {
-                        let _ = writeln!(
-                            keluaran,
-                            "  lea {}(%rbp), %rax",
-                            alamat_slot(slot.indeks)
-                        );
+                        let _ =
+                            writeln!(keluaran, "  lea {}(%rbp), %rax", alamat_slot(slot.indeks));
                     }
                     return Ok(Tipe::Penunjuk(Box::new(tipe)));
                 }
@@ -1676,8 +1653,7 @@ impl Penghasil {
                 if let Ekspresi::Teks(nama_bidang) = indeks.as_ref() {
                     let tipe_objek = self.kompilasi_ekspresi(objek, konteks, keluaran)?;
                     let nama_struktur = nama_struktur_dari(&tipe_objek)?;
-                    let (tipe_bidang, offset) =
-                        self.bidang_info(&nama_struktur, nama_bidang)?;
+                    let (tipe_bidang, offset) = self.bidang_info(&nama_struktur, nama_bidang)?;
                     let _ = writeln!(keluaran, "  add ${}, %rax", offset);
                     // Bidang agregat (struct/array) disimpan sebagai pointer,
                     // sama seperti variabel agregat. Alamat bidang berarti
@@ -1706,10 +1682,10 @@ impl Penghasil {
         keluaran: &mut String,
     ) -> Result<(Tipe, Tipe), Galat> {
         let tipe_objek = self.kompilasi_ekspresi(objek, konteks, keluaran)?;
-        let (panjang, elemen) = match &tipe_objek {
-            Tipe::Array(panjang, elemen) => (*panjang, (**elemen).clone()),
+        let elemen = match &tipe_objek {
+            Tipe::Array(_, elemen) => (**elemen).clone(),
             Tipe::Penunjuk(dalam) => match dalam.as_ref() {
-                Tipe::Array(panjang, elemen) => (*panjang, (**elemen).clone()),
+                Tipe::Array(_, elemen) => (**elemen).clone(),
                 lain => {
                     return Err(galat(format!(
                         "indeks pointer ini hanya mendukung array, ditemukan *{}",
@@ -1736,7 +1712,6 @@ impl Penghasil {
         let ukuran = elemen.ukuran_elemen();
         let _ = writeln!(keluaran, "  imul ${}, %rax", ukuran);
         let _ = writeln!(keluaran, "  add %rcx, %rax");
-        let _ = panjang;
         Ok((elemen, tipe_objek))
     }
 
@@ -1751,10 +1726,7 @@ impl Penghasil {
             Tipe::Penunjuk(dalam) => {
                 if matches!(dalam.as_ref(), Tipe::U8 | Tipe::Logika) {
                     let _ = writeln!(keluaran, "  movzbl (%rax), %eax");
-                } else if matches!(
-                    dalam.as_ref(),
-                    Tipe::Bilangan | Tipe::Penunjuk(_)
-                ) {
+                } else if matches!(dalam.as_ref(), Tipe::Bilangan | Tipe::Penunjuk(_)) {
                     let _ = writeln!(keluaran, "  mov (%rax), %rax");
                 }
                 Ok(*dalam)
@@ -1784,8 +1756,7 @@ impl Penghasil {
             }
         };
         self.dorong(konteks, keluaran);
-        let tipe_nilai =
-            self.kompilasi_dengan_harapan(nilai, Some(&pointee), konteks, keluaran)?;
+        let tipe_nilai = self.kompilasi_dengan_harapan(nilai, Some(&pointee), konteks, keluaran)?;
         if !cocok(&tipe_nilai, &pointee) {
             return Err(galat(format!(
                 "nilai yang disimpan lewat pointer harus {}, ditemukan {}",
@@ -2614,7 +2585,7 @@ impl Penghasil {
         {
             let elemen = (**elemen).clone();
             self.dorong(konteks, keluaran);
-            let tipe_indeks = self.kcompile_indeks_sederhana(indeks, konteks, keluaran)?;
+            let tipe_indeks = self.kompilasi_indeks_sederhana(indeks, konteks, keluaran)?;
             let _ = tipe_indeks;
             self.dorong(konteks, keluaran);
             let tipe_nilai =
@@ -2675,7 +2646,7 @@ impl Penghasil {
         Ok(())
     }
 
-    fn kcompile_indeks_sederhana(
+    fn kompilasi_indeks_sederhana(
         &mut self,
         indeks: &Ekspresi,
         konteks: &mut Konteks,

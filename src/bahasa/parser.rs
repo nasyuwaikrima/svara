@@ -1,6 +1,4 @@
-use crate::bahasa::ast::{
-    AnotasiTipe, Ekspresi, KasusPilih, OperatorBiner, Parameter, Pernyataan,
-};
+use crate::bahasa::ast::{AnotasiTipe, Ekspresi, KasusPilih, OperatorBiner, Parameter, Pernyataan};
 use crate::bahasa::token::{JenisToken, Token};
 use crate::diagnostik::Galat;
 use std::collections::HashSet;
@@ -88,8 +86,7 @@ impl Parser {
                 while self.intip().jenis != JenisToken::KurawalTutup
                     && self.intip().jenis != JenisToken::AkhirFile
                 {
-                    let nama_bidang =
-                        self.ambil_identitas("Diharapkan nama bidang struct")?;
+                    let nama_bidang = self.ambil_identitas("Diharapkan nama bidang struct")?;
                     self.harapkan(
                         JenisToken::TitikDua,
                         "Diharapkan ':' setelah nama bidang struct",
@@ -532,8 +529,7 @@ impl Parser {
                     JenisToken::Angka(nilai)
                         if nilai.is_finite()
                             && nilai.fract() == 0.0
-                            && nilai >= 0.0
-                            && nilai <= 1_000_000.0 =>
+                            && (0.0..=1_000_000.0).contains(&nilai) =>
                     {
                         nilai as usize
                     }
@@ -592,11 +588,7 @@ impl Parser {
             } else {
                 None
             };
-            parameter.push(Parameter {
-                nama,
-                tipe,
-                bawaan,
-            });
+            parameter.push(Parameter { nama, tipe, bawaan });
             self.lewati_baris_baru();
 
             if self.intip().jenis == JenisToken::Koma {
@@ -940,8 +932,7 @@ impl Parser {
             JenisToken::KurungSikuBuka => self.urai_daftar(),
             JenisToken::KurawalBuka => self.urai_kamus(),
             JenisToken::Identitas(nama) => {
-                if self.struktur.contains(&nama) && self.intip().jenis == JenisToken::KurawalBuka
-                {
+                if self.struktur.contains(&nama) && self.intip().jenis == JenisToken::KurawalBuka {
                     self.maju();
                     self.lewati_baris_baru();
                     let mut bidang = Vec::new();

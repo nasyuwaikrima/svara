@@ -74,13 +74,13 @@ fn galat(pesan: impl Into<String>) -> Galat {
 pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HasilInferensi, Galat> {
     let mut struktur: PetaStruktur = HashMap::new();
     for pernyataan in program {
-        if let Pernyataan::DeklarasiStruktur { nama, bidang } = pernyataan {
-            if struktur.insert(nama.clone(), bidang.clone()).is_some() {
-                return Err(galat(format!(
-                    "struct '{}' dideklarasikan lebih dari sekali",
-                    nama
-                )));
-            }
+        if let Pernyataan::DeklarasiStruktur { nama, bidang } = pernyataan
+            && struktur.insert(nama.clone(), bidang.clone()).is_some()
+        {
+            return Err(galat(format!(
+                "struct '{}' dideklarasikan lebih dari sekali",
+                nama
+            )));
         }
     }
 
@@ -153,8 +153,16 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HasilInferensi, Galat>
                     kembali.insert(nama.clone(), Some(resolusi(anotasi, &struktur)?));
                 }
             }
-            Pernyataan::DeklarasiVariabel { nama, tipe: Some(anotasi), .. }
-            | Pernyataan::DeklarasiTetap { nama, tipe: Some(anotasi), .. } => {
+            Pernyataan::DeklarasiVariabel {
+                nama,
+                tipe: Some(anotasi),
+                ..
+            }
+            | Pernyataan::DeklarasiTetap {
+                nama,
+                tipe: Some(anotasi),
+                ..
+            } => {
                 global.insert(nama.clone(), Some(resolusi(anotasi, &struktur)?));
             }
             _ => {}
@@ -379,6 +387,7 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HasilInferensi, Galat>
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn analisis_blok(
     blok: &[Pernyataan],
     lokal: &mut HashMap<String, Option<Tipe>>,
@@ -393,7 +402,15 @@ fn analisis_blok(
         match pernyataan {
             Pernyataan::DeklarasiTetap { nama, nilai, tipe }
             | Pernyataan::DeklarasiVariabel { nama, nilai, tipe } => {
-                kumpulkan_panggilan(nilai, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    nilai,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
                 let tipe = match tipe {
                     Some(anotasi) => Some(resolusi(anotasi, struktur)?),
                     None => tipe_ekspresi(nilai, lokal, kembali, struktur),
@@ -401,7 +418,15 @@ fn analisis_blok(
                 lokal.insert(nama.clone(), tipe);
             }
             Pernyataan::UbahVariabel { nama, nilai } => {
-                kumpulkan_panggilan(nilai, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    nilai,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
                 let tipe = tipe_ekspresi(nilai, lokal, kembali, struktur);
                 if let Some(slot) = lokal.get_mut(nama)
                     && slot.is_none()
@@ -414,23 +439,79 @@ fn analisis_blok(
                 indeks,
                 nilai,
             } => {
-                kumpulkan_panggilan(objek, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
-                kumpulkan_panggilan(indeks, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
-                kumpulkan_panggilan(nilai, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    objek,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
+                kumpulkan_panggilan(
+                    indeks,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
+                kumpulkan_panggilan(
+                    nilai,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
             Pernyataan::UbahDeref { penunjuk, nilai } => {
-                kumpulkan_panggilan(penunjuk, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
-                kumpulkan_panggilan(nilai, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    penunjuk,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
+                kumpulkan_panggilan(
+                    nilai,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
             Pernyataan::Ekspresi(ekspresi) => {
-                kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    ekspresi,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
             Pernyataan::Jika {
                 kondisi,
                 blok_jika,
                 blok_selainnya,
             } => {
-                kumpulkan_panggilan(kondisi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    kondisi,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
                 analisis_blok(
                     blok_jika,
                     lokal,
@@ -442,7 +523,16 @@ fn analisis_blok(
                     berubah,
                 )?;
                 if let Some(blok) = blok_selainnya {
-                    analisis_blok(blok, lokal, kembali, parameter, struktur, hasil, nama_fungsi, berubah)?;
+                    analisis_blok(
+                        blok,
+                        lokal,
+                        kembali,
+                        parameter,
+                        struktur,
+                        hasil,
+                        nama_fungsi,
+                        berubah,
+                    )?;
                 }
             }
             Pernyataan::Pilih {
@@ -450,20 +540,71 @@ fn analisis_blok(
                 kasus,
                 bawaan,
             } => {
-                kumpulkan_panggilan(nilai, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    nilai,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
                 for KasusPilih { pola, blok } in kasus {
                     for pola in pola {
-                        kumpulkan_panggilan(pola, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                        kumpulkan_panggilan(
+                            pola,
+                            lokal,
+                            kembali,
+                            parameter,
+                            struktur,
+                            nama_fungsi,
+                            berubah,
+                        )?;
                     }
-                    analisis_blok(blok, lokal, kembali, parameter, struktur, hasil, nama_fungsi, berubah)?;
+                    analisis_blok(
+                        blok,
+                        lokal,
+                        kembali,
+                        parameter,
+                        struktur,
+                        hasil,
+                        nama_fungsi,
+                        berubah,
+                    )?;
                 }
                 if let Some(blok) = bawaan {
-                    analisis_blok(blok, lokal, kembali, parameter, struktur, hasil, nama_fungsi, berubah)?;
+                    analisis_blok(
+                        blok,
+                        lokal,
+                        kembali,
+                        parameter,
+                        struktur,
+                        hasil,
+                        nama_fungsi,
+                        berubah,
+                    )?;
                 }
             }
             Pernyataan::Ulang { kondisi, blok } => {
-                kumpulkan_panggilan(kondisi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
-                analisis_blok(blok, lokal, kembali, parameter, struktur, hasil, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    kondisi,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
+                analisis_blok(
+                    blok,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    hasil,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
             Pernyataan::Untuk {
                 inisialisasi,
@@ -484,7 +625,15 @@ fn analisis_blok(
                     )?;
                 }
                 if let Some(kondisi) = kondisi {
-                    kumpulkan_panggilan(kondisi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                    kumpulkan_panggilan(
+                        kondisi,
+                        lokal,
+                        kembali,
+                        parameter,
+                        struktur,
+                        nama_fungsi,
+                        berubah,
+                    )?;
                 }
                 if let Some(langkah) = langkah {
                     analisis_blok(
@@ -498,7 +647,16 @@ fn analisis_blok(
                         berubah,
                     )?;
                 }
-                analisis_blok(blok, lokal, kembali, parameter, struktur, hasil, nama_fungsi, berubah)?;
+                analisis_blok(
+                    blok,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    hasil,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
             Pernyataan::UntukDalam {
                 nama,
@@ -506,16 +664,41 @@ fn analisis_blok(
                 iterable,
                 blok,
             } => {
-                kumpulkan_panggilan(iterable, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    iterable,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
                 lokal.insert(nama.clone(), Some(Tipe::Bilangan));
                 if let Some(indeks) = nama_indeks {
                     lokal.insert(indeks.clone(), Some(Tipe::Bilangan));
                 }
-                analisis_blok(blok, lokal, kembali, parameter, struktur, hasil, nama_fungsi, berubah)?;
+                analisis_blok(
+                    blok,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    hasil,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
             Pernyataan::Kembali(Some(ekspresi)) => {
                 hasil.ada_kembali = true;
-                kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    ekspresi,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
                 if let Some(tipe) = tipe_ekspresi(ekspresi, lokal, kembali, struktur) {
                     hasil.catat(tipe, nama_fungsi)?;
                 }
@@ -540,7 +723,15 @@ fn kumpulkan_panggilan(
     match ekspresi {
         Ekspresi::PanggilFungsi { nama, argumen } => {
             for argumen in argumen {
-                kumpulkan_panggilan(argumen, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    argumen,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
 
             match parameter.get(nama) {
@@ -581,42 +772,130 @@ fn kumpulkan_panggilan(
         }
         Ekspresi::Daftar(isi) => {
             for ekspresi in isi {
-                kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    ekspresi,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
         }
         Ekspresi::Kamus(isi) => {
             for (_, ekspresi) in isi {
-                kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    ekspresi,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
         }
         Ekspresi::Indeks { objek, indeks } => {
-            kumpulkan_panggilan(objek, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
-            kumpulkan_panggilan(indeks, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+            kumpulkan_panggilan(
+                objek,
+                lokal,
+                kembali,
+                parameter,
+                struktur,
+                nama_fungsi,
+                berubah,
+            )?;
+            kumpulkan_panggilan(
+                indeks,
+                lokal,
+                kembali,
+                parameter,
+                struktur,
+                nama_fungsi,
+                berubah,
+            )?;
         }
         Ekspresi::Negasi(ekspresi)
         | Ekspresi::Tidak(ekspresi)
         | Ekspresi::BitTidak(ekspresi)
         | Ekspresi::Alamat(ekspresi)
         | Ekspresi::Deref(ekspresi) => {
-            kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+            kumpulkan_panggilan(
+                ekspresi,
+                lokal,
+                kembali,
+                parameter,
+                struktur,
+                nama_fungsi,
+                berubah,
+            )?;
         }
         Ekspresi::Struktur { bidang, .. } => {
             for (_, ekspresi) in bidang {
-                kumpulkan_panggilan(ekspresi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+                kumpulkan_panggilan(
+                    ekspresi,
+                    lokal,
+                    kembali,
+                    parameter,
+                    struktur,
+                    nama_fungsi,
+                    berubah,
+                )?;
             }
         }
         Ekspresi::OperasiBiner { kiri, kanan, .. } => {
-            kumpulkan_panggilan(kiri, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
-            kumpulkan_panggilan(kanan, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+            kumpulkan_panggilan(
+                kiri,
+                lokal,
+                kembali,
+                parameter,
+                struktur,
+                nama_fungsi,
+                berubah,
+            )?;
+            kumpulkan_panggilan(
+                kanan,
+                lokal,
+                kembali,
+                parameter,
+                struktur,
+                nama_fungsi,
+                berubah,
+            )?;
         }
         Ekspresi::Kondisional {
             kondisi,
             jika_benar,
             jika_salah,
         } => {
-            kumpulkan_panggilan(kondisi, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
-            kumpulkan_panggilan(jika_benar, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
-            kumpulkan_panggilan(jika_salah, lokal, kembali, parameter, struktur, nama_fungsi, berubah)?;
+            kumpulkan_panggilan(
+                kondisi,
+                lokal,
+                kembali,
+                parameter,
+                struktur,
+                nama_fungsi,
+                berubah,
+            )?;
+            kumpulkan_panggilan(
+                jika_benar,
+                lokal,
+                kembali,
+                parameter,
+                struktur,
+                nama_fungsi,
+                berubah,
+            )?;
+            kumpulkan_panggilan(
+                jika_salah,
+                lokal,
+                kembali,
+                parameter,
+                struktur,
+                nama_fungsi,
+                berubah,
+            )?;
         }
         Ekspresi::FungsiAnonim { blok, .. } => {
             let mut lokal_anonim = lokal.clone();
@@ -787,10 +1066,8 @@ fn tipe_ekspresi(
             Some(Tipe::Bilangan) | None => Some(Tipe::Bilangan),
             _ => None,
         },
-        Ekspresi::Alamat(ekspresi) => {
-            tipe_ekspresi(ekspresi, lokal, kembali, struktur)
-                .map(|tipe| Tipe::Penunjuk(Box::new(tipe)))
-        }
+        Ekspresi::Alamat(ekspresi) => tipe_ekspresi(ekspresi, lokal, kembali, struktur)
+            .map(|tipe| Tipe::Penunjuk(Box::new(tipe))),
         Ekspresi::Deref(ekspresi) => match tipe_ekspresi(ekspresi, lokal, kembali, struktur) {
             Some(Tipe::Penunjuk(dalam)) => Some(*dalam),
             _ => None,

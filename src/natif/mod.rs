@@ -70,7 +70,12 @@ pub fn kompilasi_program(
     opsi: &OpsiNatif,
 ) -> Result<HasilNatif, Galat> {
     let inferensi = inferensi::inferensi(program)?;
-    let asm = codegen::hasilkan(program, &inferensi.fungsi, &inferensi.global, &inferensi.struktur)?;
+    let asm = codegen::hasilkan(
+        program,
+        &inferensi.fungsi,
+        &inferensi.global,
+        &inferensi.struktur,
+    )?;
 
     if let Some(jalur) = &opsi.simpan_asm {
         if let Some(induk) = jalur.parent().filter(|p| !p.as_os_str().is_empty()) {

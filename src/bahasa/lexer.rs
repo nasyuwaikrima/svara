@@ -311,7 +311,12 @@ impl Lexer {
                 }
                 '&' => {
                     self.maju();
-                    self.dorong(&mut daftar_token, JenisToken::Ampersand, awal_baris, awal_kolom);
+                    self.dorong(
+                        &mut daftar_token,
+                        JenisToken::Ampersand,
+                        awal_baris,
+                        awal_kolom,
+                    );
                 }
                 '|' if self.intip_berikutnya() == Some('|') => {
                     self.maju();

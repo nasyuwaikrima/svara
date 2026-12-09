@@ -81,10 +81,10 @@ impl Tipe {
         // Pointer ke `u8` berperan seperti `void*`: arena mengembalikan `*u8`
         // dan pemanggil dapat menafsirkannya sebagai pointer bertipe. Semua
         // pointer tetap berupa alamat 64-bit, jadi konversi ini tanpa biaya.
-        if let (Tipe::Penunjuk(kiri), Tipe::Penunjuk(kanan)) = (self, target) {
-            if matches!(kiri.as_ref(), Tipe::U8) || matches!(kanan.as_ref(), Tipe::U8) {
-                return true;
-            }
+        if let (Tipe::Penunjuk(kiri), Tipe::Penunjuk(kanan)) = (self, target)
+            && (matches!(kiri.as_ref(), Tipe::U8) || matches!(kanan.as_ref(), Tipe::U8))
+        {
+            return true;
         }
         matches!(
             (self, target),
@@ -117,10 +117,9 @@ pub(super) fn resolusi(anotasi: &AnotasiTipe, struktur: &PetaStruktur) -> Result
             }
         },
         AnotasiTipe::Penunjuk(dalam) => Ok(Tipe::Penunjuk(Box::new(resolusi(dalam, struktur)?))),
-        AnotasiTipe::Array(panjang, elemen) => Ok(Tipe::Array(
-            *panjang,
-            Box::new(resolusi(elemen, struktur)?),
-        )),
+        AnotasiTipe::Array(panjang, elemen) => {
+            Ok(Tipe::Array(*panjang, Box::new(resolusi(elemen, struktur)?)))
+        }
     }
 }
 
@@ -136,9 +135,9 @@ pub(super) fn tata_letak(
             nama, nama
         )));
     }
-    let bidang = struktur.get(nama).ok_or_else(|| {
-        Galat::kompilasi(format!("struct '{}' belum dideklarasikan", nama))
-    })?;
+    let bidang = struktur
+        .get(nama)
+        .ok_or_else(|| Galat::kompilasi(format!("struct '{}' belum dideklarasikan", nama)))?;
 
     sedang.push(nama.to_string());
     let mut hasil = Vec::with_capacity(bidang.len());
