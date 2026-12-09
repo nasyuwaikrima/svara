@@ -218,6 +218,17 @@ fn paritas_daftar_teks() {
 }
 
 #[test]
+fn paritas_pencarian_teks() {
+    urai(
+        "cari-teks",
+        "cetak(berisi(\"halo dunia\", \"dunia\"), berisi(\"halo\", \"x\"), berisi(\"abc\", \"\"))\n\
+         cetak(mulai_dengan(\"svara\", \"sv\"), mulai_dengan(\"svara\", \"ara\"), mulai_dengan(\"sv\", \"svara\"))\n\
+         cetak(berakhir_dengan(\"svara\", \"ara\"), berakhir_dengan(\"svara\", \"sv\"), berakhir_dengan(\"a\", \"aba\"))\n\
+         cetak(cari(\"halo dunia\", \"dunia\"), cari(\"halo\", \"x\"), cari(\"halo\", \"\"), cari(\"héllo\", \"llo\"))\n",
+    );
+}
+
+#[test]
 fn paritas_gabung_daftar_teks() {
     urai(
         "gabung",

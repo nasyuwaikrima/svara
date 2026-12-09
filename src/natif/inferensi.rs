@@ -611,6 +611,8 @@ fn tipe_ekspresi(
             "panjang" => Some(Tipe::Bilangan),
             "ke_teks" => Some(Tipe::Teks),
             "gabung" => Some(Tipe::Teks),
+            "cari" => Some(Tipe::Bilangan),
+            "berisi" | "mulai_dengan" | "berakhir_dengan" => Some(Tipe::Logika),
             "kode_karakter" => Some(Tipe::Bilangan),
             "karakter" => Some(Tipe::Teks),
             "potong" => argumen

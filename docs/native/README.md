@@ -119,6 +119,7 @@ x86-64 untuk subset integer.
   indeks negatif, `panjang`, `cetak`, dan iterasi
 - [x] `potong` untuk teks (berbasis karakter) dan daftar (berbasis elemen)
 - [x] `gabung(daftar_teks, pemisah)` di arena
+- [x] `berisi`, `mulai_dengan`, `berakhir_dengan`, dan `cari` untuk teks
 - [x] Indeks teks, `kode_karakter`, dan `karakter` untuk pemrosesan Unicode
 - [x] Variabel global level atas yang dapat dipakai dari fungsi
 - [x] `impor "svara:berkas"`: baca, tulis, tambah, dan cek berkas via syscall

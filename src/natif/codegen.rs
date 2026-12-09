@@ -1310,6 +1310,49 @@ impl Penghasil {
             return Ok(Tipe::Bilangan);
         }
 
+        if matches!(nama, "berisi" | "mulai_dengan" | "berakhir_dengan" | "cari") {
+            if argumen.len() != 2 {
+                return Err(galat(format!(
+                    "'{}' pada backend natif M1 membutuhkan 2 argumen, diberikan {}",
+                    nama,
+                    argumen.len()
+                )));
+            }
+            let tipe_target = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            if tipe_target != Tipe::Teks {
+                return Err(galat(format!(
+                    "'{}' natif M1 saat ini hanya mendukung teks, ditemukan {}",
+                    nama,
+                    tipe_target.nama()
+                )));
+            }
+            self.dorong(konteks, keluaran);
+            let tipe_sub = self.kompilasi_ekspresi(&argumen[1], konteks, keluaran)?;
+            if tipe_sub != Tipe::Teks {
+                return Err(galat(format!(
+                    "argumen kedua '{}' harus teks, ditemukan {}",
+                    nama,
+                    tipe_sub.nama()
+                )));
+            }
+            let _ = writeln!(keluaran, "  mov %rax, %rsi");
+            let _ = writeln!(keluaran, "  pop %rdi");
+            konteks.tumpukan -= 1;
+            let helper = match nama {
+                "berisi" => "__svara_teks_berisi",
+                "mulai_dengan" => "__svara_teks_mulai_dengan",
+                "berakhir_dengan" => "__svara_teks_berakhir_dengan",
+                "cari" => "__svara_teks_cari",
+                _ => unreachable!("nama pencarian teks sudah disaring"),
+            };
+            let _ = writeln!(keluaran, "  call {}", helper);
+            return Ok(if nama == "cari" {
+                Tipe::Bilangan
+            } else {
+                Tipe::Logika
+            });
+        }
+
         if nama == "gabung" {
             if argumen.len() != 2 {
                 return Err(galat(format!(
@@ -2807,6 +2850,140 @@ __svara_gabung_daftar_teks:
   pop %r12
   pop %rbx
   leave
+  ret
+
+# Apakah teks %rdi diawali teks %rsi? Keluaran: %rax 0/1.
+__svara_teks_mulai_dengan:
+  mov (%rdi), %rcx
+  mov (%rsi), %rdx
+  cmp %rcx, %rdx
+  jg .Lsvara_mulai_salah
+  lea 8(%rdi), %rdi
+  lea 8(%rsi), %rsi
+  xor %ecx, %ecx
+.Lsvara_mulai_loop:
+  cmp %rdx, %rcx
+  jge .Lsvara_mulai_benar
+  movzbl (%rdi,%rcx), %eax
+  cmpb (%rsi,%rcx), %al
+  jne .Lsvara_mulai_salah
+  inc %rcx
+  jmp .Lsvara_mulai_loop
+.Lsvara_mulai_benar:
+  mov $1, %rax
+  ret
+.Lsvara_mulai_salah:
+  xor %eax, %eax
+  ret
+
+# Apakah teks %rdi diakhiri teks %rsi? Keluaran: %rax 0/1.
+__svara_teks_berakhir_dengan:
+  mov (%rdi), %rcx
+  mov (%rsi), %rdx
+  cmp %rcx, %rdx
+  jg .Lsvara_akhir_salah
+  sub %rdx, %rcx
+  lea 8(%rdi,%rcx), %rdi
+  lea 8(%rsi), %rsi
+  xor %ecx, %ecx
+.Lsvara_akhir_loop:
+  cmp %rdx, %rcx
+  jge .Lsvara_akhir_benar
+  movzbl (%rdi,%rcx), %eax
+  cmpb (%rsi,%rcx), %al
+  jne .Lsvara_akhir_salah
+  inc %rcx
+  jmp .Lsvara_akhir_loop
+.Lsvara_akhir_benar:
+  mov $1, %rax
+  ret
+.Lsvara_akhir_salah:
+  xor %eax, %eax
+  ret
+
+# Apakah teks %rdi memuat teks %rsi? Keluaran: %rax 0/1.
+__svara_teks_berisi:
+  mov (%rdi), %r8
+  mov (%rsi), %r9
+  cmp %r8, %r9
+  jg .Lsvara_berisi_salah
+  test %r9, %r9
+  jz .Lsvara_berisi_benar
+  mov %r8, %r10
+  sub %r9, %r10
+  xor %ecx, %ecx
+.Lsvara_berisi_luar:
+  cmp %r10, %rcx
+  jg .Lsvara_berisi_salah
+  xor %eax, %eax
+.Lsvara_berisi_dalam:
+  cmp %r9, %rax
+  jge .Lsvara_berisi_benar
+  lea (%rcx,%rax), %r11
+  movzbl 8(%rdi,%r11), %edx
+  cmpb 8(%rsi,%rax), %dl
+  jne .Lsvara_berisi_lanjut
+  inc %rax
+  jmp .Lsvara_berisi_dalam
+.Lsvara_berisi_lanjut:
+  inc %rcx
+  jmp .Lsvara_berisi_luar
+.Lsvara_berisi_benar:
+  mov $1, %rax
+  ret
+.Lsvara_berisi_salah:
+  xor %eax, %eax
+  ret
+
+# Indeks karakter tempat teks %rsi pertama muncul di %rdi, atau -1.
+__svara_teks_cari:
+  mov (%rdi), %r8
+  mov (%rsi), %r9
+  cmp %r8, %r9
+  jg .Lsvara_cari_tidak
+  test %r9, %r9
+  jz .Lsvara_cari_nol
+  mov %r8, %r10
+  sub %r9, %r10
+  xor %ecx, %ecx
+.Lsvara_cari_luar:
+  cmp %r10, %rcx
+  jg .Lsvara_cari_tidak
+  xor %eax, %eax
+.Lsvara_cari_dalam:
+  cmp %r9, %rax
+  jge .Lsvara_cari_ketemu
+  lea (%rcx,%rax), %r11
+  movzbl 8(%rdi,%r11), %edx
+  cmpb 8(%rsi,%rax), %dl
+  jne .Lsvara_cari_lanjut
+  inc %rax
+  jmp .Lsvara_cari_dalam
+.Lsvara_cari_lanjut:
+  inc %rcx
+  jmp .Lsvara_cari_luar
+.Lsvara_cari_ketemu:
+  # Hitung karakter sebelum offset byte %rcx.
+  xor %eax, %eax
+  xor %r11d, %r11d
+.Lsvara_cari_hitung:
+  cmp %rcx, %r11
+  jge .Lsvara_cari_selesai
+  movzbl 8(%rdi,%r11), %edx
+  and $0xC0, %dl
+  cmp $0x80, %dl
+  je .Lsvara_cari_lompat
+  inc %rax
+.Lsvara_cari_lompat:
+  inc %r11
+  jmp .Lsvara_cari_hitung
+.Lsvara_cari_selesai:
+  ret
+.Lsvara_cari_nol:
+  xor %eax, %eax
+  ret
+.Lsvara_cari_tidak:
+  mov $-1, %rax
   ret
 
 __svara_teks_sama:

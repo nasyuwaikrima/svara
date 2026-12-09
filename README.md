@@ -922,6 +922,8 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
   opsional), sama seperti interpreter.
 - `gabung(daftar_teks, pemisah)` menyatukan daftar teks dengan pemisah,
   termasuk daftar kosong dan elemen kosong.
+- `berisi`, `mulai_dengan`, `berakhir_dengan`, dan `cari` untuk pemeriksaan
+  serta pencarian teks; `cari` mengembalikan indeks karakter atau `-1`.
 - Variabel global di level atas (termasuk `tetap`) yang dapat dibaca dan
   diubah dari fungsi; dengan `fungsi utama()` global diinisialisasi sebelum
   `utama` dipanggil.

@@ -108,7 +108,8 @@ fn cetak_bantuan() {
          fungsi, rekursi, cetak, panjang, perbandingan teks, ke_teks,\n\
          penggabungan teks dengan bilangan/logika, daftar homogen (bilangan\n\
          atau teks) dengan indeks dan panjang, potong, gabung, iterasi teks,\n\
-         indeks teks/kode_karakter/karakter, variabel global, serta impor\n\
+         indeks teks/kode_karakter/karakter, pencarian teks, variabel global,\n\
+         serta impor\n\
          svara:berkas (baca/tulis/tambah/ada).\n\
          Kamus, closure, serta coba/tangkap belum didukung.\n\
          \n\

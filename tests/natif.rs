@@ -716,6 +716,30 @@ fn biner_natif_menggabung_daftar_teks() {
 }
 
 #[test]
+fn biner_natif_mencari_dan_memeriksa_teks() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "cari-teks",
+        "cetak(berisi(\"halo dunia\", \"dunia\"), berisi(\"halo\", \"x\"), berisi(\"abc\", \"\"))\n\
+         cetak(mulai_dengan(\"svara\", \"sv\"), mulai_dengan(\"svara\", \"ara\"), mulai_dengan(\"sv\", \"svara\"))\n\
+         cetak(berakhir_dengan(\"svara\", \"ara\"), berakhir_dengan(\"svara\", \"sv\"), berakhir_dengan(\"a\", \"aba\"))\n\
+         cetak(cari(\"halo dunia\", \"dunia\"), cari(\"halo\", \"x\"), cari(\"halo\", \"\"), cari(\"héllo\", \"llo\"))\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(
+        teks(&hasil.stdout),
+        "benar salah benar\n\
+         benar salah salah\n\
+         benar salah salah\n\
+         5 -1 0 2\n"
+    );
+}
+
+#[test]
 fn biner_natif_mengulang_karakter_teks() {
     if lewati_tanpa_perkakas() {
         return;
