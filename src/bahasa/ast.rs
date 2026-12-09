@@ -1,3 +1,14 @@
+/// Anotasi tipe yang ditulis di permukaan bahasa (Svara Core).
+///
+/// Anotasi masih belum diresolusi menjadi tipe statis backend; resolusi
+/// dilakukan oleh `natif::tipe` setelah semua `struct` diketahui.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AnotasiTipe {
+    Nama(String),
+    Penunjuk(Box<AnotasiTipe>),
+    Array(usize, Box<AnotasiTipe>),
+}
+
 #[derive(Debug, Clone)]
 pub enum Ekspresi {
     Angka(f64),
@@ -7,12 +18,19 @@ pub enum Ekspresi {
     Identitas(String),
     Daftar(Vec<Ekspresi>),
     Kamus(Vec<(String, Ekspresi)>),
+    Struktur {
+        nama: String,
+        bidang: Vec<(String, Ekspresi)>,
+    },
     Indeks {
         objek: Box<Ekspresi>,
         indeks: Box<Ekspresi>,
     },
+    Alamat(Box<Ekspresi>),
+    Deref(Box<Ekspresi>),
     Negasi(Box<Ekspresi>),
     Tidak(Box<Ekspresi>),
+    BitTidak(Box<Ekspresi>),
     OperasiBiner {
         kiri: Box<Ekspresi>,
         operator: OperatorBiner,
@@ -36,6 +54,7 @@ pub enum Ekspresi {
 #[derive(Debug, Clone)]
 pub struct Parameter {
     pub nama: String,
+    pub tipe: Option<AnotasiTipe>,
     pub bawaan: Option<Ekspresi>,
 }
 
@@ -56,6 +75,11 @@ pub enum OperatorBiner {
     Dan,
     Atau,
     GabungKosong,
+    BitDan,
+    BitAtau,
+    BitXor,
+    GeserKiri,
+    GeserKanan,
 }
 
 #[derive(Debug, Clone)]
@@ -67,12 +91,18 @@ pub struct KasusPilih {
 #[derive(Debug, Clone)]
 pub enum Pernyataan {
     Impor(String),
+    DeklarasiStruktur {
+        nama: String,
+        bidang: Vec<(String, AnotasiTipe)>,
+    },
     DeklarasiTetap {
         nama: String,
+        tipe: Option<AnotasiTipe>,
         nilai: Ekspresi,
     },
     DeklarasiVariabel {
         nama: String,
+        tipe: Option<AnotasiTipe>,
         nilai: Ekspresi,
     },
     UbahVariabel {
@@ -82,6 +112,10 @@ pub enum Pernyataan {
     UbahIndeks {
         objek: Ekspresi,
         indeks: Ekspresi,
+        nilai: Ekspresi,
+    },
+    UbahDeref {
+        penunjuk: Ekspresi,
         nilai: Ekspresi,
     },
     Ekspresi(Ekspresi),
@@ -114,6 +148,7 @@ pub enum Pernyataan {
     DeklarasiFungsi {
         nama: String,
         parameter: Vec<Parameter>,
+        tipe_kembali: Option<AnotasiTipe>,
         blok: Vec<Pernyataan>,
     },
     Kembali(Option<Ekspresi>),

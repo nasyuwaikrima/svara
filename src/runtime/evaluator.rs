@@ -263,11 +263,12 @@ impl Evaluator {
                 }
                 jalur => self.impor_berkas(jalur)?,
             },
-            Pernyataan::DeklarasiTetap { nama, nilai } => {
+            Pernyataan::DeklarasiStruktur { .. } => {}
+            Pernyataan::DeklarasiTetap { nama, nilai, .. } => {
                 let hasil = self.evaluasi_ekspresi(nilai)?;
                 self.lingkungan.deklarasikan(nama, hasil, true);
             }
-            Pernyataan::DeklarasiVariabel { nama, nilai } => {
+            Pernyataan::DeklarasiVariabel { nama, nilai, .. } => {
                 let hasil = self.evaluasi_ekspresi(nilai)?;
                 self.lingkungan.deklarasikan(nama, hasil, false);
             }
@@ -284,6 +285,11 @@ impl Evaluator {
                 let nilai_indeks = self.evaluasi_ekspresi(indeks)?;
                 let nilai_baru = self.evaluasi_ekspresi(nilai)?;
                 nilai_objek.set_indeks(&nilai_indeks, nilai_baru)?;
+            }
+            Pernyataan::UbahDeref { .. } => {
+                return Err(
+                    "Galat Tipe: pointer dan dereference hanya didukung backend natif".to_string(),
+                );
             }
             Pernyataan::Ekspresi(expr) => {
                 self.evaluasi_ekspresi(expr)?;
@@ -417,6 +423,7 @@ impl Evaluator {
                 nama,
                 parameter,
                 blok,
+                ..
             } => {
                 let fungsi = Fungsi::baru(
                     Some(nama),
@@ -942,6 +949,16 @@ impl Evaluator {
                 }
                 Ok(Nilai::kamus(isi))
             }
+            Ekspresi::Struktur { bidang, .. } => {
+                let mut isi = HashMap::with_capacity(bidang.len());
+                for (kunci, ekspresi) in bidang {
+                    isi.insert(kunci.clone(), self.evaluasi_ekspresi(ekspresi)?);
+                }
+                Ok(Nilai::kamus(isi))
+            }
+            Ekspresi::Alamat(_) | Ekspresi::Deref(_) => Err(
+                "Galat Tipe: pointer dan dereference hanya didukung backend natif".to_string(),
+            ),
             Ekspresi::Indeks { objek, indeks } => {
                 let nilai_objek = self.evaluasi_ekspresi(objek)?;
                 let nilai_indeks = self.evaluasi_ekspresi(indeks)?;
@@ -963,6 +980,12 @@ impl Evaluator {
             Ekspresi::Negasi(ekspresi) => match self.evaluasi_ekspresi(ekspresi)? {
                 Nilai::Angka(n) => Ok(Nilai::Angka(-n)),
                 _ => Err("Galat Tipe: Operator minus hanya dapat digunakan pada angka".to_string()),
+            },
+            Ekspresi::BitTidak(ekspresi) => match self.evaluasi_ekspresi(ekspresi)? {
+                Nilai::Angka(n) => Ok(Nilai::Angka((!(n as i64)) as f64)),
+                _ => Err(
+                    "Galat Tipe: Operator '~' hanya dapat digunakan pada angka".to_string(),
+                ),
             },
             Ekspresi::Identitas(nama) => self
                 .cari_variabel(nama)
@@ -1115,6 +1138,21 @@ impl Evaluator {
                     (Nilai::Angka(a), OperatorBiner::Pangkat, Nilai::Angka(b)) => {
                         Ok(Nilai::Angka(a.powf(b)))
                     }
+                    (Nilai::Angka(a), OperatorBiner::BitDan, Nilai::Angka(b)) => {
+                        Ok(Nilai::Angka(((a as i64) & (b as i64)) as f64))
+                    }
+                    (Nilai::Angka(a), OperatorBiner::BitAtau, Nilai::Angka(b)) => {
+                        Ok(Nilai::Angka(((a as i64) | (b as i64)) as f64))
+                    }
+                    (Nilai::Angka(a), OperatorBiner::BitXor, Nilai::Angka(b)) => {
+                        Ok(Nilai::Angka(((a as i64) ^ (b as i64)) as f64))
+                    }
+                    (Nilai::Angka(a), OperatorBiner::GeserKiri, Nilai::Angka(b)) => Ok(Nilai::Angka(
+                        ((a as i64) << ((b as u32) & 63)) as f64,
+                    )),
+                    (Nilai::Angka(a), OperatorBiner::GeserKanan, Nilai::Angka(b)) => Ok(Nilai::Angka(
+                        ((a as i64) >> ((b as u32) & 63)) as f64,
+                    )),
                     (Nilai::Angka(a), OperatorBiner::LebihBesar, Nilai::Angka(b)) => {
                         Ok(Nilai::Logika(a > b))
                     }

@@ -6,7 +6,7 @@
 //! selalu selaras 16 byte.
 
 use super::inferensi::TandaTangan;
-use super::tipe::Tipe;
+use super::tipe::{PetaStruktur, Tipe};
 use crate::bahasa::ast::{Ekspresi, OperatorBiner, Parameter, Pernyataan};
 use crate::diagnostik::Galat;
 use std::collections::{HashMap, HashSet};
@@ -53,7 +53,7 @@ impl Konteks {
                 parameter.nama.clone(),
                 Slot {
                     indeks,
-                    tipe: *tipe,
+                    tipe: tipe.clone(),
                 },
             );
             konteks
@@ -109,7 +109,7 @@ impl Konteks {
     }
 
     fn cari_tipe(&self, nama: &str) -> Option<Tipe> {
-        self.cari_slot(nama).map(|slot| slot.tipe)
+        self.cari_slot(nama).map(|slot| slot.tipe.clone())
     }
 }
 
@@ -137,6 +137,7 @@ struct Penghasil {
     tanda_tangan: HashMap<String, TandaTangan>,
     global: HashMap<String, Global>,
     global_urut: Vec<String>,
+    struktur: PetaStruktur,
     modul_berkas: bool,
     ada_utama: bool,
 }
@@ -145,6 +146,7 @@ pub(super) fn hasilkan(
     program: &[Pernyataan],
     tanda_tangan: &HashMap<String, TandaTangan>,
     tipe_global: &HashMap<String, Tipe>,
+    struktur: &PetaStruktur,
 ) -> Result<String, Galat> {
     let modul_berkas = program
         .iter()
@@ -159,6 +161,7 @@ pub(super) fn hasilkan(
         tanda_tangan: tanda_tangan.clone(),
         global: HashMap::new(),
         global_urut: Vec::new(),
+        struktur: struktur.clone(),
         modul_berkas,
         ada_utama: false,
     };
@@ -172,6 +175,7 @@ pub(super) fn hasilkan(
                 nama,
                 parameter,
                 blok,
+                ..
             } => {
                 if penghasil.fungsi.contains_key(nama) {
                     return Err(galat(format!(
@@ -185,6 +189,7 @@ pub(super) fn hasilkan(
                 }
                 fungsi.push((nama.as_str(), parameter.as_slice(), blok.as_slice()));
             }
+            Pernyataan::DeklarasiStruktur { .. } => {}
             lain => level_atas.push(lain),
         }
     }
@@ -206,7 +211,7 @@ pub(super) fn hasilkan(
                     nama
                 )));
             }
-            let tipe = tipe_global.get(nama).copied().ok_or_else(|| {
+            let tipe = tipe_global.get(nama).cloned().ok_or_else(|| {
                 galat(format!(
                     "tipe variabel global '{}' tidak diketahui compiler",
                     nama
@@ -348,7 +353,7 @@ impl Penghasil {
             label_kembali.clone(),
             parameter,
             tipe_parameter,
-            tipe_kembali,
+            tipe_kembali.clone(),
         );
         let mut isi = String::new();
 
@@ -489,6 +494,7 @@ impl Penghasil {
         keluaran: &mut String,
     ) -> Result<(), Galat> {
         match pernyataan {
+            Pernyataan::DeklarasiStruktur { .. } => {}
             Pernyataan::Impor(nama) => {
                 if nama != "svara:berkas" {
                     return Err(galat(format!(
@@ -497,8 +503,8 @@ impl Penghasil {
                     )));
                 }
             }
-            Pernyataan::DeklarasiTetap { nama, nilai }
-            | Pernyataan::DeklarasiVariabel { nama, nilai } => {
+            Pernyataan::DeklarasiTetap { nama, nilai, .. }
+            | Pernyataan::DeklarasiVariabel { nama, nilai, .. } => {
                 let tipe = self.kompilasi_ekspresi(nilai, konteks, keluaran)?;
                 if tipe == Tipe::Kosong {
                     return Err(galat(format!(
@@ -536,9 +542,9 @@ impl Penghasil {
                 let global = self
                     .global
                     .get(nama)
-                    .map(|global| (global.label.clone(), global.tipe));
+                    .map(|global| (global.label.clone(), global.tipe.clone()));
                 let tipe_lama = match &global {
-                    Some((_, tipe)) => *tipe,
+                    Some((_, tipe)) => tipe.clone(),
                     None => konteks.cari_tipe(nama).ok_or_else(|| {
                         galat(format!("variabel '{}' belum dideklarasikan", nama))
                     })?,
@@ -568,6 +574,11 @@ impl Penghasil {
                 nilai,
             } => {
                 self.kompilasi_ubah_indeks(objek, indeks, nilai, konteks, keluaran)?;
+            }
+            Pernyataan::UbahDeref { .. } => {
+                return Err(galat(
+                    "penugasan dereference belum didukung backend natif",
+                ));
             }
             Pernyataan::Ekspresi(ekspresi) => {
                 self.kompilasi_ekspresi(ekspresi, konteks, keluaran)?;
@@ -951,11 +962,11 @@ impl Penghasil {
             Ekspresi::Identitas(nama) => {
                 if let Some(slot) = konteks.cari_slot(nama) {
                     let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot.indeks));
-                    return Ok(slot.tipe);
+                    return Ok(slot.tipe.clone());
                 }
                 if let Some(global) = self.global.get(nama) {
                     let _ = writeln!(keluaran, "  mov {}(%rip), %rax", global.label);
-                    return Ok(global.tipe);
+                    return Ok(global.tipe.clone());
                 }
                 Err(galat(format!("variabel '{}' belum dideklarasikan", nama)))
             }
@@ -983,6 +994,9 @@ impl Penghasil {
                 let _ = writeln!(keluaran, "  movzbq %al, %rax");
                 Ok(Tipe::Logika)
             }
+            Ekspresi::BitTidak(_) => Err(galat(
+                "operator '~' belum didukung backend natif",
+            )),
             Ekspresi::OperasiBiner {
                 kiri,
                 operator,
@@ -1030,6 +1044,16 @@ impl Penghasil {
             Ekspresi::Indeks { objek, indeks } => {
                 self.kompilasi_indeks(objek, indeks, konteks, keluaran)
             }
+            Ekspresi::Struktur { nama, .. } => Err(galat(format!(
+                "literal struct '{}' belum didukung backend natif",
+                nama
+            ))),
+            Ekspresi::Alamat(_) => Err(galat(
+                "operator alamat '&' belum didukung backend natif",
+            )),
+            Ekspresi::Deref(_) => Err(galat(
+                "operator dereference '*' belum didukung backend natif",
+            )),
             Ekspresi::Kamus(_) => Err(galat(
                 "kamus belum didukung backend natif M1; hanya daftar bilangan yang tersedia",
             )),
@@ -1262,6 +1286,13 @@ impl Penghasil {
 
                 Ok(Tipe::Bilangan)
             }
+            OperatorBiner::BitDan
+            | OperatorBiner::BitAtau
+            | OperatorBiner::BitXor
+            | OperatorBiner::GeserKiri
+            | OperatorBiner::GeserKanan => Err(galat(
+                "operator bitwise belum didukung backend natif",
+            )),
         }
     }
 
@@ -1429,7 +1460,7 @@ impl Penghasil {
 
         for (indeks, argumen) in argumen.iter().enumerate() {
             let tipe = self.kompilasi_ekspresi(argumen, konteks, keluaran)?;
-            let diharapkan = tanda.parameter[indeks];
+            let diharapkan = tanda.parameter[indeks].clone();
             if tipe != diharapkan {
                 return Err(galat(format!(
                     "argumen ke-{} fungsi '{}' harus {}, ditemukan {}",
@@ -1471,7 +1502,7 @@ impl Penghasil {
     fn ubah_ke_teks(&mut self, tipe: Tipe, keluaran: &mut String) -> Result<(), Galat> {
         match tipe {
             Tipe::Teks => Ok(()),
-            Tipe::Bilangan => {
+            Tipe::Bilangan | Tipe::U8 => {
                 let _ = writeln!(keluaran, "  call __svara_bilangan_ke_teks");
                 Ok(())
             }
@@ -1493,6 +1524,9 @@ impl Penghasil {
             Tipe::Daftar | Tipe::DaftarTeks => Err(galat(
                 "daftar belum bisa diubah menjadi teks pada backend natif M1",
             )),
+            Tipe::Penunjuk(_) | Tipe::Array(_, _) | Tipe::Struktur(_) => Err(galat(
+                "nilai agregat belum bisa diubah menjadi teks pada backend natif",
+            )),
         }
     }
 
@@ -1509,7 +1543,7 @@ impl Penghasil {
 
             let tipe = self.kompilasi_ekspresi(argumen, konteks, keluaran)?;
             match tipe {
-                Tipe::Bilangan => {
+                Tipe::Bilangan | Tipe::U8 => {
                     let _ = writeln!(keluaran, "  call __svara_cetak_bilangan");
                 }
                 Tipe::Logika => {
@@ -1529,6 +1563,9 @@ impl Penghasil {
                 }
                 Tipe::Kosong => {
                     return Err(galat("'cetak' tidak bisa mencetak nilai kosong"));
+                }
+                Tipe::Penunjuk(_) | Tipe::Array(_, _) | Tipe::Struktur(_) => {
+                    return Err(galat("'cetak' belum mendukung nilai agregat"));
                 }
             }
         }
@@ -3402,10 +3439,12 @@ fn bulat_literal(angka: f64) -> Result<i64, Galat> {
 fn nama_pernyataan(pernyataan: &Pernyataan) -> &'static str {
     match pernyataan {
         Pernyataan::Impor(_) => "impor",
+        Pernyataan::DeklarasiStruktur { .. } => "struct",
         Pernyataan::DeklarasiTetap { .. } => "tetap",
         Pernyataan::DeklarasiVariabel { .. } => "variabel",
         Pernyataan::UbahVariabel { .. } => "penugasan",
         Pernyataan::UbahIndeks { .. } => "penugasan indeks",
+        Pernyataan::UbahDeref { .. } => "penugasan dereference",
         Pernyataan::Ekspresi(_) => "ekspresi",
         Pernyataan::Jika { .. } => "jika",
         Pernyataan::Pilih { .. } => "pilih",

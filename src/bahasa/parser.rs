@@ -1,15 +1,25 @@
-use crate::bahasa::ast::{Ekspresi, KasusPilih, OperatorBiner, Parameter, Pernyataan};
+use crate::bahasa::ast::{
+    AnotasiTipe, Ekspresi, KasusPilih, OperatorBiner, Parameter, Pernyataan,
+};
 use crate::bahasa::token::{JenisToken, Token};
 use crate::diagnostik::Galat;
+use std::collections::HashSet;
 
 pub struct Parser {
     tokens: Vec<Token>,
     posisi: usize,
+    /// Nama `struct` yang sudah terlihat. Dipakai untuk membedakan literal
+    /// `Titik { ... }` dari blok setelah kondisi `jika`.
+    struktur: HashSet<String>,
 }
 
 impl Parser {
     pub fn baru(tokens: Vec<Token>) -> Self {
-        Self { tokens, posisi: 0 }
+        Self {
+            tokens,
+            posisi: 0,
+            struktur: HashSet::new(),
+        }
     }
 
     fn intip(&self) -> &Token {
@@ -65,25 +75,63 @@ impl Parser {
                     ))
                 }
             }
+            JenisToken::Struktur => {
+                self.maju();
+                let nama = self.ambil_identitas("Diharapkan nama setelah 'struct'")?;
+                self.harapkan(
+                    JenisToken::KurawalBuka,
+                    "Diharapkan '{' setelah nama struct",
+                )?;
+                self.lewati_baris_baru();
+
+                let mut bidang = Vec::new();
+                while self.intip().jenis != JenisToken::KurawalTutup
+                    && self.intip().jenis != JenisToken::AkhirFile
+                {
+                    let nama_bidang =
+                        self.ambil_identitas("Diharapkan nama bidang struct")?;
+                    self.harapkan(
+                        JenisToken::TitikDua,
+                        "Diharapkan ':' setelah nama bidang struct",
+                    )?;
+                    let tipe = self.urai_anotasi_tipe()?;
+                    bidang.push((nama_bidang, tipe));
+
+                    // Bidang boleh dipisahkan koma atau baris baru.
+                    if self.intip().jenis == JenisToken::Koma {
+                        self.maju();
+                    }
+                    self.lewati_baris_baru();
+                }
+                self.harapkan(
+                    JenisToken::KurawalTutup,
+                    "Diharapkan '}' untuk menutup struct",
+                )?;
+
+                self.struktur.insert(nama.clone());
+                Ok(Pernyataan::DeklarasiStruktur { nama, bidang })
+            }
             JenisToken::Tetap => {
                 self.maju();
                 let nama = self.ambil_identitas("Setelah 'tetap' harus nama variabel")?;
+                let tipe = self.urai_anotasi_tipe_opsional()?;
                 self.harapkan(
                     JenisToken::SamaDengan,
                     "Diharapkan tanda '=' setelah nama variabel",
                 )?;
                 let nilai = self.urai_ekspresi()?;
-                Ok(Pernyataan::DeklarasiTetap { nama, nilai })
+                Ok(Pernyataan::DeklarasiTetap { nama, tipe, nilai })
             }
             JenisToken::Variabel => {
                 self.maju();
                 let nama = self.ambil_identitas("Setelah 'variabel' harus nama variabel")?;
+                let tipe = self.urai_anotasi_tipe_opsional()?;
                 self.harapkan(
                     JenisToken::SamaDengan,
                     "Diharapkan tanda '=' setelah nama variabel",
                 )?;
                 let nilai = self.urai_ekspresi()?;
-                Ok(Pernyataan::DeklarasiVariabel { nama, nilai })
+                Ok(Pernyataan::DeklarasiVariabel { nama, tipe, nilai })
             }
             JenisToken::Jika => {
                 self.maju();
@@ -194,11 +242,18 @@ impl Parser {
                     JenisToken::KurungTutup,
                     "Diharapkan ')' setelah daftar parameter",
                 )?;
+                let tipe_kembali = if self.intip().jenis == JenisToken::Panah {
+                    self.maju();
+                    Some(self.urai_anotasi_tipe()?)
+                } else {
+                    None
+                };
                 let blok = self.urai_blok()?;
 
                 Ok(Pernyataan::DeklarasiFungsi {
                     nama,
                     parameter,
+                    tipe_kembali,
                     blok,
                 })
             }
@@ -266,6 +321,22 @@ impl Parser {
                 Ok(Pernyataan::UbahIndeks {
                     objek: *objek,
                     indeks: *indeks,
+                    nilai,
+                })
+            }
+            Ekspresi::Deref(penunjuk) => {
+                let nilai = if let Some(op) = operator {
+                    let target = Ekspresi::Deref(penunjuk.clone());
+                    Ekspresi::OperasiBiner {
+                        kiri: Box::new(target),
+                        operator: op,
+                        kanan: Box::new(nilai),
+                    }
+                } else {
+                    nilai
+                };
+                Ok(Pernyataan::UbahDeref {
+                    penunjuk: *penunjuk,
                     nilai,
                 })
             }
@@ -435,8 +506,74 @@ impl Parser {
         })
     }
 
-    /// Urai daftar parameter fungsi, termasuk nilai bawaan opsional dan koma
-    /// penutup. Contoh: `fungsi sapa(nama, salam = "Halo")`.
+    /// Urai `: Tipe` bila ada. Mengembalikan `None` bila token berikutnya
+    /// bukan titik dua, sehingga sintaks M1 tanpa anotasi tetap didukung.
+    fn urai_anotasi_tipe_opsional(&mut self) -> Result<Option<AnotasiTipe>, Galat> {
+        if self.intip().jenis == JenisToken::TitikDua {
+            self.maju();
+            Ok(Some(self.urai_anotasi_tipe()?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Urai anotasi tipe Core: `i64`, `u8`, `bool`, `Titik`, `*T`, `[N]T`.
+    fn urai_anotasi_tipe(&mut self) -> Result<AnotasiTipe, Galat> {
+        match self.intip().jenis {
+            JenisToken::Kali => {
+                self.maju();
+                let dalam = self.urai_anotasi_tipe()?;
+                Ok(AnotasiTipe::Penunjuk(Box::new(dalam)))
+            }
+            JenisToken::KurungSikuBuka => {
+                self.maju();
+                let tok = self.maju();
+                let panjang = match tok.jenis {
+                    JenisToken::Angka(nilai)
+                        if nilai.is_finite()
+                            && nilai.fract() == 0.0
+                            && nilai >= 0.0
+                            && nilai <= 1_000_000.0 =>
+                    {
+                        nilai as usize
+                    }
+                    _ => {
+                        return Err(Galat::sintaks(
+                            "Panjang array harus bilangan bulat non-negatif",
+                            tok.baris,
+                            tok.kolom,
+                        ));
+                    }
+                };
+                self.harapkan(
+                    JenisToken::KurungSikuTutup,
+                    "Diharapkan ']' setelah panjang array",
+                )?;
+                let elemen = self.urai_anotasi_tipe()?;
+                Ok(AnotasiTipe::Array(panjang, Box::new(elemen)))
+            }
+            JenisToken::Kosong => {
+                self.maju();
+                Ok(AnotasiTipe::Nama("kosong".to_string()))
+            }
+            JenisToken::Identitas(_) => {
+                let tok = self.maju();
+                if let JenisToken::Identitas(nama) = tok.jenis {
+                    Ok(AnotasiTipe::Nama(nama))
+                } else {
+                    unreachable!("token sudah diperiksa identitas")
+                }
+            }
+            _ => Err(Galat::sintaks(
+                "Diharapkan anotasi tipe (misalnya i64, u8, *Titik, atau [64]u8)",
+                self.intip().baris,
+                self.intip().kolom,
+            )),
+        }
+    }
+
+    /// Urai daftar parameter fungsi, termasuk tipe dan nilai bawaan opsional
+    /// serta koma penutup. Contoh: `fungsi sapa(nama: teks, salam = "Halo")`.
     fn urai_daftar_parameter(&mut self) -> Result<Vec<Parameter>, Galat> {
         let mut parameter = Vec::new();
         self.lewati_baris_baru();
@@ -447,6 +584,7 @@ impl Parser {
 
         loop {
             let nama = self.ambil_identitas("Nama parameter fungsi tidak valid")?;
+            let tipe = self.urai_anotasi_tipe_opsional()?;
             let bawaan = if self.intip().jenis == JenisToken::SamaDengan {
                 self.maju();
                 self.lewati_baris_baru();
@@ -454,7 +592,11 @@ impl Parser {
             } else {
                 None
             };
-            parameter.push(Parameter { nama, bawaan });
+            parameter.push(Parameter {
+                nama,
+                tipe,
+                bawaan,
+            });
             self.lewati_baris_baru();
 
             if self.intip().jenis == JenisToken::Koma {
@@ -539,11 +681,11 @@ impl Parser {
     }
 
     fn urai_dan(&mut self) -> Result<Ekspresi, Galat> {
-        let mut kiri = self.urai_perbandingan()?;
+        let mut kiri = self.urai_bit_atau()?;
 
         while self.intip().jenis == JenisToken::Dan {
             self.maju();
-            let kanan = self.urai_perbandingan()?;
+            let kanan = self.urai_bit_atau()?;
             kiri = Ekspresi::OperasiBiner {
                 kiri: Box::new(kiri),
                 operator: OperatorBiner::Dan,
@@ -554,8 +696,56 @@ impl Parser {
         Ok(kiri)
     }
 
+    fn urai_bit_atau(&mut self) -> Result<Ekspresi, Galat> {
+        let mut kiri = self.urai_bit_xor()?;
+
+        while self.intip().jenis == JenisToken::Pipa {
+            self.maju();
+            let kanan = self.urai_bit_xor()?;
+            kiri = Ekspresi::OperasiBiner {
+                kiri: Box::new(kiri),
+                operator: OperatorBiner::BitAtau,
+                kanan: Box::new(kanan),
+            };
+        }
+
+        Ok(kiri)
+    }
+
+    fn urai_bit_xor(&mut self) -> Result<Ekspresi, Galat> {
+        let mut kiri = self.urai_bit_dan()?;
+
+        while self.intip().jenis == JenisToken::Karet {
+            self.maju();
+            let kanan = self.urai_bit_dan()?;
+            kiri = Ekspresi::OperasiBiner {
+                kiri: Box::new(kiri),
+                operator: OperatorBiner::BitXor,
+                kanan: Box::new(kanan),
+            };
+        }
+
+        Ok(kiri)
+    }
+
+    fn urai_bit_dan(&mut self) -> Result<Ekspresi, Galat> {
+        let mut kiri = self.urai_perbandingan()?;
+
+        while self.intip().jenis == JenisToken::Ampersand {
+            self.maju();
+            let kanan = self.urai_perbandingan()?;
+            kiri = Ekspresi::OperasiBiner {
+                kiri: Box::new(kiri),
+                operator: OperatorBiner::BitDan,
+                kanan: Box::new(kanan),
+            };
+        }
+
+        Ok(kiri)
+    }
+
     fn urai_perbandingan(&mut self) -> Result<Ekspresi, Galat> {
-        let mut kiri = self.urai_penjumlahan()?;
+        let mut kiri = self.urai_geser()?;
 
         loop {
             let op = match self.intip().jenis {
@@ -565,6 +755,27 @@ impl Parser {
                 JenisToken::LebihKecil => OperatorBiner::LebihKecil,
                 JenisToken::LebihBesarSama => OperatorBiner::LebihBesarSama,
                 JenisToken::LebihKecilSama => OperatorBiner::LebihKecilSama,
+                _ => break,
+            };
+            self.maju();
+            let kanan = self.urai_geser()?;
+            kiri = Ekspresi::OperasiBiner {
+                kiri: Box::new(kiri),
+                operator: op,
+                kanan: Box::new(kanan),
+            };
+        }
+
+        Ok(kiri)
+    }
+
+    fn urai_geser(&mut self) -> Result<Ekspresi, Galat> {
+        let mut kiri = self.urai_penjumlahan()?;
+
+        loop {
+            let op = match self.intip().jenis {
+                JenisToken::GeserKiri => OperatorBiner::GeserKiri,
+                JenisToken::GeserKanan => OperatorBiner::GeserKanan,
                 _ => break,
             };
             self.maju();
@@ -638,6 +849,21 @@ impl Parser {
                 self.maju();
                 let operand = self.urai_unary()?;
                 Ok(Ekspresi::Tidak(Box::new(operand)))
+            }
+            JenisToken::Tilde => {
+                self.maju();
+                let operand = self.urai_unary()?;
+                Ok(Ekspresi::BitTidak(Box::new(operand)))
+            }
+            JenisToken::Ampersand => {
+                self.maju();
+                let operand = self.urai_unary()?;
+                Ok(Ekspresi::Alamat(Box::new(operand)))
+            }
+            JenisToken::Kali => {
+                self.maju();
+                let operand = self.urai_unary()?;
+                Ok(Ekspresi::Deref(Box::new(operand)))
             }
             _ => self.urai_pangkat(),
         }
@@ -714,6 +940,34 @@ impl Parser {
             JenisToken::KurungSikuBuka => self.urai_daftar(),
             JenisToken::KurawalBuka => self.urai_kamus(),
             JenisToken::Identitas(nama) => {
+                if self.struktur.contains(&nama) && self.intip().jenis == JenisToken::KurawalBuka
+                {
+                    self.maju();
+                    self.lewati_baris_baru();
+                    let mut bidang = Vec::new();
+                    while self.intip().jenis != JenisToken::KurawalTutup
+                        && self.intip().jenis != JenisToken::AkhirFile
+                    {
+                        let nama_bidang =
+                            self.ambil_identitas("Diharapkan nama bidang pada literal struct")?;
+                        self.harapkan(
+                            JenisToken::TitikDua,
+                            "Diharapkan ':' setelah nama bidang literal struct",
+                        )?;
+                        let nilai = self.urai_ekspresi()?;
+                        bidang.push((nama_bidang, nilai));
+                        if self.intip().jenis == JenisToken::Koma {
+                            self.maju();
+                        }
+                        self.lewati_baris_baru();
+                    }
+                    self.harapkan(
+                        JenisToken::KurawalTutup,
+                        "Diharapkan '}' penutup literal struct",
+                    )?;
+                    return Ok(Ekspresi::Struktur { nama, bidang });
+                }
+
                 if self.intip().jenis == JenisToken::KurungBuka {
                     self.maju();
                     self.lewati_baris_baru();
