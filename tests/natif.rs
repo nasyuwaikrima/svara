@@ -844,3 +844,41 @@ fn biner_natif_melaporkan_pembagian_dengan_nol() {
     assert_eq!(hasil.status.code(), Some(1));
     assert!(teks(&hasil.stderr).contains("pembagian dengan nol"));
 }
+#[test]
+fn biner_natif_mendukung_struct_pointer_dan_array_tetap() {
+    let sumber = "\
+struct Titik {\n\
+    x: i64\n\
+    y: i64\n\
+}\n\
+struct Garis {\n\
+    awal: Titik\n\
+    akhir: Titik\n\
+}\n\
+fungsi utama() -> i64 {\n\
+    variabel g: Garis = Garis {\n\
+        awal: Titik { x: 1, y: 2 },\n\
+        akhir: Titik { x: 30, y: 40 }\n\
+    }\n\
+    cetak(g.awal.x, g.awal.y)\n\
+    cetak(g.akhir.x, g.akhir.y)\n\
+    variabel p: *Titik = &g.akhir\n\
+    p.x = 7\n\
+    cetak(g.akhir.x)\n\
+    variabel arr: [3]i64 = [10, 20, 30]\n\
+    variabel q: *i64 = &arr[1]\n\
+    *q = 99\n\
+    cetak(arr[0], arr[1], arr[2])\n\
+    variabel buf: [4]u8 = [65, 66, 67, 0]\n\
+    cetak(buf[0], buf[1], buf[2])\n\
+    kembali 0\n\
+}\n";
+
+    let hasil = jalankan_natif("f2-struct", sumber);
+    assert!(
+        hasil.status.success(),
+        "biner F2 gagal: {}",
+        teks(&hasil.stderr)
+    );
+    assert_eq!(teks(&hasil.stdout), "1 2\n30 40\n7\n10 99 30\n65 66 67\n");
+}
