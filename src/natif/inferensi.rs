@@ -610,6 +610,7 @@ fn tipe_ekspresi(
             "cetak" => Some(Tipe::Kosong),
             "panjang" => Some(Tipe::Bilangan),
             "ke_teks" => Some(Tipe::Teks),
+            "gabung" => Some(Tipe::Teks),
             "kode_karakter" => Some(Tipe::Bilangan),
             "karakter" => Some(Tipe::Teks),
             "potong" => argumen

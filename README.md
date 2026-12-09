@@ -920,6 +920,8 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
   interpreter.
 - `untuk ... dalam teks` mengiterasi per karakter Unicode (dengan indeks
   opsional), sama seperti interpreter.
+- `gabung(daftar_teks, pemisah)` menyatukan daftar teks dengan pemisah,
+  termasuk daftar kosong dan elemen kosong.
 - Variabel global di level atas (termasuk `tetap`) yang dapat dibaca dan
   diubah dari fungsi; dengan `fungsi utama()` global diinisialisasi sebelum
   `utama` dipanggil.

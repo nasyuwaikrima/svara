@@ -1310,6 +1310,36 @@ impl Penghasil {
             return Ok(Tipe::Bilangan);
         }
 
+        if nama == "gabung" {
+            if argumen.len() != 2 {
+                return Err(galat(format!(
+                    "'gabung' pada backend natif M1 membutuhkan 2 argumen, diberikan {}",
+                    argumen.len()
+                )));
+            }
+            let tipe_daftar = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            let daftar_kosong = matches!(&argumen[0], Ekspresi::Daftar(isi) if isi.is_empty());
+            if tipe_daftar != Tipe::DaftarTeks && !(tipe_daftar == Tipe::Daftar && daftar_kosong) {
+                return Err(galat(format!(
+                    "'gabung' natif M1 membutuhkan daftar teks, ditemukan {}",
+                    tipe_daftar.nama()
+                )));
+            }
+            self.dorong(konteks, keluaran);
+            let tipe_pemisah = self.kompilasi_ekspresi(&argumen[1], konteks, keluaran)?;
+            if tipe_pemisah != Tipe::Teks {
+                return Err(galat(format!(
+                    "pemisah 'gabung' harus teks, ditemukan {}",
+                    tipe_pemisah.nama()
+                )));
+            }
+            let _ = writeln!(keluaran, "  mov %rax, %rsi");
+            let _ = writeln!(keluaran, "  pop %rdi");
+            konteks.tumpukan -= 1;
+            let _ = writeln!(keluaran, "  call __svara_gabung_daftar_teks");
+            return Ok(Tipe::Teks);
+        }
+
         if nama == "potong" {
             return self.kompilasi_potong(argumen, konteks, keluaran);
         }
@@ -2707,6 +2737,71 @@ __svara_cetak_daftar_teks:
   lea __svara_tutup_daftar(%rip), %rsi
   mov $1, %edx
   call __svara_tulis
+  pop %r14
+  pop %r13
+  pop %r12
+  pop %rbx
+  leave
+  ret
+
+# Gabungkan daftar teks dengan pemisah. Masukan: %rdi = daftar teks,
+# %rsi = teks pemisah. Keluaran: %rax = teks baru di arena.
+__svara_gabung_daftar_teks:
+  push %rbp
+  mov %rsp, %rbp
+  push %rbx
+  push %r12
+  push %r13
+  push %r14
+  push %r15
+  sub $8, %rsp
+  mov %rdi, %rbx
+  mov %rsi, %r13
+  mov (%rbx), %r12
+  mov (%r13), %r14
+  xor %r15d, %r15d
+  xor %ecx, %ecx
+.Lsvara_gabung_hitung:
+  cmp %r12, %rcx
+  jge .Lsvara_gabung_hitung_selesai
+  mov 8(%rbx,%rcx,8), %rax
+  add (%rax), %r15
+  inc %rcx
+  jmp .Lsvara_gabung_hitung
+.Lsvara_gabung_hitung_selesai:
+  test %r12, %r12
+  jz .Lsvara_gabung_alokasi
+  mov %r12, %rax
+  dec %rax
+  imul %r14, %rax
+  add %rax, %r15
+.Lsvara_gabung_alokasi:
+  lea 8(%r15), %rdi
+  call __svara_alokasi
+  mov %rax, (%rsp)
+  mov %r15, (%rax)
+  lea 8(%rax), %rdi
+  xor %r15d, %r15d
+.Lsvara_gabung_salin:
+  cmp %r12, %r15
+  jge .Lsvara_gabung_selesai
+  test %r15, %r15
+  jz .Lsvara_gabung_elemen
+  mov %r13, %rsi
+  add $8, %rsi
+  mov %r14, %rcx
+  rep movsb
+.Lsvara_gabung_elemen:
+  mov 8(%rbx,%r15,8), %rsi
+  mov (%rsi), %rcx
+  add $8, %rsi
+  rep movsb
+  inc %r15
+  jmp .Lsvara_gabung_salin
+.Lsvara_gabung_selesai:
+  mov (%rsp), %rax
+  add $8, %rsp
+  pop %r15
   pop %r14
   pop %r13
   pop %r12

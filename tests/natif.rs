@@ -696,6 +696,26 @@ fn biner_natif_menolak_indeks_di_luar_batas() {
 }
 
 #[test]
+fn biner_natif_menggabung_daftar_teks() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "gabung",
+        "cetak(gabung([\"a\", \"b\", \"c\"], \", \"))\n\
+         cetak(gabung([], \"-\"))\n\
+         cetak(gabung([\"satu\"], \"-\"))\n\
+         variabel bagian = [\"x\", \"y\"]\n\
+         cetak(gabung(bagian, \"\"))\n\
+         cetak(gabung([\"\", \"b\"], \"|\"))\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(teks(&hasil.stdout), "a, b, c\n\nsatu\nxy\n|b\n");
+}
+
+#[test]
 fn biner_natif_mengulang_karakter_teks() {
     if lewati_tanpa_perkakas() {
         return;

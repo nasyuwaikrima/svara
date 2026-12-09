@@ -14,7 +14,8 @@
 //! - daftar homogen `[...]` (bilangan atau teks) dialokasikan di arena dan
 //!   mendukung indeks (termasuk negatif), `panjang`, `potong`, serta iterasi
 //!   `untuk ... dalam`; teks juga dapat diiterasi per karakter;
-//! - teks mendukung indeks karakter, `potong`, `kode_karakter`, dan `karakter`;
+//! - teks mendukung indeks karakter, `potong`, `kode_karakter`, `karakter`,
+//!   dan `gabung(daftar_teks, pemisah)`;
 //! - variabel global level atas dapat dibaca dan diubah dari fungsi;
 //! - `impor "svara:berkas"` menyediakan baca/tulis/tambah/cek berkas lewat
 //!   syscall Linux langsung;

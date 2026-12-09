@@ -118,6 +118,7 @@ x86-64 untuk subset integer.
 - [x] Daftar homogen di arena (bilangan dan teks): literal, indeks baca/tulis,
   indeks negatif, `panjang`, `cetak`, dan iterasi
 - [x] `potong` untuk teks (berbasis karakter) dan daftar (berbasis elemen)
+- [x] `gabung(daftar_teks, pemisah)` di arena
 - [x] Indeks teks, `kode_karakter`, dan `karakter` untuk pemrosesan Unicode
 - [x] Variabel global level atas yang dapat dipakai dari fungsi
 - [x] `impor "svara:berkas"`: baca, tulis, tambah, dan cek berkas via syscall

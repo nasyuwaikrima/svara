@@ -20,6 +20,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
   kembali fungsi, sejajar dengan daftar bilangan.
 - `untuk ... dalam teks` mengiterasi per karakter Unicode, dengan indeks
   opsional, mengikuti semantik interpreter.
+- `gabung(daftar_teks, pemisah)` menyatukan daftar teks dengan pemisah,
+  termasuk daftar kosong dan elemen kosong.
 - Nama variabel dalam blok bersaudara dapat dipakai ulang; pesan galat
   shadowing tetap muncul untuk deklarasi yang menimpa nama aktif.
 - Galat runtime yang jelas untuk posisi potong di luar batas dan kegagalan
@@ -29,7 +31,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
 - Daftar natif kini homogen per tipe: daftar bilangan atau daftar teks;
   daftar campuran ditolak saat kompilasi.
-- Test bertambah menjadi 45 test natif dan 12 test paritas interpreter/natif.
+- Test bertambah menjadi 46 test natif dan 13 test paritas interpreter/natif.
 
 ## [0.6.0] - 2026-12-07
 

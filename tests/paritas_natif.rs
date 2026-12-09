@@ -218,6 +218,19 @@ fn paritas_daftar_teks() {
 }
 
 #[test]
+fn paritas_gabung_daftar_teks() {
+    urai(
+        "gabung",
+        "cetak(gabung([\"a\", \"b\", \"c\"], \", \"))\n\
+         cetak(gabung([], \"-\"))\n\
+         cetak(gabung([\"satu\"], \"-\"))\n\
+         variabel bagian = [\"x\", \"y\"]\n\
+         cetak(gabung(bagian, \"\"))\n\
+         cetak(gabung([\"\", \"b\"], \"|\"))\n",
+    );
+}
+
+#[test]
 fn paritas_iterasi_karakter_teks() {
     urai(
         "untuk-teks",
