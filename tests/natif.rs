@@ -882,3 +882,36 @@ fungsi utama() -> i64 {\n\
     );
     assert_eq!(teks(&hasil.stdout), "1 2\n30 40\n7\n10 99 30\n65 66 67\n");
 }
+#[test]
+fn biner_natif_mendukung_syscall_berkas_langsung() {
+    let proyek = Proyek::baru("f2-syscall-berkas");
+    let jalur = proyek.folder.join("catatan.txt");
+    let sumber = format!(
+        "fungsi utama() -> i64 {{\n\
+         variabel fd: i64 = buka(\"{jalur}\", 65, 420)\n\
+         variabel pesan: [4]u8 = [72, 105, 33, 10]\n\
+         tulis(fd, pesan, 4)\n\
+         tutup(fd)\n\
+         variabel fd2: i64 = buka(\"{jalur}\", 0, 0)\n\
+         variabel buf: [4]u8 = 0\n\
+         variabel n: i64 = baca(fd2, buf, 4)\n\
+         tutup(fd2)\n\
+         cetak(n, buf[0], buf[1], buf[2], buf[3])\n\
+         kembali 0\n\
+         }}\n",
+        jalur = jalur.display()
+    );
+
+    let (kompilasi, biner) = proyek.kompilasi(&sumber);
+    assert!(
+        kompilasi.status.success(),
+        "kompilasi syscall berkas gagal: {}",
+        teks(&kompilasi.stderr)
+    );
+    let hasil = Command::new(&biner)
+        .output()
+        .expect("gagal menjalankan biner syscall berkas");
+    assert!(hasil.status.success());
+    assert_eq!(teks(&hasil.stdout), "4 72 105 33 10\n");
+    assert_eq!(fs::read(&jalur).expect("berkas hasil tidak ada"), b"Hi!\n");
+}
