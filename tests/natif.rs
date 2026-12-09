@@ -696,6 +696,51 @@ fn biner_natif_menolak_indeks_di_luar_batas() {
 }
 
 #[test]
+fn biner_natif_mengulang_karakter_teks() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "untuk-teks",
+        "untuk c dalam \"halo\" { cetak(c) }\n\
+         variabel kata = \"abc\"\n\
+         untuk i, c dalam kata { cetak(i, c) }\n\
+         variabel total = \"\"\n\
+         untuk c dalam \"Svara\" { total = total + c + \".\" }\n\
+         cetak(total)\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(
+        teks(&hasil.stdout),
+        "h\na\nl\no\n0 a\n1 b\n2 c\nS.v.a.r.a.\n"
+    );
+}
+
+#[test]
+fn biner_natif_memakai_ulang_nama_di_blok_bersaudara() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "lingkup-bersaudara",
+        "jika benar {\n\
+             variabel x = 1\n\
+             cetak(x)\n\
+         }\n\
+         jika benar {\n\
+             variabel x = 2\n\
+             cetak(x)\n\
+         }\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(teks(&hasil.stdout), "1\n2\n");
+}
+
+#[test]
 fn biner_natif_menolak_daftar_campuran() {
     if lewati_tanpa_perkakas() {
         return;

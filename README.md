@@ -918,6 +918,8 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
   `panjang`, indeks baca/tulis, indeks negatif, `potong`, dan iterasi
   `untuk ... dalam`; `cetak` menampilkan `[1, 2, 3]`/`["a", "b"]` seperti
   interpreter.
+- `untuk ... dalam teks` mengiterasi per karakter Unicode (dengan indeks
+  opsional), sama seperti interpreter.
 - Variabel global di level atas (termasuk `tetap`) yang dapat dibaca dan
   diubah dari fungsi; dengan `fungsi utama()` global diinisialisasi sebelum
   `utama` dipanggil.

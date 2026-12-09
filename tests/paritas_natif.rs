@@ -218,6 +218,19 @@ fn paritas_daftar_teks() {
 }
 
 #[test]
+fn paritas_iterasi_karakter_teks() {
+    urai(
+        "untuk-teks",
+        "untuk c dalam \"halo\" { cetak(c) }\n\
+         variabel kata = \"abc\"\n\
+         untuk i, c dalam kata { cetak(i, c) }\n\
+         variabel total = \"\"\n\
+         untuk c dalam \"Svara\" { total = total + c + \".\" }\n\
+         cetak(total)\n",
+    );
+}
+
+#[test]
 fn paritas_variabel_global() {
     urai(
         "global",

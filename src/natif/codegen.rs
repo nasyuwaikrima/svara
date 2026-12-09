@@ -89,6 +89,16 @@ impl Konteks {
         Ok(())
     }
 
+    /// Tutup lingkup teratas dan buang nama-namanya agar bisa dipakai ulang
+    /// di blok bersaudara.
+    fn tutup_lingkup(&mut self) {
+        if let Some(lingkup) = self.lingkup.pop() {
+            for nama in lingkup {
+                self.slot.remove(&nama);
+            }
+        }
+    }
+
     fn cari_slot(&self, nama: &str) -> Option<&Slot> {
         let terlihat = self
             .lingkup
@@ -465,7 +475,7 @@ impl Penghasil {
         }
 
         if buka_lingkup {
-            konteks.lingkup.pop();
+            konteks.tutup_lingkup();
             konteks.level_atas = level_atas_lama;
         }
 
@@ -789,7 +799,7 @@ impl Penghasil {
                 let _ = writeln!(keluaran, "  jmp {}", label_mulai);
                 let _ = writeln!(keluaran, "{}:", label_akhir);
 
-                konteks.lingkup.pop();
+                konteks.tutup_lingkup();
             }
             Pernyataan::Ulang { kondisi, blok } => {
                 let label_mulai = self.label_baru("ulang");
@@ -854,7 +864,7 @@ impl Penghasil {
                 }
                 let _ = writeln!(keluaran, "  jmp {}", label_mulai);
                 let _ = writeln!(keluaran, "{}:", label_akhir);
-                konteks.lingkup.pop();
+                konteks.tutup_lingkup();
                 konteks.level_atas = level_atas_lama;
             }
             Pernyataan::Kembali(nilai) => {
@@ -1799,12 +1809,78 @@ impl Penghasil {
         let slot_indeks = konteks.ambil_slot();
 
         let tipe = self.kompilasi_ekspresi(iterable, konteks, keluaran)?;
+
+        // Teks diiterasi per karakter, sama seperti interpreter. Setiap
+        // karakter dibuat sebagai teks baru di arena.
+        if tipe == Tipe::Teks {
+            let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_daftar));
+            let _ = writeln!(keluaran, "  call __svara_panjang_teks");
+            let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_panjang));
+            let _ = writeln!(keluaran, "  mov $0, %rax");
+            let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_indeks));
+
+            konteks.deklarasikan(nama, Tipe::Teks)?;
+            let slot_nilai = konteks
+                .cari_slot(nama)
+                .expect("variabel perulangan baru saja dideklarasikan")
+                .indeks;
+            let slot_indeks_terlihat = match nama_indeks {
+                Some(nama_indeks) => {
+                    konteks.deklarasikan(nama_indeks, Tipe::Bilangan)?;
+                    Some(
+                        konteks
+                            .cari_slot(nama_indeks)
+                            .expect("variabel indeks baru saja dideklarasikan")
+                            .indeks,
+                    )
+                }
+                None => None,
+            };
+
+            let label_mulai = self.label_baru("teks");
+            let label_langkah = self.label_baru("teks_langkah");
+            let label_akhir = self.label_baru("teks_akhir");
+
+            let _ = writeln!(keluaran, "{}:", label_mulai);
+            let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_indeks));
+            let _ = writeln!(keluaran, "  mov {}(%rbp), %rcx", alamat_slot(slot_panjang));
+            let _ = writeln!(keluaran, "  cmp %rcx, %rax");
+            let _ = writeln!(keluaran, "  jge {}", label_akhir);
+            if let Some(slot_indeks_terlihat) = slot_indeks_terlihat {
+                let _ = writeln!(
+                    keluaran,
+                    "  mov %rax, {}(%rbp)",
+                    alamat_slot(slot_indeks_terlihat)
+                );
+            }
+            let _ = writeln!(keluaran, "  mov {}(%rbp), %rdi", alamat_slot(slot_daftar));
+            let _ = writeln!(keluaran, "  mov {}(%rbp), %rsi", alamat_slot(slot_indeks));
+            let _ = writeln!(keluaran, "  call __svara_indeks_teks");
+            let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_nilai));
+
+            konteks
+                .perulangan
+                .push((label_langkah.clone(), label_akhir.clone()));
+            self.kompilasi_blok(blok, konteks, keluaran, true)?;
+            konteks.perulangan.pop();
+
+            let _ = writeln!(keluaran, "{}:", label_langkah);
+            let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot_indeks));
+            let _ = writeln!(keluaran, "  inc %rax");
+            let _ = writeln!(keluaran, "  mov %rax, {}(%rbp)", alamat_slot(slot_indeks));
+            let _ = writeln!(keluaran, "  jmp {}", label_mulai);
+            let _ = writeln!(keluaran, "{}:", label_akhir);
+
+            konteks.tutup_lingkup();
+            return Ok(());
+        }
+
         let tipe_elemen = match tipe {
             Tipe::Daftar => Tipe::Bilangan,
             Tipe::DaftarTeks => Tipe::Teks,
             lain => {
                 return Err(galat(format!(
-                    "'untuk ... dalam' natif M1 hanya mendukung rentang atau daftar, ditemukan {}",
+                    "'untuk ... dalam' natif M1 hanya mendukung rentang, teks, atau daftar, ditemukan {}",
                     lain.nama()
                 )));
             }
@@ -1876,7 +1952,7 @@ impl Penghasil {
         let _ = writeln!(keluaran, "  jmp {}", label_mulai);
         let _ = writeln!(keluaran, "{}:", label_akhir);
 
-        konteks.lingkup.pop();
+        konteks.tutup_lingkup();
         Ok(())
     }
 
