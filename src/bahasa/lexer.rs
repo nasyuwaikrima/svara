@@ -119,7 +119,10 @@ impl Lexer {
                 }
                 '-' => {
                     self.maju();
-                    let jenis = if self.intip() == Some('=') {
+                    let jenis = if self.intip() == Some('>') {
+                        self.maju();
+                        JenisToken::Panah
+                    } else if self.intip() == Some('=') {
                         self.maju();
                         JenisToken::KurangSama
                     } else {
@@ -257,7 +260,10 @@ impl Lexer {
                 }
                 '>' => {
                     self.maju();
-                    let jenis = if self.intip() == Some('=') {
+                    let jenis = if self.intip() == Some('>') {
+                        self.maju();
+                        JenisToken::GeserKanan
+                    } else if self.intip() == Some('=') {
                         self.maju();
                         JenisToken::LebihBesarSama
                     } else {
@@ -267,7 +273,10 @@ impl Lexer {
                 }
                 '<' => {
                     self.maju();
-                    let jenis = if self.intip() == Some('=') {
+                    let jenis = if self.intip() == Some('<') {
+                        self.maju();
+                        JenisToken::GeserKiri
+                    } else if self.intip() == Some('=') {
                         self.maju();
                         JenisToken::LebihKecilSama
                     } else {
@@ -300,10 +309,26 @@ impl Lexer {
                     self.maju();
                     self.dorong(&mut daftar_token, JenisToken::Dan, awal_baris, awal_kolom);
                 }
+                '&' => {
+                    self.maju();
+                    self.dorong(&mut daftar_token, JenisToken::Ampersand, awal_baris, awal_kolom);
+                }
                 '|' if self.intip_berikutnya() == Some('|') => {
                     self.maju();
                     self.maju();
                     self.dorong(&mut daftar_token, JenisToken::Atau, awal_baris, awal_kolom);
+                }
+                '|' => {
+                    self.maju();
+                    self.dorong(&mut daftar_token, JenisToken::Pipa, awal_baris, awal_kolom);
+                }
+                '^' => {
+                    self.maju();
+                    self.dorong(&mut daftar_token, JenisToken::Karet, awal_baris, awal_kolom);
+                }
+                '~' => {
+                    self.maju();
+                    self.dorong(&mut daftar_token, JenisToken::Tilde, awal_baris, awal_kolom);
                 }
                 // Teks / String ("...")
                 '"' => {
@@ -456,6 +481,7 @@ impl Lexer {
                         "dan" => JenisToken::Dan,
                         "atau" => JenisToken::Atau,
                         "tidak" => JenisToken::Tidak,
+                        "struct" | "struktur" => JenisToken::Struktur,
                         _ => JenisToken::Identitas(kata),
                     };
 

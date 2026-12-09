@@ -26,6 +26,7 @@ pub enum JenisToken {
     Dan,       // dan / &&
     Atau,      // atau / ||
     Tidak,     // tidak / !
+    Struktur,  // struct
 
     // Literal & Identitas
     Identitas(String),
@@ -52,6 +53,13 @@ pub enum JenisToken {
     BagiSama,
     ModuloSama,
     PangkatSama,
+    Ampersand,  // &
+    Pipa,       // |
+    Karet,      // ^
+    Tilde,      // ~
+    GeserKiri,  // <<
+    GeserKanan, // >>
+    Panah,      // ->
 
     // Tanda Baca
     KurungBuka,
