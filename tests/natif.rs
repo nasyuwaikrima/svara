@@ -915,3 +915,29 @@ fn biner_natif_mendukung_syscall_berkas_langsung() {
     assert_eq!(teks(&hasil.stdout), "4 72 105 33 10\n");
     assert_eq!(fs::read(&jalur).expect("berkas hasil tidak ada"), b"Hi!\n");
 }
+#[test]
+fn biner_natif_mendukung_mmap_dan_arena() {
+    let sumber = "\
+fungsi utama() -> i64 {\n\
+    variabel p: *u8 = alok(16)\n\
+    variabel i: i64 = 0\n\
+    selama i < 16 {\n\
+        *(p + i) = 65 + i\n\
+        i = i + 1\n\
+    }\n\
+    cetak(*p, *(p + 3))\n\
+    variabel m: *u8 = mmap(0, 4096, 3, 34, 0, 0)\n\
+    *m = 200\n\
+    *(m + 1) = 201\n\
+    cetak(*m, *(m + 1))\n\
+    kembali 0\n\
+}\n";
+
+    let hasil = jalankan_natif("f2-mmap", sumber);
+    assert!(
+        hasil.status.success(),
+        "biner mmap gagal: {}",
+        teks(&hasil.stderr)
+    );
+    assert_eq!(teks(&hasil.stdout), "65 68\n200 201\n");
+}
