@@ -1,7 +1,7 @@
-//! Test end-to-end backend natif M1: kompilasi, lalu jalankan biner hasil.
+//! Test end-to-end backend natif: kompilasi, lalu jalankan biner hasil.
 //!
-//! Test dilewati bila GNU `as`/`ld` tidak tersedia, karena milestone M1 masih
-//! memakai perkakas tersebut sebagai perakit dan penaut.
+//! Perakit dan penulis ELF berada di dalam biner `svara`, sehingga test tidak
+//! membutuhkan GNU `as`/`ld`.
 
 use std::fs;
 use std::path::PathBuf;
@@ -9,27 +9,6 @@ use std::process::{Command, Output};
 
 fn teks(byte: &[u8]) -> String {
     String::from_utf8_lossy(byte).into_owned()
-}
-
-fn perkakas_tersedia() -> bool {
-    let as_ada = Command::new("as")
-        .arg("--version")
-        .output()
-        .is_ok_and(|keluaran| keluaran.status.success());
-    let ld_ada = Command::new("ld")
-        .arg("--version")
-        .output()
-        .is_ok_and(|keluaran| keluaran.status.success());
-    as_ada && ld_ada
-}
-
-fn lewati_tanpa_perkakas() -> bool {
-    if perkakas_tersedia() {
-        false
-    } else {
-        eprintln!("dilewati: 'as' dan 'ld' tidak tersedia untuk backend natif M1");
-        true
-    }
 }
 
 struct Proyek {
@@ -89,10 +68,6 @@ fn jalankan_natif(nama: &str, sumber: &str) -> Output {
 
 #[test]
 fn biner_natif_mencetak_ekspresi_bulat() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif("ekspresi", "cetak(1 + 2 * 3)\n");
     assert!(hasil.status.success());
     assert_eq!(teks(&hasil.stdout), "7\n");
@@ -100,10 +75,6 @@ fn biner_natif_mencetak_ekspresi_bulat() {
 
 #[test]
 fn biner_natif_mendukung_variabel_dan_kontrol_alur() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "kontrol",
         "variabel x = 10\n\
@@ -122,10 +93,6 @@ fn biner_natif_mendukung_variabel_dan_kontrol_alur() {
 
 #[test]
 fn biner_natif_mendukung_fungsi_dan_rekursi() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "fungsi",
         "fungsi faktorial(n) {\n\
@@ -143,10 +110,6 @@ fn biner_natif_mendukung_fungsi_dan_rekursi() {
 
 #[test]
 fn biner_natif_mencetak_logika_dan_teks() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "tipe",
         "cetak(benar, salah, 3 < 4, 2 == 2, tidak salah)\n\
@@ -165,10 +128,6 @@ fn biner_natif_mencetak_logika_dan_teks() {
 
 #[test]
 fn biner_natif_mendukung_aritmetika_bulat_dan_perulangan_c() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "aritmetika",
         "cetak(8 / 2, 7 % 2, 2 ** 10, -8 / 2)\n\
@@ -187,10 +146,6 @@ fn biner_natif_mendukung_aritmetika_bulat_dan_perulangan_c() {
 
 #[test]
 fn biner_natif_memakai_fungsi_utama_sebagai_titik_masuk() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "utama",
         "fungsi utama() {\n\
@@ -205,10 +160,6 @@ fn biner_natif_memakai_fungsi_utama_sebagai_titik_masuk() {
 
 #[test]
 fn biner_natif_menolak_fitur_di_luar_subset() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("ditolak");
     let (kompilasi, _) = proyek.kompilasi(
         "variabel f = fungsi(x) { kembali x }\n\
@@ -221,10 +172,6 @@ fn biner_natif_menolak_fitur_di_luar_subset() {
 
 #[test]
 fn biner_natif_menolak_perbandingan_lintas_tipe() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("lintas-tipe");
     let (kompilasi, _) = proyek.kompilasi("cetak(1 == benar)\n");
 
@@ -234,10 +181,6 @@ fn biner_natif_menolak_perbandingan_lintas_tipe() {
 
 #[test]
 fn contoh_natif_berjalan() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let jalur = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/natif.svr");
     let sumber = fs::read_to_string(jalur).expect("gagal membaca examples/natif.svr");
     let hasil = jalankan_natif("contoh", &sumber);
@@ -251,10 +194,6 @@ fn contoh_natif_berjalan() {
 
 #[test]
 fn biner_natif_mendukung_pilih() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "pilih",
         "pilih 2 {\n\
@@ -286,10 +225,6 @@ fn biner_natif_mendukung_pilih() {
 
 #[test]
 fn biner_natif_mendukung_panjang_dan_perbandingan_teks() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "teks-lanjut",
         "cetak(panjang(\"halo\"), panjang(\"ñ☃\"))\n\
@@ -309,10 +244,6 @@ fn biner_natif_mendukung_panjang_dan_perbandingan_teks() {
 
 #[test]
 fn biner_natif_mendukung_untuk_dalam_rentang() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "rentang",
         "untuk i dalam rentang(3) { cetak(i) }\n\
@@ -331,10 +262,6 @@ fn biner_natif_mendukung_untuk_dalam_rentang() {
 
 #[test]
 fn biner_natif_menolak_langkah_rentang_nol() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "rentang-nol",
         "untuk i dalam rentang(0, 3, 0) { cetak(i) }\n",
@@ -377,10 +304,6 @@ fn cli_native_menolak_opsi_tanpa_nilai() {
 
 #[test]
 fn biner_natif_menggabungkan_teks() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "gabung-teks",
         "cetak(\"Halo, \" + \"dunia\" + \"!\")\n\
@@ -395,10 +318,6 @@ fn biner_natif_menggabungkan_teks() {
 
 #[test]
 fn biner_natif_mendukung_ke_teks_dan_gabung_campuran() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "ke-teks",
         "cetak(ke_teks(42), ke_teks(-7), ke_teks(0), ke_teks(benar), ke_teks(\"x\"))\n\
@@ -418,10 +337,6 @@ fn biner_natif_mendukung_ke_teks_dan_gabung_campuran() {
 
 #[test]
 fn biner_natif_fungsi_mengembalikan_teks_dan_logika() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "kembali-teks",
         "fungsi label(n) { kembali \"angka \" + n }\n\
@@ -449,10 +364,6 @@ fn biner_natif_fungsi_mengembalikan_teks_dan_logika() {
 
 #[test]
 fn biner_natif_fungsi_menerima_teks_dan_logika() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "parameter-tipe",
         "fungsi sambung(a, b) { kembali a + b }\n\
@@ -475,10 +386,6 @@ fn biner_natif_fungsi_menerima_teks_dan_logika() {
 
 #[test]
 fn biner_natif_menolak_argumen_bertipe_salah() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("argumen-tipe");
     let (kompilasi, _) = proyek.kompilasi(
         "fungsi tambah_satu(x) { kembali x + 1 }\n\
@@ -491,10 +398,6 @@ fn biner_natif_menolak_argumen_bertipe_salah() {
 
 #[test]
 fn biner_natif_mendukung_daftar_bilangan() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "daftar",
         "variabel a = [1, 2, 3]\n\
@@ -535,10 +438,6 @@ fn biner_natif_mendukung_daftar_bilangan() {
 
 #[test]
 fn biner_natif_mengindeks_teks_dan_kode_karakter() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "teks-karakter",
         "variabel s = \"héllo\"\n\
@@ -554,10 +453,6 @@ fn biner_natif_mengindeks_teks_dan_kode_karakter() {
 
 #[test]
 fn biner_natif_menolak_indeks_teks_di_luar_batas() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif("teks-luar", "cetak(\"abc\"[3])\n");
 
     assert_eq!(hasil.status.code(), Some(1));
@@ -566,10 +461,6 @@ fn biner_natif_menolak_indeks_teks_di_luar_batas() {
 
 #[test]
 fn biner_natif_menolak_kode_karakter_tidak_valid() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif("kode-karakter", "cetak(karakter(1114112))\n");
 
     assert_eq!(hasil.status.code(), Some(1));
@@ -578,10 +469,6 @@ fn biner_natif_menolak_kode_karakter_tidak_valid() {
 
 #[test]
 fn biner_natif_mendukung_variabel_global() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "global",
         "variabel hitung = 0\n\
@@ -612,10 +499,6 @@ fn biner_natif_mendukung_variabel_global() {
 
 #[test]
 fn biner_natif_menginisialisasi_global_sebelum_utama() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "global-utama",
         "variabel hitung = 4\n\
@@ -632,10 +515,6 @@ fn biner_natif_menginisialisasi_global_sebelum_utama() {
 
 #[test]
 fn biner_natif_menolak_global_bertipe_campur() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("global-campur");
     let (kompilasi, _) = proyek.kompilasi("variabel g = 1\ng = \"teks\"\n");
 
@@ -645,10 +524,6 @@ fn biner_natif_menolak_global_bertipe_campur() {
 
 #[test]
 fn biner_natif_memotong_teks_dan_daftar() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "potong",
         "cetak(potong(\"halo dunia\", 0, 4))\n\
@@ -669,10 +544,6 @@ fn biner_natif_memotong_teks_dan_daftar() {
 
 #[test]
 fn biner_natif_menolak_potong_di_luar_batas() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif("potong-luar", "cetak(potong(\"abc\", 0, 9))\n");
 
     assert_eq!(hasil.status.code(), Some(1));
@@ -681,10 +552,6 @@ fn biner_natif_menolak_potong_di_luar_batas() {
 
 #[test]
 fn biner_natif_menolak_indeks_di_luar_batas() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "indeks-luar",
         "variabel a = [1, 2]\n\
@@ -697,10 +564,6 @@ fn biner_natif_menolak_indeks_di_luar_batas() {
 
 #[test]
 fn biner_natif_menggabung_daftar_teks() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "gabung",
         "cetak(gabung([\"a\", \"b\", \"c\"], \", \"))\n\
@@ -717,10 +580,6 @@ fn biner_natif_menggabung_daftar_teks() {
 
 #[test]
 fn biner_natif_mencari_dan_memeriksa_teks() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "cari-teks",
         "cetak(berisi(\"halo dunia\", \"dunia\"), berisi(\"halo\", \"x\"), berisi(\"abc\", \"\"))\n\
@@ -741,10 +600,6 @@ fn biner_natif_mencari_dan_memeriksa_teks() {
 
 #[test]
 fn biner_natif_mengulang_karakter_teks() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "untuk-teks",
         "untuk c dalam \"halo\" { cetak(c) }\n\
@@ -764,10 +619,6 @@ fn biner_natif_mengulang_karakter_teks() {
 
 #[test]
 fn biner_natif_memakai_ulang_nama_di_blok_bersaudara() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "lingkup-bersaudara",
         "jika benar {\n\
@@ -786,10 +637,6 @@ fn biner_natif_memakai_ulang_nama_di_blok_bersaudara() {
 
 #[test]
 fn biner_natif_menolak_daftar_campuran() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("daftar-campuran");
     let (kompilasi, _) = proyek.kompilasi("cetak([1, \"dua\"])\n");
 
@@ -799,10 +646,6 @@ fn biner_natif_menolak_daftar_campuran() {
 
 #[test]
 fn biner_natif_mendukung_daftar_teks() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "daftar-teks",
         "variabel d = [\"a\", \"b\", \"c\"]\n\
@@ -827,10 +670,6 @@ fn biner_natif_mendukung_daftar_teks() {
 
 #[test]
 fn biner_natif_membaca_dan_menulis_berkas() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("berkas");
     let jalur = proyek.folder.join("catatan.txt");
     let jalur = jalur.display().to_string();
@@ -864,10 +703,6 @@ fn biner_natif_membaca_dan_menulis_berkas() {
 
 #[test]
 fn biner_natif_menghentikan_berkas_yang_tidak_ada() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("berkas-hilang");
     let jalur = proyek.folder.join("tidak-ada.txt");
     let jalur = jalur.display().to_string();
@@ -888,10 +723,6 @@ fn biner_natif_menghentikan_berkas_yang_tidak_ada() {
 
 #[test]
 fn biner_natif_mewajibkan_impor_modul_berkas() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("berkas-tanpa-impor");
     let (kompilasi, _) = proyek.kompilasi("cetak(berkas_baca(\"x\"))\n");
 
@@ -901,10 +732,6 @@ fn biner_natif_mewajibkan_impor_modul_berkas() {
 
 #[test]
 fn biner_natif_menolak_modul_tidak_dikenal() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("modul-asing");
     let (kompilasi, _) = proyek.kompilasi("impor \"svara:json\"\ncetak(1)\n");
 
@@ -914,10 +741,6 @@ fn biner_natif_menolak_modul_tidak_dikenal() {
 
 #[test]
 fn biner_natif_menolak_kembali_bertipe_campur() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("kembali-campur");
     let (kompilasi, _) = proyek.kompilasi(
         "fungsi rusak(x) {\n\
@@ -933,10 +756,6 @@ fn biner_natif_menolak_kembali_bertipe_campur() {
 
 #[test]
 fn biner_natif_menolak_kembali_tak_terurai() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("kembali-tak-terurai");
     let (kompilasi, _) = proyek.kompilasi(
         "fungsi a() { kembali b() }\n\
@@ -950,10 +769,6 @@ fn biner_natif_menolak_kembali_tak_terurai() {
 
 #[test]
 fn biner_natif_membuat_folder_keluaran() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("folder-keluaran");
     let (kompilasi, biner) = proyek.kompilasi_ke("cetak(7)\n", "sub/dir/program");
 
@@ -973,10 +788,6 @@ fn biner_natif_membuat_folder_keluaran() {
 
 #[test]
 fn biner_natif_menghentikan_arena_teks_yang_habis() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "arena-habis",
         "variabel s = \"x\"\n\
@@ -990,10 +801,6 @@ fn biner_natif_menghentikan_arena_teks_yang_habis() {
 
 #[test]
 fn biner_natif_memotong_pembagian_ke_arah_nol() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif(
         "pembagian-bulat",
         "cetak(7 / 2, -7 / 2, 7 / -2, -7 % 2, 2 ** -1)\n",
@@ -1005,10 +812,6 @@ fn biner_natif_memotong_pembagian_ke_arah_nol() {
 
 #[test]
 fn biner_natif_deterministik() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let proyek = Proyek::baru("deterministik");
     let sumber = "fungsi kuadrat(x) { kembali x * x }\ncetak(kuadrat(9))\n";
 
@@ -1036,10 +839,6 @@ fn biner_natif_deterministik() {
 
 #[test]
 fn biner_natif_melaporkan_pembagian_dengan_nol() {
-    if lewati_tanpa_perkakas() {
-        return;
-    }
-
     let hasil = jalankan_natif("bagi-nol", "cetak(1 / 0)\n");
     assert!(!hasil.status.success());
     assert_eq!(hasil.status.code(), Some(1));
