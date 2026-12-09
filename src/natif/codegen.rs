@@ -1799,6 +1799,53 @@ impl Penghasil {
         Ok(())
     }
 
+    fn kompilasi_syscall(
+        &mut self,
+        nomor: Option<i64>,
+        argumen: &[Ekspresi],
+        konteks: &mut Konteks,
+        keluaran: &mut String,
+    ) -> Result<Tipe, Galat> {
+        let mut jumlah = 0;
+        if let Some(nomor) = nomor {
+            let _ = writeln!(keluaran, "  mov ${}, %rax", nomor);
+            self.dorong(konteks, keluaran);
+            jumlah += 1;
+        }
+        for argumen in argumen {
+            let tipe = self.kompilasi_ekspresi(argumen, konteks, keluaran)?;
+            if !matches!(
+                tipe,
+                Tipe::Bilangan | Tipe::U8 | Tipe::Logika | Tipe::Penunjuk(_) | Tipe::Array(_, _)
+            ) {
+                return Err(galat(format!(
+                    "argumen syscall harus bilangan atau pointer, ditemukan {}",
+                    tipe.nama()
+                )));
+            }
+            self.dorong(konteks, keluaran);
+            jumlah += 1;
+        }
+
+        let padding = if konteks.tumpukan % 2 == 1 {
+            let _ = writeln!(keluaran, "  sub $8, %rsp");
+            konteks.tumpukan += 1;
+            1
+        } else {
+            0
+        };
+        let register = ["%rax", "%rdi", "%rsi", "%rdx", "%r10", "%r8", "%r9"];
+        for (indeks, register) in register.iter().enumerate().take(jumlah) {
+            let offset = (padding + jumlah - 1 - indeks) * 8;
+            let _ = writeln!(keluaran, "  mov {}(%rsp), {}", offset, register);
+        }
+        let _ = writeln!(keluaran, "  syscall");
+        let total = jumlah + padding;
+        let _ = writeln!(keluaran, "  add ${}, %rsp", total * 8);
+        konteks.tumpukan -= total;
+        Ok(Tipe::Bilangan)
+    }
+
     fn kompilasi_panggil(
         &mut self,
         nama: &str,
@@ -1810,14 +1857,115 @@ impl Penghasil {
             return self.kompilasi_cetak(argumen, konteks, keluaran);
         }
 
-        if matches!(
-            nama,
-            "alok" | "syscall" | "baca" | "tulis" | "tutup" | "mmap" | "buka"
-        ) {
-            return Err(galat(format!(
-                "'{}' belum tersedia pada backend natif; arena dan syscall menyusul",
-                nama
-            )));
+        if nama == "alok" {
+            if argumen.len() != 1 {
+                return Err(galat("'alok' membutuhkan 1 argumen ukuran"));
+            }
+            let tipe = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            if !matches!(tipe, Tipe::Bilangan | Tipe::U8) {
+                return Err(galat(format!(
+                    "ukuran 'alok' harus bilangan, ditemukan {}",
+                    tipe.nama()
+                )));
+            }
+            let _ = writeln!(keluaran, "  mov %rax, %rdi");
+            let _ = writeln!(keluaran, "  call __svara_alokasi");
+            return Ok(Tipe::Penunjuk(Box::new(Tipe::U8)));
+        }
+
+        if nama == "syscall" {
+            if argumen.len() != 7 {
+                return Err(galat(format!(
+                    "'syscall' membutuhkan 7 argumen (nomor + 6), diberikan {}",
+                    argumen.len()
+                )));
+            }
+            return self.kompilasi_syscall(None, argumen, konteks, keluaran);
+        }
+
+        if matches!(nama, "baca" | "tulis" | "tutup") {
+            let aritas = if nama == "tutup" { 1 } else { 3 };
+            if argumen.len() != aritas {
+                return Err(galat(format!(
+                    "'{}' membutuhkan {} argumen, diberikan {}",
+                    nama,
+                    aritas,
+                    argumen.len()
+                )));
+            }
+            let nomor = match nama {
+                "baca" => 0,
+                "tulis" => 1,
+                "tutup" => 3,
+                _ => unreachable!("nama syscall sudah disaring"),
+            };
+            return self.kompilasi_syscall(Some(nomor), argumen, konteks, keluaran);
+        }
+
+        if nama == "mmap" {
+            if argumen.len() != 6 {
+                return Err(galat(format!(
+                    "'mmap' membutuhkan 6 argumen, diberikan {}",
+                    argumen.len()
+                )));
+            }
+            self.kompilasi_syscall(Some(9), argumen, konteks, keluaran)?;
+            return Ok(Tipe::Penunjuk(Box::new(Tipe::U8)));
+        }
+
+        if nama == "buka" {
+            if argumen.len() != 3 {
+                return Err(galat(format!(
+                    "'buka' membutuhkan 3 argumen (jalur, flag, mode), diberikan {}",
+                    argumen.len()
+                )));
+            }
+            let tipe_jalur = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            match tipe_jalur {
+                Tipe::Teks => {
+                    let _ = writeln!(keluaran, "  call __svara_jalur_salin");
+                }
+                Tipe::Penunjuk(dalam) if matches!(dalam.as_ref(), Tipe::U8) => {}
+                lain => {
+                    return Err(galat(format!(
+                        "jalur 'buka' harus teks atau *u8, ditemukan {}",
+                        lain.nama()
+                    )));
+                }
+            }
+            self.dorong(konteks, keluaran);
+            let tipe_flag = self.kompilasi_ekspresi(&argumen[1], konteks, keluaran)?;
+            if !matches!(tipe_flag, Tipe::Bilangan | Tipe::U8) {
+                return Err(galat(format!(
+                    "flag 'buka' harus bilangan, ditemukan {}",
+                    tipe_flag.nama()
+                )));
+            }
+            self.dorong(konteks, keluaran);
+            let tipe_mode = self.kompilasi_ekspresi(&argumen[2], konteks, keluaran)?;
+            if !matches!(tipe_mode, Tipe::Bilangan | Tipe::U8) {
+                return Err(galat(format!(
+                    "mode 'buka' harus bilangan, ditemukan {}",
+                    tipe_mode.nama()
+                )));
+            }
+            self.dorong(konteks, keluaran);
+            let padding = if konteks.tumpukan % 2 == 1 {
+                let _ = writeln!(keluaran, "  sub $8, %rsp");
+                konteks.tumpukan += 1;
+                1
+            } else {
+                0
+            };
+            let _ = writeln!(keluaran, "  mov {}(%rsp), %rdx", padding * 8);
+            let _ = writeln!(keluaran, "  mov {}(%rsp), %rsi", padding * 8 + 8);
+            let _ = writeln!(keluaran, "  mov {}(%rsp), %rdi", padding * 8 + 16);
+            let _ = writeln!(keluaran, "  mov $2, %rax");
+            let _ = writeln!(keluaran, "  syscall");
+            let total = 3 + padding;
+            let _ = writeln!(keluaran, "  add ${}, %rsp", total * 8);
+            konteks.tumpukan -= total;
+            return Ok(Tipe::Bilangan);
         }
 
         if nama == "ke_teks" {
