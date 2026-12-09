@@ -198,6 +198,26 @@ fn paritas_daftar_bilangan() {
 }
 
 #[test]
+fn paritas_daftar_teks() {
+    urai(
+        "daftar-teks",
+        "variabel kata = [\"satu\", \"dua\", \"tiga\"]\n\
+         cetak(kata, panjang(kata), kata[0], kata[-1])\n\
+         kata[1] = \"Dua\"\n\
+         cetak(kata)\n\
+         untuk x dalam kata { cetak(x) }\n\
+         cetak(potong(kata, 1, 2))\n\
+         fungsi pertama(d) { kembali d[0] }\n\
+         fungsi ganti(d) {\n\
+             d[0] = \"ubah\"\n\
+             kembali d\n\
+         }\n\
+         cetak(pertama(kata))\n\
+         cetak(ganti(kata))\n",
+    );
+}
+
+#[test]
 fn paritas_variabel_global() {
     urai(
         "global",

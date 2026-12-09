@@ -914,8 +914,9 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
   `kode_karakter(teks)`, dan `karakter(kode)` untuk pemrosesan Unicode.
 - Penggabungan teks dengan nilai `teks`, `bilangan`, atau `logika` melalui
   konversi `ke_teks` dan arena bump allocator statis 1 MiB di `.bss`.
-- Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis, indeks
-  negatif, dan iterasi `untuk ... dalam`; `cetak` menampilkan `[...]` seperti
+- Daftar homogen `[...]` di arena, baik daftar bilangan maupun daftar teks:
+  `panjang`, indeks baca/tulis, indeks negatif, `potong`, dan iterasi
+  `untuk ... dalam`; `cetak` menampilkan `[1, 2, 3]`/`["a", "b"]` seperti
   interpreter.
 - Variabel global di level atas (termasuk `tetap`) yang dapat dibaca dan
   diubah dari fungsi; dengan `fungsi utama()` global diinisialisasi sebelum
@@ -931,13 +932,13 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 
 ### Batasan M1
 
-- Daftar hanya mendukung elemen `bilangan`; daftar campuran ditolak. Kamus,
-  closure, `coba`/`tangkap`, modul selain `svara:berkas`, dan
-  `untuk ... dalam` selain `rentang(...)`/daftar bilangan juga ditolak dengan
-  galat kompilasi yang jelas.
+- Daftar harus homogen: semua elemen `bilangan` atau semua `teks`; daftar
+  campuran ditolak. Kamus, closure, `coba`/`tangkap`, modul selain
+  `svara:berkas`, dan `untuk ... dalam` selain `rentang(...)`/daftar juga
+  ditolak dengan galat kompilasi yang jelas.
 - Parameter fungsi tidak dianotasi; tipenya disimpulkan dari semua titik
   pemanggilan dan harus konsisten. Nilai kembali juga disimpulkan dan boleh
-  `bilangan`, `logika`, `teks`, atau `daftar`. Fungsi yang saling memanggil
+  `bilangan`, `logika`, `teks`, `daftar`, atau `daftar teks`. Fungsi yang saling memanggil
   diselesaikan sampai titik tetap.
 - Literal bilangan dibatasi `|x| <= 2^53` agar tepat direpresentasikan `f64`
   di AST.

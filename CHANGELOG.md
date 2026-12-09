@@ -3,6 +3,30 @@
 Semua perubahan penting pada Svara dicatat di berkas ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [Unreleased]
+
+### Ditambahkan
+
+- Indeks teks berbasis karakter (termasuk negatif), `kode_karakter(teks)`,
+  dan `karakter(kode)` untuk pemrosesan Unicode pada backend natif.
+- `potong(teks|daftar, mulai[, akhir])` berbasis karakter untuk teks dan
+  elemen untuk daftar, termasuk indeks negatif.
+- Variabel global level atas yang dapat diakses dan diubah dari fungsi;
+  dengan `fungsi utama()`, deklarasi global dijalankan sebelum `utama`.
+- Dukungan `impor "svara:berkas"` dengan `berkas_baca`, `berkas_tulis`,
+  `berkas_tambah`, dan `berkas_ada` melalui syscall Linux langsung.
+- Daftar teks `["a", "b"]` di arena: `panjang`, indeks baca/tulis, `cetak`
+  dengan tanda kutip, `untuk ... dalam`, `potong`, serta parameter dan nilai
+  kembali fungsi, sejajar dengan daftar bilangan.
+- Galat runtime yang jelas untuk posisi potong di luar batas dan kegagalan
+  membaca/menulis berkas.
+
+### Diubah
+
+- Daftar natif kini homogen per tipe: daftar bilangan atau daftar teks;
+  daftar campuran ditolak saat kompilasi.
+- Test bertambah menjadi 43 test natif dan 11 test paritas interpreter/natif.
+
 ## [0.6.0] - 2026-12-07
 
 Rilis ini memperluas backend natif M1: tanda tangan fungsi disimpulkan,
@@ -16,8 +40,6 @@ dinamis memakai arena statis 1 MiB tanpa menambah dependensi Rust.
   tipe kembali dari `kembali` (`bilangan`, `logika`, `teks`, atau `daftar`),
   termasuk fungsi yang saling memanggil.
 - `panjang(teks)` dan perbandingan teks `==`/`!=`/`<`/`>`/`<=`/`>=`.
-- Indeks teks berbasis karakter (termasuk negatif), `kode_karakter(teks)`,
-  dan `karakter(kode)` untuk pemrosesan Unicode.
 - `ke_teks(...)` dan penggabungan teks dengan `teks`, `bilangan`, atau
   `logika` melalui arena bump allocator statis 1 MiB di `.bss`.
 - `pilih`/`kasus`/`selainnya` pada backend natif.
@@ -26,21 +48,14 @@ dinamis memakai arena statis 1 MiB tanpa menambah dependensi Rust.
 - Daftar bilangan `[...]` di arena: `panjang`, indeks baca/tulis (termasuk
   indeks negatif), `cetak` bergaya `[1, 2, 3]`, dan `untuk ... dalam daftar`
   dengan snapshot serta indeks opsional.
-- `potong(teks|daftar, mulai[, akhir])` berbasis karakter untuk teks dan
-  elemen untuk daftar, termasuk indeks negatif.
-- Variabel global level atas yang dapat diakses dan diubah dari fungsi;
-  dengan `fungsi utama()`, deklarasi global dijalankan sebelum `utama`.
 - Folder keluaran `-o` dibuat otomatis bila belum ada.
-- Dukungan `impor "svara:berkas"` dengan `berkas_baca`, `berkas_tulis`,
-  `berkas_tambah`, dan `berkas_ada` melalui syscall Linux langsung.
-- Galat runtime yang jelas untuk indeks daftar di luar batas, posisi potong
-  di luar batas, dan kegagalan membaca/menulis berkas.
+- Galat runtime yang jelas untuk indeks daftar di luar batas.
 
 ### Diubah
 
 - Dokumentasi M1 menjelaskan semantik integer, tipe yang disimpulkan, dan
   batasan daftar bilangan.
-- Test bertambah menjadi 42 test natif dan 10 test paritas interpreter/natif.
+- Test bertambah menjadi 30 test natif dan 7 test paritas interpreter/natif.
 
 ### Catatan
 

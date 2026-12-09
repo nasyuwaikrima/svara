@@ -209,10 +209,10 @@ Aturan wajib untuk build yang dapat direproduksi:
 | Pointer dan alamat | Belum |
 | Type checker terpisah | Sebagian: inferensi tanda tangan; ekspresi diperiksa inline |
 | IR | Belum |
-| Codegen x86-64 | Sebagian: subset integer M1 (`i64`, `logika`, teks statis) |
+| Codegen x86-64 | Sebagian: subset integer M1 (`i64`, `logika`, teks dinamis, daftar homogen, global) |
 | Emitter ELF | Belum (M1 memakai `as`/`ld`) |
-| Syscall | Sebagian: `write` dan `exit` |
-| Arena | Sebagian: bump allocator statis 1 MiB untuk `teks + teks` |
+| Syscall | Sebagian: `write`, `exit`, dan berkas (`open`/`read`/`write`/`close`) |
+| Arena | Sebagian: bump allocator statis 1 MiB untuk teks dinamis dan daftar |
 | Kompilator di Svara Core | Belum |
 
 Dokumen ini menjadi acuan implementasi. Setiap fitur yang selesai harus

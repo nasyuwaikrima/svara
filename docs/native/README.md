@@ -114,7 +114,8 @@ x86-64 untuk subset integer.
 - [x] `untuk ... dalam rentang(...)` dan `untuk ... dalam daftar`
 - [x] Fungsi dan rekursi (System V AMD64)
 - [x] Arena bump allocator statis, `ke_teks`, dan penggabungan teks campuran
-- [x] Daftar bilangan di arena: literal, indeks baca/tulis, indeks negatif, `panjang`
+- [x] Daftar homogen di arena (bilangan dan teks): literal, indeks baca/tulis,
+  indeks negatif, `panjang`, `cetak`, dan iterasi
 - [x] `potong` untuk teks (berbasis karakter) dan daftar (berbasis elemen)
 - [x] Indeks teks, `kode_karakter`, dan `karakter` untuk pemrosesan Unicode
 - [x] Variabel global level atas yang dapat dipakai dari fungsi
@@ -134,7 +135,8 @@ Perbandingan lintas tipe juga ditolak saat kompilasi. Interpreter dinamis
 menganggap `1 == benar` sebagai salah karena tipe runtime berbeda; Core
 memilih galat tipe eksplisit.
 
-Status per 0.6.0: gate terpenuhi untuk subset integer dan daftar bilangan. Biner hasil adalah ELF64
+Status per 0.6.0: gate terpenuhi untuk subset integer dan daftar homogen
+(bilangan serta teks). Biner hasil adalah ELF64
 statis yang hanya memakai syscall `write` dan `exit`. Kompilasi juga
 deterministik: dua kompilasi sumber yang sama menghasilkan byte identik pada
 mesin dan versi `as`/`ld` yang sama. Namun kompilasi masih memakai GNU `as` dan

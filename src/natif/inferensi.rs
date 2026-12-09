@@ -615,7 +615,7 @@ fn tipe_ekspresi(
             "potong" => argumen
                 .first()
                 .and_then(|argumen| tipe_ekspresi(argumen, lokal, kembali))
-                .filter(|tipe| matches!(tipe, Tipe::Teks | Tipe::Daftar)),
+                .filter(|tipe| matches!(tipe, Tipe::Teks | Tipe::Daftar | Tipe::DaftarTeks)),
             "berkas_baca" => Some(Tipe::Teks),
             "berkas_tulis" | "berkas_tambah" | "berkas_ada" => Some(Tipe::Logika),
             _ => kembali.get(nama).copied().flatten(),
@@ -635,17 +635,21 @@ fn tipe_ekspresi(
             }
         }
         Ekspresi::Daftar(isi) => {
-            if isi
+            let tipe: Vec<_> = isi
                 .iter()
-                .all(|ekspresi| tipe_ekspresi(ekspresi, lokal, kembali) == Some(Tipe::Bilangan))
-            {
+                .map(|ekspresi| tipe_ekspresi(ekspresi, lokal, kembali))
+                .collect();
+            if tipe.iter().all(|tipe| *tipe == Some(Tipe::Bilangan)) {
                 Some(Tipe::Daftar)
+            } else if tipe.iter().all(|tipe| *tipe == Some(Tipe::Teks)) {
+                Some(Tipe::DaftarTeks)
             } else {
                 None
             }
         }
         Ekspresi::Indeks { objek, .. } => match tipe_ekspresi(objek, lokal, kembali) {
             Some(Tipe::Daftar) => Some(Tipe::Bilangan),
+            Some(Tipe::DaftarTeks) => Some(Tipe::Teks),
             Some(Tipe::Teks) => Some(Tipe::Teks),
             _ => None,
         },

@@ -10,6 +10,7 @@ pub(super) enum Tipe {
     Logika,
     Teks,
     Daftar,
+    DaftarTeks,
     Kosong,
 }
 
@@ -20,6 +21,7 @@ impl Tipe {
             Tipe::Logika => "logika",
             Tipe::Teks => "teks",
             Tipe::Daftar => "daftar",
+            Tipe::DaftarTeks => "daftar teks",
             Tipe::Kosong => "kosong",
         }
     }

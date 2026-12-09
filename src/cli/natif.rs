@@ -106,9 +106,10 @@ fn cetak_bantuan() {
          Didukung M1: variabel, aritmetika i64, perbandingan dan logika,\n\
          jika/selainnya, selama, untuk, untuk ... dalam rentang/daftar, pilih,\n\
          fungsi, rekursi, cetak, panjang, perbandingan teks, ke_teks,\n\
-         penggabungan teks dengan bilangan/logika, daftar bilangan dengan\n\
-         indeks dan panjang, potong, indeks teks/kode_karakter/karakter,\n\
-         variabel global, serta impor svara:berkas (baca/tulis/tambah/ada).\n\
+         penggabungan teks dengan bilangan/logika, daftar homogen (bilangan\n\
+         atau teks) dengan indeks dan panjang, potong,\n\
+         indeks teks/kode_karakter/karakter, variabel global, serta impor\n\
+         svara:berkas (baca/tulis/tambah/ada).\n\
          Kamus, closure, serta coba/tangkap belum didukung.\n\
          \n\
          Contoh:\n\

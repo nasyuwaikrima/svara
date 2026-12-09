@@ -705,7 +705,35 @@ fn biner_natif_menolak_daftar_campuran() {
     let (kompilasi, _) = proyek.kompilasi("cetak([1, \"dua\"])\n");
 
     assert!(!kompilasi.status.success());
-    assert!(teks(&kompilasi.stderr).contains("hanya mendukung daftar bilangan"));
+    assert!(teks(&kompilasi.stderr).contains("harus homogen"));
+}
+
+#[test]
+fn biner_natif_mendukung_daftar_teks() {
+    if lewati_tanpa_perkakas() {
+        return;
+    }
+
+    let hasil = jalankan_natif(
+        "daftar-teks",
+        "variabel d = [\"a\", \"b\", \"c\"]\n\
+         cetak(d, panjang(d), d[0], d[-1])\n\
+         d[1] = \"B\"\n\
+         cetak(d)\n\
+         untuk x dalam d { cetak(x) }\n\
+         cetak(potong(d, 1, 2))\n",
+    );
+
+    assert!(hasil.status.success(), "{}", teks(&hasil.stderr));
+    assert_eq!(
+        teks(&hasil.stdout),
+        "[\"a\", \"b\", \"c\"] 3 a c\n\
+         [\"a\", \"B\", \"c\"]\n\
+         a\n\
+         B\n\
+         c\n\
+         [\"B\"]\n"
+    );
 }
 
 #[test]

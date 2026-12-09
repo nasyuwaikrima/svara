@@ -8,10 +8,12 @@
 //!
 //! - nilai `bilangan` adalah `i64`, `logika` direpresentasikan `0`/`1`;
 //! - tanda tangan fungsi (parameter dan tipe kembali) disimpulkan dari
-//!   argumen dan `kembali` (`bilangan`, `logika`, `teks`, atau `daftar`);
-//! - `cetak` mendukung bilangan, logika, teks, dan daftar bilangan;
-//! - daftar bilangan `[...]` dialokasikan di arena dan mendukung indeks
-//!   (termasuk negatif), `panjang`, `potong`, serta iterasi `untuk ... dalam`;
+//!   argumen dan `kembali` (`bilangan`, `logika`, `teks`, `daftar`, atau
+//!   `daftar teks`);
+//! - `cetak` mendukung bilangan, logika, teks, daftar bilangan, dan daftar teks;
+//! - daftar homogen `[...]` (bilangan atau teks) dialokasikan di arena dan
+//!   mendukung indeks (termasuk negatif), `panjang`, `potong`, serta iterasi
+//!   `untuk ... dalam`;
 //! - teks mendukung indeks karakter, `potong`, `kode_karakter`, dan `karakter`;
 //! - variabel global level atas dapat dibaca dan diubah dari fungsi;
 //! - `impor "svara:berkas"` menyediakan baca/tulis/tambah/cek berkas lewat
