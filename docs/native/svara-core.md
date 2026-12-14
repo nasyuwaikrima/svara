@@ -204,15 +204,15 @@ Aturan wajib untuk build yang dapat direproduksi:
 
 | Fitur | Status |
 |-------|--------|
-| Parser anotasi tipe | Belum |
-| Struct | Belum |
-| Pointer dan alamat | Belum |
-| Type checker terpisah | Sebagian: inferensi tanda tangan; ekspresi diperiksa inline |
+| Parser anotasi tipe | Selesai (native): `: T`, `*T`, `[N]T` |
+| Struct | Selesai (native): deklarasi, literal, akses/ubah bidang, auto-deref `*T` |
+| Pointer dan alamat | Selesai (native): `&`, `*`, `*p = v`, `&arr[i]`, `&s.field`, aritmetika pointer |
+| Type checker terpisah | Sebagian: inferensi tanda tangan + anotasi eksplisit; ekspresi diperiksa inline |
 | IR | Belum |
-| Codegen x86-64 | Sebagian: subset integer M1 (`i64`, `logika`, teks dinamis, daftar homogen, global) |
-| Emitter ELF | Belum (M1 memakai `as`/`ld`) |
-| Syscall | Sebagian: `write`, `exit`, dan berkas (`open`/`read`/`write`/`close`) |
-| Arena | Sebagian: bump allocator statis 1 MiB untuk teks dinamis dan daftar |
+| Codegen x86-64 | Sebagian: M1 ditambah struct/pointer/array tetap, `u8`, bitwise |
+| Emitter ELF | Selesai: ELF64 statis internal, tanpa `as`/`ld`, deterministik |
+| Syscall | `syscall`, `baca`, `tulis`, `buka`, `tutup`, `mmap`, `exit` |
+| Arena | Selesai: bump allocator statis 1 MiB dipakai `alok`, teks, daftar, struct, array |
 | Kompilator di Svara Core | Belum |
 
 Dokumen ini menjadi acuan implementasi. Setiap fitur yang selesai harus

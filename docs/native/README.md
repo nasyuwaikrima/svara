@@ -139,23 +139,25 @@ menganggap `1 == benar` sebagai salah karena tipe runtime berbeda; Core
 memilih galat tipe eksplisit.
 
 Status per 0.6.0: gate terpenuhi untuk subset integer dan daftar homogen
-(bilangan serta teks). Biner hasil adalah ELF64
-statis yang hanya memakai syscall `write` dan `exit`. Kompilasi juga
-deterministik: dua kompilasi sumber yang sama menghasilkan byte identik pada
-mesin dan versi `as`/`ld` yang sama. Namun kompilasi masih memakai GNU `as` dan
-`ld`, dan belum ada IR terpisah. Keduanya menjadi pekerjaan F2, bukan bagian
-dari gate M1.
+(bilangan serta teks). Biner hasil adalah ELF64 statis yang hanya memakai
+syscall `write` dan `exit`. Kompilasi deterministik: dua kompilasi sumber yang
+sama menghasilkan byte identik.
 
 ### F2 — Backend sistem
 
-- [ ] Pointer, array, struct
-- [ ] Arena allocator umum (bump allocator teks 1 MiB sudah ada)
-- [ ] Syscall `read`, `open`, `close`, `mmap` (`write` dan `exit` sudah dipakai M1)
-- [ ] Emitter ELF64 langsung (tanpa `as`/`ld` untuk rilis)
+- [x] Pointer, array, struct (anotasi tipe, literal struct, `&`/`*`, `&arr[i]`,
+  `&s.field`, aritmetika pointer, auto-deref bidang `*T`)
+- [x] Arena allocator umum (`alok(ukuran)`, bump allocator 1 MiB; teks, daftar,
+  struct, dan array tetap memakainya)
+- [x] Syscall `read`, `write`, `open`, `close`, `mmap`, `exit` lewat builtin
+  `syscall`, `baca`, `tulis`, `buka`, `tutup`, `mmap`
+- [x] Emitter ELF64 langsung (tanpa `as`/`ld`; header dan satu `PT_LOAD` ditulis
+  internal, `--simpan-asm` tetap tersedia)
 - [x] Runtime minimal: memory copy, string length, integer printing
 
 **Gate:** kompilator dapat membaca file, menulis file, dan mengalokasikan
-memori tanpa `std` Rust.
+memori tanpa `std` Rust. Terpenuhi: biner hasil adalah ELF64 statis yang
+dihasilkan `src/natif/perakit.rs` tanpa memanggil GNU binutils.
 
 ### F3 — Porting kompilator
 
@@ -216,17 +218,17 @@ memori tanpa `std` Rust.
 
 ## 7. Langkah berikutnya
 
-Milestone M1 sudah lulus untuk subset integer: variabel, kontrol alur, fungsi,
-rekursi, dan `cetak` berjalan sebagai ELF64 statis tanpa interpreter.
+F2 sudah lulus: pointer, array tetap, struct, arena, syscall
+`read`/`write`/`open`/`close`/`mmap`, dan emitter ELF64 internal sudah
+berjalan. Biner hasil tidak lagi memanggil GNU `as` atau `ld`.
 
-Fokus berikutnya adalah F2:
+Fokus berikutnya adalah F3:
 
-1. Tambahkan pointer, array panjang tetap, struct, dan arena allocator ke AST
-   serta pemeriksaan tipe.
-2. Perluas codegen untuk alamat, dereference, dan syscall `read`/`open`/
-   `close`/`mmap`.
-3. Ganti ketergantungan `as`/`ld` dengan emitter ELF64 langsung.
-4. Tambahkan test end-to-end untuk operasi berkas dan alokasi memori.
+1. Tulis lexer, parser, type checker, code generator, dan emitter ELF Svara
+   Core di `compiler_native/` memakai `std/` yang ditulis di Svara Core.
+2. Jaga paritas output dengan kompilator Rust untuk corpus uji.
+3. Setelah F3 lulus, jalankan bootstrap F4: gen1 (Rust) → gen2 → gen3 dan
+   verifikasi `sha256(gen2) == sha256(gen3)`.
 
 Setiap langkah tetap harus memiliki test yang mengompilasi lalu menjalankan
 biner hasil.
