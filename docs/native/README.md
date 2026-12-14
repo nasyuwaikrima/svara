@@ -9,27 +9,33 @@ berisi interpreter tree-walking Rust. Karena itu, tahapan pada brief awal tidak
 bisa dijalankan persis berurutan. Dokumen ini menjelaskan koreksinya dan
 menetapkan gerbang yang harus dilewati sebelum self-hosting diklaim berhasil.
 
+**Status terkini:** F0–F2 selesai. Backend natif menghasilkan ELF64 statis tanpa
+GNU binutils, dengan pointer, struct, array tetap, arena, dan syscall berkas.
+F3 (porting kompilator ke Svara Core) belum dimulai.
+
 ---
 
 ## 1. Audit kondisi nyata
 
 | Area | Kondisi saat ini | Dibutuhkan untuk self-hosting |
 |------|------------------|-------------------------------|
-| Model eksekusi | Interpreter AST `runtime/evaluator.rs` + backend natif M1 `natif/` | Code generator + objek/ELF natif penuh |
-| Tipe nilai | Dinamis di interpreter; natif M1: `bilangan`, `logika`, `teks` | Tipe statis dasar: `i64`, `u8`, `bool`, pointer, array, struct |
-| Memori | `Rc<RefCell<...>>` + `HashMap`; natif M1: stack + `i64` | Model memori eksplisit/arena tanpa GC |
-| String | `Rc<str>` dinamis; natif M1: pointer ke blok panjang+byte | Buffer byte + panjang, alokasi eksplisit |
-| Koleksi | `Vec`/`HashMap` Rust | Vektor/arena yang ditulis di Svara Core |
-| I/O | Builtin Rust | Syscall atau runtime minimal |
-| Backend | Assembly x86-64 lewat `as`/`ld` (M1) | x86-64 + emitter ELF langsung |
-| ABI | System V AMD64 diterapkan pada M1 | System V AMD64, stack alignment 16 byte |
+| Model eksekusi | Interpreter AST `runtime/evaluator.rs` + backend natif F2 `natif/` | Code generator Core + emitter ELF sudah ada; IR belum |
+| Tipe nilai | Dinamis di interpreter; natif F2: `i64`, `u8`, `bool`, `teks`, `*T`, `[N]T`, struct | Tipe statis dasar sudah tersedia; type checker terpisah belum |
+| Memori | `Rc<RefCell<...>>` + `HashMap` di interpreter; natif F2: stack + arena bump 1 MiB | Model memori eksplisit tanpa GC sudah tersedia |
+| String | `Rc<str>` dinamis; natif F2: pointer ke blok panjang+byte di arena | Buffer byte + panjang, alokasi eksplisit |
+| Koleksi | `Vec`/`HashMap` Rust di kompilator | Vektor/arena yang ditulis di Svara Core (F3) |
+| I/O | Builtin Rust di interpreter; natif F2: syscall langsung | `baca`/`tulis`/`buka`/`tutup`/`mmap` sudah tersedia |
+| Backend | Assembly x86-64 dirakit dan ditulis sebagai ELF64 internal (F2) | Emitter ELF internal sudah ada |
+| ABI | System V AMD64 diterapkan pada M1/F2 | System V AMD64, stack alignment 16 byte |
 | Bootstrap | Tidak ada | gen1 → gen2 → gen3, hash gen2 == gen3 |
-| Determinisme | Terverifikasi untuk M1: dua kompilasi sumber sama menghasilkan byte identik | Build reproducible, tanpa timestamp/path absolut |
+| Determinisme | Terverifikasi F2: dua kompilasi sumber sama menghasilkan byte identik | Build reproducible, tanpa timestamp/path absolut |
 
 **Kesimpulan audit:** tahap awal yang benar bukan "porting kompilator", tetapi
 **membuat backend natif di Rust untuk subset bahasa yang terdefinisi**. Milestone
-M1 sudah menghasilkan ELF64 statis untuk subset integer; pekerjaan berikutnya
-adalah F2 (pointer, arena, syscall, emitter ELF) sebelum bootstrap dapat dimulai.
+M1 menghasilkan ELF64 statis untuk subset integer; F2 melengkapinya dengan
+pointer, struct, array tetap, arena, syscall, dan emitter ELF internal. Berikutnya
+adalah F3: memindahkan lexer, parser, type checker, codegen, dan emitter ke
+Svara Core sebelum bootstrap dapat dimulai.
 
 ---
 
@@ -46,7 +52,7 @@ Urutan yang realistis:
 ```text
 F0  Audit + feature freeze + spec Svara Core
 F1  Backend natif M1 (subset integer) di Rust          [selesai 0.5.0]
-F2  Perluas backend: pointer, struct, array, syscall, emitter ELF
+F2  Perluas backend: pointer, struct, array, syscall, emitter ELF [selesai]
 F3  Tulis kompilator Svara Core di Svara Core (lexer/parser/typechecker/codegen)
 F4  Bootstrap gen1 → gen2 → gen3 dan verifikasi hash
 F5  Arsipkan Rust; pemeliharaan 100% di Svara Core
@@ -138,10 +144,11 @@ Perbandingan lintas tipe juga ditolak saat kompilasi. Interpreter dinamis
 menganggap `1 == benar` sebagai salah karena tipe runtime berbeda; Core
 memilih galat tipe eksplisit.
 
-Status per 0.6.0: gate terpenuhi untuk subset integer dan daftar homogen
+Status F1 (0.6.0): gate terpenuhi untuk subset integer dan daftar homogen
 (bilangan serta teks). Biner hasil adalah ELF64 statis yang hanya memakai
 syscall `write` dan `exit`. Kompilasi deterministik: dua kompilasi sumber yang
-sama menghasilkan byte identik.
+sama menghasilkan byte identik. F2 kemudian menambahkan syscall berkas, `mmap`,
+arena umum, pointer, struct, array tetap, dan emitter ELF internal.
 
 ### F2 — Backend sistem
 
