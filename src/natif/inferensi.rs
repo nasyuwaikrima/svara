@@ -1,13 +1,15 @@
-//! Inferensi tanda tangan fungsi untuk backend natif M1.
+//! Inferensi tanda tangan dan tipe ekspresi untuk backend natif F2.
 //!
-//! Backend M1 belum memiliki anotasi tipe di permukaan bahasa. Karena itu:
+//! Anotasi tipe eksplisit diresolusi lebih dahulu. Bila anotasi tidak ada:
 //!
 //! - tipe parameter disimpulkan dari tipe argumen di setiap titik pemanggilan;
 //! - tipe kembali disimpulkan dari ekspresi `kembali` di badan fungsi.
 //!
-//! Analisis berjalan sampai titik tetap agar fungsi yang saling memanggil tetap
-//! dapat disimpulkan. Parameter yang tidak pernah dipanggil dan tidak bisa
-//! disimpulkan akan memakai `bilangan`, sama seperti perilaku awal backend.
+//! Struct didaftarkan sebelum analisis agar tata letak dan medan dapat
+//! diresolusi. Analisis berjalan sampai titik tetap agar fungsi yang saling
+//! memanggil tetap dapat disimpulkan. Parameter yang tidak pernah dipanggil dan
+//! tidak bisa disimpulkan akan memakai `bilangan`, sama seperti perilaku awal
+//! backend.
 
 use super::tipe::{PetaStruktur, Tipe, resolusi};
 use crate::bahasa::ast::{Ekspresi, KasusPilih, OperatorBiner, Pernyataan};
@@ -333,9 +335,9 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HasilInferensi, Galat>
         let tipe = global.get(nama_global).cloned().flatten().ok_or_else(|| {
             match global_nilai.get(nama_global) {
                 Some(Ekspresi::FungsiAnonim { .. }) => galat(
-                    "closure dan fungsi anonim belum didukung backend natif M1",
+                    "closure dan fungsi anonim belum didukung backend natif",
                 ),
-                Some(Ekspresi::Kamus(_)) => galat("kamus belum didukung backend natif M1"),
+                Some(Ekspresi::Kamus(_)) => galat("kamus belum didukung backend natif"),
                 _ => galat(format!(
                     "tidak dapat menyimpulkan tipe variabel global '{}'; beri nilai awal yang jelas",
                     nama_global

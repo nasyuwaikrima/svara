@@ -1,4 +1,4 @@
-//! Uji paritas antara interpreter dan backend natif M1.
+//! Uji paritas antara interpreter dan backend natif F2.
 //!
 //! Setiap program dijalankan dua kali: lewat interpreter (`svara run`) dan
 //! sebagai biner hasil `svara native`. Keluaran standar keduanya harus sama.

@@ -24,9 +24,9 @@ pub(super) enum Tipe {
     Logika,
     /// Teks dinamis: pointer ke blok `[panjang][byte...]`.
     Teks,
-    /// Daftar bilangan dinamis (kompatibilitas M1).
+    /// Daftar bilangan dinamis (kompatibilitas F1).
     Daftar,
-    /// Daftar teks dinamis (kompatibilitas M1).
+    /// Daftar teks dinamis (kompatibilitas F1).
     DaftarTeks,
     /// Pointer mentah `*T`.
     Penunjuk(Box<Tipe>),

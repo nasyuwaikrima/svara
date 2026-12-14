@@ -504,7 +504,7 @@ impl Parser {
     }
 
     /// Urai `: Tipe` bila ada. Mengembalikan `None` bila token berikutnya
-    /// bukan titik dua, sehingga sintaks M1 tanpa anotasi tetap didukung.
+    /// bukan titik dua, sehingga sintaks tanpa anotasi tetap didukung.
     fn urai_anotasi_tipe_opsional(&mut self) -> Result<Option<AnotasiTipe>, Galat> {
         if self.intip().jenis == JenisToken::TitikDua {
             self.maju();

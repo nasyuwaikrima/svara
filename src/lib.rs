@@ -1,5 +1,5 @@
 //! Svara — bahasa pemrograman berbahasa Indonesia dengan interpreter dinamis
-//! dan backend natif M1.
+//! dan backend natif F2.
 //!
 //! Crate ini menyediakan tiga wajah:
 //!

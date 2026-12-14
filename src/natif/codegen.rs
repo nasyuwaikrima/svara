@@ -1,9 +1,10 @@
-//! Generator kode x86-64 untuk subset integer Svara (milestone M1).
+//! Generator kode x86-64 untuk Svara Core (backend natif F2).
 //!
-//! Semua nilai yang didukung berada di `%rax` selebar 64 bit. Nilai sementara
-//! disimpan di stack, sehingga pemanggilan fungsi tidak merusak operand yang
-//! belum dipakai. Setiap fungsi memakai ABI System V AMD64 dan frame yang
-//! selalu selaras 16 byte.
+//! Semua nilai yang didukung berada di `%rax` selebar 64 bit. Nilai agregat
+//! (teks, daftar, struct, array) direpresentasikan sebagai pointer ke arena.
+//! Nilai sementara disimpan di stack, sehingga pemanggilan fungsi tidak merusak
+//! operand yang belum dipakai. Setiap fungsi memakai ABI System V AMD64 dan
+//! frame yang selalu selaras 16 byte.
 
 use super::inferensi::TandaTangan;
 use super::tipe::{PetaStruktur, Tipe, resolusi, tata_letak, ukuran_struktur};
@@ -75,7 +76,7 @@ impl Konteks {
     fn deklarasikan(&mut self, nama: &str, tipe: Tipe) -> Result<(), Galat> {
         if self.slot.contains_key(nama) {
             return Err(galat(format!(
-                "variabel '{}' dideklarasikan lebih dari sekali; backend natif M1 belum mendukung shadowing",
+                "variabel '{}' dideklarasikan lebih dari sekali; backend natif belum mendukung shadowing",
                 nama
             )));
         }
@@ -287,7 +288,7 @@ pub(super) fn hasilkan(
         let aritas = penghasil.fungsi.get("utama").copied().unwrap_or(0);
         if aritas != 0 {
             return Err(galat(
-                "fungsi 'utama' pada backend natif M1 tidak boleh memiliki parameter",
+                "fungsi 'utama' pada backend natif tidak boleh memiliki parameter",
             ));
         }
     }
@@ -378,7 +379,7 @@ impl Penghasil {
     ) -> Result<(), Galat> {
         if parameter.len() > 6 {
             return Err(galat(format!(
-                "fungsi '{}' memiliki {} parameter; backend natif M1 mendukung maksimal 6",
+                "fungsi '{}' memiliki {} parameter; backend natif mendukung maksimal 6",
                 label.trim_start_matches("__svara_fn_"),
                 parameter.len()
             )));
@@ -387,7 +388,7 @@ impl Penghasil {
         for parameter in parameter {
             if parameter.bawaan.is_some() {
                 return Err(galat(format!(
-                    "parameter bawaan '{}' belum didukung backend natif M1",
+                    "parameter bawaan '{}' belum didukung backend natif",
                     parameter.nama
                 )));
             }
@@ -543,7 +544,7 @@ impl Penghasil {
             Pernyataan::Impor(nama) => {
                 if nama != "svara:berkas" {
                     return Err(galat(format!(
-                        "modul '{}' belum didukung backend natif M1; hanya 'svara:berkas'",
+                        "modul '{}' belum didukung backend natif; hanya 'svara:berkas'",
                         nama
                     )));
                 }
@@ -675,7 +676,7 @@ impl Penghasil {
                 let tipe_target = self.kompilasi_ekspresi(nilai, konteks, keluaran)?;
                 if !matches!(tipe_target, Tipe::Bilangan | Tipe::Logika | Tipe::Teks) {
                     return Err(galat(format!(
-                        "'pilih' natif M1 hanya mendukung bilangan, logika, dan teks, ditemukan {}",
+                        "'pilih' natif hanya mendukung bilangan, logika, dan teks, ditemukan {}",
                         tipe_target.nama()
                     )));
                 }
@@ -760,7 +761,7 @@ impl Penghasil {
 
                 if nama_indeks.is_some() {
                     return Err(galat(
-                        "'untuk ... dalam rentang(...)' dengan indeks belum didukung backend natif M1",
+                        "'untuk ... dalam rentang(...)' dengan indeks belum didukung backend natif",
                     ));
                 }
 
@@ -771,7 +772,7 @@ impl Penghasil {
 
                 if argumen.is_empty() || argumen.len() > 3 {
                     return Err(galat(format!(
-                        "'rentang' pada backend natif M1 membutuhkan 1 sampai 3 argumen, diberikan {}",
+                        "'rentang' pada backend natif membutuhkan 1 sampai 3 argumen, diberikan {}",
                         argumen.len()
                     )));
                 }
@@ -978,12 +979,12 @@ impl Penghasil {
             }
             Pernyataan::DeklarasiFungsi { .. } => {
                 return Err(galat(
-                    "fungsi bersarang belum didukung backend natif M1; pindahkan deklarasi ke level atas",
+                    "fungsi bersarang belum didukung backend natif; pindahkan deklarasi ke level atas",
                 ));
             }
             lain => {
                 return Err(galat(format!(
-                    "pernyataan '{}' belum didukung backend natif M1",
+                    "pernyataan '{}' belum didukung backend natif",
                     nama_pernyataan(lain)
                 )));
             }
@@ -1017,7 +1018,7 @@ impl Penghasil {
                 let _ = writeln!(keluaran, "  mov ${}, %rax", i32::from(*nilai));
                 Ok(Tipe::Logika)
             }
-            Ekspresi::Kosong => Err(galat("nilai 'kosong' belum didukung backend natif M1")),
+            Ekspresi::Kosong => Err(galat("nilai 'kosong' belum didukung backend natif")),
             Ekspresi::Identitas(nama) => {
                 if let Some(slot) = konteks.cari_slot(nama) {
                     let _ = writeln!(keluaran, "  mov {}(%rbp), %rax", alamat_slot(slot.indeks));
@@ -1117,10 +1118,10 @@ impl Penghasil {
                 Ok(Tipe::Bilangan)
             }
             Ekspresi::Kamus(_) => Err(galat(
-                "kamus belum didukung backend natif M1; hanya daftar bilangan yang tersedia",
+                "kamus belum didukung backend natif; hanya daftar bilangan yang tersedia",
             )),
             Ekspresi::FungsiAnonim { .. } => Err(galat(
-                "closure dan fungsi anonim belum didukung backend natif M1",
+                "closure dan fungsi anonim belum didukung backend natif",
             )),
         }
     }
@@ -1179,7 +1180,7 @@ impl Penghasil {
                 Ok(Tipe::Logika)
             }
             OperatorBiner::GabungKosong => Err(galat(
-                "operator '??' belum didukung backend natif M1 karena tidak ada nilai null",
+                "operator '??' belum didukung backend natif karena tidak ada nilai null",
             )),
             OperatorBiner::SamaSama
             | OperatorBiner::TidakSama
@@ -1942,7 +1943,7 @@ impl Penghasil {
         if nama == "ke_teks" {
             if argumen.len() != 1 {
                 return Err(galat(format!(
-                    "'ke_teks' pada backend natif M1 membutuhkan 1 argumen, diberikan {}",
+                    "'ke_teks' pada backend natif membutuhkan 1 argumen, diberikan {}",
                     argumen.len()
                 )));
             }
@@ -1954,7 +1955,7 @@ impl Penghasil {
         if nama == "panjang" {
             if argumen.len() != 1 {
                 return Err(galat(format!(
-                    "'panjang' pada backend natif M1 membutuhkan 1 argumen, diberikan {}",
+                    "'panjang' pada backend natif membutuhkan 1 argumen, diberikan {}",
                     argumen.len()
                 )));
             }
@@ -1965,7 +1966,7 @@ impl Penghasil {
             }
             if tipe != Tipe::Teks {
                 return Err(galat(format!(
-                    "'panjang' pada backend natif M1 hanya mendukung teks dan daftar, ditemukan {}",
+                    "'panjang' pada backend natif hanya mendukung teks dan daftar, ditemukan {}",
                     tipe.nama()
                 )));
             }
@@ -1976,7 +1977,7 @@ impl Penghasil {
         if matches!(nama, "berisi" | "mulai_dengan" | "berakhir_dengan" | "cari") {
             if argumen.len() != 2 {
                 return Err(galat(format!(
-                    "'{}' pada backend natif M1 membutuhkan 2 argumen, diberikan {}",
+                    "'{}' pada backend natif membutuhkan 2 argumen, diberikan {}",
                     nama,
                     argumen.len()
                 )));
@@ -1984,7 +1985,7 @@ impl Penghasil {
             let tipe_target = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
             if tipe_target != Tipe::Teks {
                 return Err(galat(format!(
-                    "'{}' natif M1 saat ini hanya mendukung teks, ditemukan {}",
+                    "'{}' natif saat ini hanya mendukung teks, ditemukan {}",
                     nama,
                     tipe_target.nama()
                 )));
@@ -2019,7 +2020,7 @@ impl Penghasil {
         if nama == "gabung" {
             if argumen.len() != 2 {
                 return Err(galat(format!(
-                    "'gabung' pada backend natif M1 membutuhkan 2 argumen, diberikan {}",
+                    "'gabung' pada backend natif membutuhkan 2 argumen, diberikan {}",
                     argumen.len()
                 )));
             }
@@ -2027,7 +2028,7 @@ impl Penghasil {
             let daftar_kosong = matches!(&argumen[0], Ekspresi::Daftar(isi) if isi.is_empty());
             if tipe_daftar != Tipe::DaftarTeks && !(tipe_daftar == Tipe::Daftar && daftar_kosong) {
                 return Err(galat(format!(
-                    "'gabung' natif M1 membutuhkan daftar teks, ditemukan {}",
+                    "'gabung' natif membutuhkan daftar teks, ditemukan {}",
                     tipe_daftar.nama()
                 )));
             }
@@ -2060,7 +2061,7 @@ impl Penghasil {
 
         let aritas = *self.fungsi.get(nama).ok_or_else(|| {
             galat(format!(
-                "fungsi '{}' tidak ditemukan; backend natif M1 hanya memanggil fungsi yang dideklarasikan",
+                "fungsi '{}' tidak ditemukan; backend natif hanya memanggil fungsi yang dideklarasikan",
                 nama
             ))
         })?;
@@ -2076,7 +2077,7 @@ impl Penghasil {
 
         if aritas > 6 {
             return Err(galat(format!(
-                "fungsi '{}' memiliki {} parameter; backend natif M1 mendukung maksimal 6",
+                "fungsi '{}' memiliki {} parameter; backend natif mendukung maksimal 6",
                 nama, aritas
             )));
         }
@@ -2155,10 +2156,10 @@ impl Penghasil {
                 Ok(())
             }
             Tipe::Kosong => Err(galat(
-                "nilai kosong tidak bisa diubah menjadi teks pada backend natif M1",
+                "nilai kosong tidak bisa diubah menjadi teks pada backend natif",
             )),
             Tipe::Daftar | Tipe::DaftarTeks => Err(galat(
-                "daftar belum bisa diubah menjadi teks pada backend natif M1",
+                "daftar belum bisa diubah menjadi teks pada backend natif",
             )),
         }
     }
@@ -2229,7 +2230,7 @@ impl Penghasil {
             Tipe::Daftar | Tipe::DaftarTeks => "__svara_potong_daftar",
             lain => {
                 return Err(galat(format!(
-                    "'potong' natif M1 hanya mendukung teks atau daftar, ditemukan {}",
+                    "'potong' natif hanya mendukung teks atau daftar, ditemukan {}",
                     lain.nama()
                 )));
             }
@@ -2285,7 +2286,7 @@ impl Penghasil {
     ) -> Result<Tipe, Galat> {
         if argumen.len() != 1 {
             return Err(galat(format!(
-                "'{}' pada backend natif M1 membutuhkan 1 argumen, diberikan {}",
+                "'{}' pada backend natif membutuhkan 1 argumen, diberikan {}",
                 nama,
                 argumen.len()
             )));
@@ -2400,7 +2401,7 @@ impl Penghasil {
             let tipe = self.kompilasi_ekspresi(elemen, konteks, keluaran)?;
             if !matches!(tipe, Tipe::Bilangan | Tipe::Teks) {
                 return Err(galat(format!(
-                    "daftar natif M1 hanya mendukung elemen bilangan atau teks, ditemukan {}",
+                    "daftar natif hanya mendukung elemen bilangan atau teks, ditemukan {}",
                     tipe.nama()
                 )));
             }
@@ -2408,7 +2409,7 @@ impl Penghasil {
                 None => tipe_elemen = Some(tipe),
                 Some(lama) if lama != tipe => {
                     return Err(galat(
-                        "daftar natif M1 harus homogen; semua elemen harus bilangan atau semua teks",
+                        "daftar natif harus homogen; semua elemen harus bilangan atau semua teks",
                     ));
                 }
                 Some(_) => {}
@@ -2752,7 +2753,7 @@ impl Penghasil {
             Tipe::DaftarTeks => Tipe::Teks,
             lain => {
                 return Err(galat(format!(
-                    "'untuk ... dalam' natif M1 hanya mendukung rentang, teks, atau daftar, ditemukan {}",
+                    "'untuk ... dalam' natif hanya mendukung rentang, teks, atau daftar, ditemukan {}",
                     lain.nama()
                 )));
             }
@@ -4183,14 +4184,14 @@ __svara_bilangan_ke_teks:
 fn bulat_literal(angka: f64) -> Result<i64, Galat> {
     if !angka.is_finite() || angka.fract() != 0.0 {
         return Err(galat(format!(
-            "backend natif M1 hanya mendukung bilangan bulat, ditemukan {}",
+            "backend natif hanya mendukung bilangan bulat, ditemukan {}",
             angka
         )));
     }
 
     if angka.abs() > 9_007_199_254_740_992.0 {
         return Err(galat(format!(
-            "literal {} melebihi batas aman bilangan bulat M1 (2^53)",
+            "literal {} melebihi batas aman bilangan bulat natif (2^53)",
             angka
         )));
     }

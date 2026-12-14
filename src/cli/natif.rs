@@ -95,7 +95,8 @@ fn cetak_bantuan() {
     println!(
         "Penggunaan: svara native <berkas.svr> [opsi]\n\
          \n\
-         Kompilasi subset Svara menjadi biner ELF64 statis x86-64.\n\
+         Kompilasi Svara Core menjadi biner ELF64 statis x86-64.\n\
+         Perakit dan penulis ELF ada di dalam Svara; GNU as/ld tidak dipakai.\n\
          Biner hasil tidak memerlukan interpreter, libc, atau runtime Svara.\n\
          \n\
          Opsi:\n\
@@ -103,14 +104,12 @@ fn cetak_bantuan() {
          \x20 --simpan-asm <jalur>   Simpan assembly x86-64 perantara\n\
          \x20 -h, --help             Tampilkan bantuan ini\n\
          \n\
-         Didukung M1: variabel, aritmetika i64, perbandingan dan logika,\n\
-         jika/selainnya, selama, untuk, untuk ... dalam rentang/daftar, pilih,\n\
-         fungsi, rekursi, cetak, panjang, perbandingan teks, ke_teks,\n\
-         penggabungan teks dengan bilangan/logika, daftar homogen (bilangan\n\
-         atau teks) dengan indeks dan panjang, potong, gabung, iterasi teks,\n\
-         indeks teks/kode_karakter/karakter, pencarian teks, variabel global,\n\
-         serta impor\n\
-         svara:berkas (baca/tulis/tambah/ada).\n\
+         Didukung F2: variabel, tetap, i64/u8/logika/teks, aritmetika dan\n\
+         bitwise/geser, perbandingan, jika/selainnya, selama, untuk, pilih,\n\
+         fungsi dan rekursi, cetak, panjang, ke_teks, daftar homogen, potong,\n\
+         gabung, iterasi teks/daftar, pencarian teks, variabel global, anotasi\n\
+         tipe, pointer/alamat/dereference, struct, array tetap, alok, syscall,\n\
+         baca/tulis/buka/tutup/mmap, serta impor svara:berkas.\n\
          Kamus, closure, serta coba/tangkap belum didukung.\n\
          \n\
          Contoh:\n\

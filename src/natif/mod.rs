@@ -1,27 +1,28 @@
-//! Backend natif x86-64 (milestone M1).
+//! Backend natif x86-64 untuk Svara Core (F2).
 //!
-//! Modul ini menerjemahkan subset integer dari AST Svara menjadi assembly
-//! x86-64, lalu memakai GNU `as` dan `ld` untuk menghasilkan ELF64 statis.
-//! Biner hasil tidak menautkan libc, runtime Svara, atau interpreter.
+//! Modul ini menerjemahkan AST Core menjadi assembly x86-64, merakitnya, lalu
+//! menulis ELF64 statis langsung tanpa GNU binutils. Biner hasil tidak
+//! menautkan libc, runtime Svara, atau interpreter.
 //!
-//! Milestone M1 sengaja kecil dan deterministik:
+//! Backend F2 bersifat statis dan deterministik:
 //!
-//! - nilai `bilangan` adalah `i64`, `logika` direpresentasikan `0`/`1`;
-//! - tanda tangan fungsi (parameter dan tipe kembali) disimpulkan dari
-//!   argumen dan `kembali` (`bilangan`, `logika`, `teks`, `daftar`, atau
-//!   `daftar teks`);
-//! - `cetak` mendukung bilangan, logika, teks, daftar bilangan, dan daftar teks;
-//! - daftar homogen `[...]` (bilangan atau teks) dialokasikan di arena dan
-//!   mendukung indeks (termasuk negatif), `panjang`, `potong`, serta iterasi
-//!   `untuk ... dalam`; teks juga dapat diiterasi per karakter;
+//! - nilai `i64`, `u8`, `bool`, dan `teks`; agregat memakai pointer ke arena;
+//! - anotasi tipe eksplisit (`: i64`, `*T`, `[N]T`) serta struct dengan tata
+//!   letak tetap, literal, akses/ubah bidang, dan auto-deref;
+//! - pointer `&`/`*`, penugasan dereference, dan aritmetika pointer;
+//! - tanda tangan fungsi (parameter dan tipe kembali) dapat disimpulkan dari
+//!   argumen dan `kembali`, atau ditulis eksplisit;
+//! - `cetak` untuk bilangan, logika, teks, daftar bilangan, dan daftar teks;
+//! - daftar homogen `[...]` dan array tetap `[N]T` di arena, dengan indeks,
+//!   `panjang`, `potong`, dan iterasi `untuk ... dalam`;
 //! - teks mendukung indeks karakter, `potong`, `kode_karakter`, `karakter`,
 //!   `gabung(daftar_teks, pemisah)`, `berisi`, `mulai_dengan`,
 //!   `berakhir_dengan`, dan `cari`;
 //! - variabel global level atas dapat dibaca dan diubah dari fungsi;
-//! - `impor "svara:berkas"` menyediakan baca/tulis/tambah/cek berkas lewat
-//!   syscall Linux langsung;
-//! - kontrol alur: `jika`, `selama`, `untuk`, `hentikan`, `lanjut`;
-//! - operator aritmetika, perbandingan, logika, dan `**` bilangan bulat.
+//! - arena umum `alok(ukuran)`, `syscall`, dan `baca`/`tulis`/`buka`/`tutup`/
+//!   `mmap`; `impor "svara:berkas"` memakai syscall Linux langsung;
+//! - kontrol alur dan operator aritmetika, perbandingan, logika, bitwise,
+//!   geser, serta `**` bilangan bulat.
 //!
 //! Fitur dinamis lain seperti kamus, closure, dan `coba`/`tangkap` ditolak
 //! dengan pesan kompilasi yang jelas sampai backend tahap berikutnya siap.
@@ -49,7 +50,7 @@ pub struct OpsiNatif {
 pub struct HasilNatif {
     /// Jalur biner yang dihasilkan.
     pub keluaran: PathBuf,
-    /// Assembly x86-64 yang dipakai untuk membangun biner.
+    /// Assembly x86-64 yang dirakit menjadi biner.
     pub asm: String,
 }
 
