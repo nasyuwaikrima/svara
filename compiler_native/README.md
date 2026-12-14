@@ -1,9 +1,10 @@
 # compiler_native — Kompilator Svara di Svara
 
 Direktori ini disediakan untuk **kompilator self-hosted** yang ditulis
-sepenuhnya di Svara Core. Backend natif M1 sudah ada sejak 0.5.0, tetapi baru
-mendukung subset integer; fitur Core seperti pointer, struct, array, arena, dan
-syscall lengkap belum tersedia. Isinya belum dapat dibangun hari ini.
+sepenuhnya di Svara Core. Backend natif F2 sudah ada dan menyediakan subset
+Core yang dibutuhkan: anotasi tipe, pointer, struct, array tetap, arena umum,
+syscall berkas/`mmap`, dan emitter ELF internal. Isinya belum dapat dibangun
+hari ini karena porting kompilator (F3) belum dimulai.
 
 Status: **kerangka kontrak, belum buildable.**
 

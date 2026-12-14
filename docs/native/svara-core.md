@@ -209,7 +209,7 @@ Aturan wajib untuk build yang dapat direproduksi:
 | Pointer dan alamat | Selesai (native): `&`, `*`, `*p = v`, `&arr[i]`, `&s.field`, aritmetika pointer |
 | Type checker terpisah | Sebagian: inferensi tanda tangan + anotasi eksplisit; ekspresi diperiksa inline |
 | IR | Belum |
-| Codegen x86-64 | Sebagian: M1 ditambah struct/pointer/array tetap, `u8`, bitwise |
+| Codegen x86-64 | Sebagian: subset Core dengan struct/pointer/array tetap, `u8`, bitwise; IR belum |
 | Emitter ELF | Selesai: ELF64 statis internal, tanpa `as`/`ld`, deterministik |
 | Syscall | `syscall`, `baca`, `tulis`, `buka`, `tutup`, `mmap`, `exit` |
 | Arena | Selesai: bump allocator statis 1 MiB dipakai `alok`, teks, daftar, struct, array |

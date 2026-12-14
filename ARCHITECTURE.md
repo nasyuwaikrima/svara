@@ -46,9 +46,11 @@ main.rs
                           └── util
 ```
 
-## Backend Natif (M1)
+## Backend Natif (F2)
 
-Sejak 0.5.0 tersedia pipeline natif terpisah dari evaluator:
+Sejak 0.5.0 tersedia pipeline natif terpisah dari evaluator. F2 menutup
+kebutuhan Svara Core untuk pointer, struct, array tetap, arena, syscall, dan
+emitter ELF internal:
 
 ```text
 sumber .svr
@@ -57,21 +59,26 @@ sumber .svr
 Lexer ──► Parser ──► Vec<Pernyataan>
                           │
                           ▼
-                    natif::codegen  (subset integer)
+                  natif::inferensi  (tipe & tanda tangan)
+                          │
+                          ▼
+                    natif::codegen  (Svara Core)
                           │
                           ▼
                     assembly x86-64
                           │
                           ▼
-                    as + ld ──► ELF64 statis
+              natif::perakit ──► ELF64 statis
 ```
 
-M1 belum memakai IR atau type checker terpisah: pemeriksaan tipe dilakukan
-inline saat codegen, dan AST langsung diterjemahkan ke assembly. Ini keputusan
-sadar untuk milestone pertama; IR dan emitter ELF menyusul di F2.
+F2 belum memakai IR terpisah: AST Core langsung diterjemahkan ke assembly, dan
+pemeriksaan tipe dilakukan oleh inferensi serta codegen secara inline. IR masih
+menjadi target opsional di jalur Rust; emitter ELF internal sudah menjadi
+perakit resmi sehingga `as`/`ld` tidak dibutuhkan.
 
 Interpreter tetap jalur skrip dinamis. Svara Core adalah subset statis yang
-lebih kecil, dengan pointer, array, struct, arena allocator, dan syscall penuh.
+lebih kecil; backend F2 sudah menyediakan pointer, array tetap, struct, arena
+umum, serta syscall berkas dan `mmap` yang dibutuhkan untuk memulai F3.
 Spesifikasi dan gerbang penerimaannya ada di
 [`docs/native/`](docs/native/README.md).
 
@@ -95,7 +102,7 @@ generator.
 | `runtime::lingkungan` | Tumpukan scope berbasis `Rc`, deklarasi, pencarian, mutasi |
 | `runtime::evaluator` | Eksekusi AST, kontrol alur, pemanggilan fungsi, impor, fungsi tingkat tinggi, mode uji |
 | `runtime::bawaan` | Registri fungsi bawaan dan modul `svara:*` |
-| `natif` | Kompilasi subset integer ke assembly x86-64 dan ELF64 statis melalui `as`/`ld` |
+| `natif` | Kompilasi Svara Core ke assembly x86-64, perakitan internal, dan ELF64 statis tanpa `as`/`ld` |
 | `diagnostik` | Galat berposisi, galat kompilasi, dan format cuplikan sumber |
 
 ## Alur Data
@@ -148,15 +155,17 @@ oleh REPL.
   `runtime::nilai` atau `runtime::evaluator`.
 - Setiap fungsi natif menjaga `%rsp` selaras 16 byte sebelum `call` dan
   menyimpan nilai sementara di stack, bukan di register kalang.
-- Biner natif M1 hanya memakai syscall `write` dan `exit`; tidak ada libc,
-  alokator, atau runtime bersama yang ditautkan.
-- Teks dinamis dialokasikan dari arena bump 1 MiB di `.bss`. Arena tidak
-  memiliki `bebas`, sehingga konsumsi memori bertambah monoton selama proses.
-- Nama berkas objek sementara selalu `program.o` di dalam folder unik, dan
-  `ld -s` menghapus tabel simbol. Dengan begitu nama acak atau path build tidak
-  ikut tertanam dan biner tetap deterministik.
-- Konstruksi di luar subset M1 harus ditolak dengan `Galat::kompilasi`, bukan
-  diterjemahkan diam-diam dengan semantik berbeda.
+- Biner natif F2 memakai syscall Linux langsung untuk `write`, `exit`, `read`,
+  `open`, `close`, dan `mmap`; tidak ada libc, alokator, atau runtime bersama
+  yang ditautkan.
+- Teks, daftar, struct, array, dan hasil `alok` dialokasikan dari arena bump
+  1 MiB di `.bss`. Arena tidak memiliki `bebas`, sehingga konsumsi memori
+  bertambah monoton selama proses.
+- Emitter ELF internal menulis header dan segmen tanpa timestamp, path
+  sementara, simbol, atau build ID. Dengan begitu biner tetap deterministik dan
+  tidak membutuhkan `as`, `ld`, atau tabel simbol.
+- Konstruksi di luar subset Core/F2 harus ditolak dengan `Galat::kompilasi`,
+  bukan diterjemahkan diam-diam dengan semantik berbeda.
 - Pembagian atau modulo dengan nol menghentikan biner hasil dengan pesan galat
   dan kode keluar `1`.
 

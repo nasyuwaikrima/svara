@@ -26,7 +26,7 @@ F3 (porting kompilator ke Svara Core) belum dimulai.
 | Koleksi | `Vec`/`HashMap` Rust di kompilator | Vektor/arena yang ditulis di Svara Core (F3) |
 | I/O | Builtin Rust di interpreter; natif F2: syscall langsung | `baca`/`tulis`/`buka`/`tutup`/`mmap` sudah tersedia |
 | Backend | Assembly x86-64 dirakit dan ditulis sebagai ELF64 internal (F2) | Emitter ELF internal sudah ada |
-| ABI | System V AMD64 diterapkan pada M1/F2 | System V AMD64, stack alignment 16 byte |
+| ABI | System V AMD64 diterapkan pada backend natif sejak M1 dan dipertahankan F2 | System V AMD64, stack alignment 16 byte |
 | Bootstrap | Tidak ada | gen1 → gen2 → gen3, hash gen2 == gen3 |
 | Determinisme | Terverifikasi F2: dua kompilasi sumber sama menghasilkan byte identik | Build reproducible, tanpa timestamp/path absolut |
 
