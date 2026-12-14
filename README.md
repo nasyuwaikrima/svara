@@ -1,7 +1,7 @@
 # Svara
 
 **Svara** adalah bahasa pemrograman berbahasa Indonesia dengan interpreter
-dinamis dan backend natif M1 yang ditulis dengan Rust. Fokusnya sederhana:
+dinamis dan backend natif F2 yang ditulis dengan Rust. Fokusnya sederhana:
 sintaks yang enak dibaca, kesalahan yang jelas, dan runtime yang ringan.
 
 ```svara
@@ -20,15 +20,15 @@ Halo, dunia!
 ## Status
 
 - Versi: **0.6.0**
-- Model eksekusi: interpreter tree-walking + backend natif M1 (subset integer)
-- Tipe: dinamis di interpreter; statis terbatas (`bilangan`, `logika`, `teks`)
-  di backend natif
+- Model eksekusi: interpreter tree-walking + backend natif F2
+- Tipe: dinamis di interpreter; statis di backend natif (`i64`, `u8`, `bool`,
+  `teks`, pointer, array tetap, dan struct)
 - Lisensi: MIT
 
-> **Status jujur:** interpreter tetap jalur utama dan paling lengkap. Sejak
-> 0.6.0, `svara native` sudah menghasilkan ELF64 statis untuk subset integer,
-> tetapi masih memakai GNU `as`/`ld` sebagai perakit dan penaut. Svara belum
-> self-hosting. Peta jalannya ada di
+> **Status jujur:** interpreter tetap jalur utama dan paling lengkap.
+> `svara native` sudah menghasilkan ELF64 statis langsung tanpa GNU `as`/`ld`,
+> lengkap dengan pointer, struct, array tetap, arena, dan syscall berkas.
+> Svara belum self-hosting. Peta jalannya ada di
 > [docs/native/README.md](docs/native/README.md).
 
 ## Keunggulan
@@ -42,8 +42,8 @@ Halo, dunia!
 - **Server HTTP bawaan** lewat `svara:http`, cukup satu berkas `.svr`.
 - **Satu biner tanpa dependensi runtime**, dipasang lewat `./install.sh` atau
   `svara install`.
-- **Kompilasi natif M1** untuk subset integer menjadi ELF64 statis tanpa libc,
-  interpreter, atau runtime Svara (`svara native`).
+- **Kompilasi natif F2** menjadi ELF64 statis tanpa libc, interpreter, runtime
+  Svara, atau GNU binutils (`svara native`).
 - **Diagnostik berposisi** dengan cuplikan baris dan penanda kolom.
 
 ## Fitur
@@ -727,7 +727,7 @@ svara <berkas.svr> [arg ...]  Jalankan berkas
 svara run <berkas.svr> [arg ...]  Jalankan berkas dengan argumen eksplisit
 svara eval "<kode>"           Jalankan kode langsung
 svara check <berkas.svr>      Periksa sintaks tanpa menjalankan
-svara native <berkas.svr> [-o <biner>]  Kompilasi ke ELF64 statis (M1)
+svara native <berkas.svr> [-o <biner>]  Kompilasi ke ELF64 statis (F2)
 svara repl                    Mulai REPL
 svara uji [berkas|folder ...] Jalankan blok uji (default: uji.svr, lalu tests/)
 svara init [folder]           Buat kerangka proyek Svara
@@ -830,11 +830,11 @@ src/
       io.rs            output aman broken pipe
       util.rs          validasi argumen
   natif/
-    mod.rs             API kompilasi natif M1
-    tipe.rs            Tipe statis bersama
-    inferensi.rs       Inferensi tanda tangan fungsi (parameter dan kembali)
-    codegen.rs         AST subset integer menjadi assembly x86-64
-    perakit.rs         Pemanggilan as/ld dan pembersihan berkas sementara
+    mod.rs             API kompilasi natif F2
+    tipe.rs            Tipe statis, tata letak struct, dan resolusi anotasi
+    inferensi.rs       Inferensi tanda tangan dan tipe ekspresi Core
+    codegen.rs         AST Core menjadi assembly x86-64
+    perakit.rs         Perakit internal dan penulis ELF64 statis
   cli/
     mod.rs             Dispatch perintah dan bantuan
     berkas.rs          Baca, jalankan, token, dan AST
@@ -880,13 +880,14 @@ cargo fmt --check
 ```
 
 `tests/paritas_natif.rs` menjalankan program yang sama lewat interpreter dan
-biner natif, lalu membandingkan keluarannya. Ini menjaga irisan fitur M1 tetap
+biner natif, lalu membandingkan keluarannya. Ini menjaga irisan fitur Core tetap
 konsisten ketika backend berubah.
 
-## Kompilator Natif (M1)
+## Kompilator Natif (F2)
 
-`svara native` mengompilasi subset integer menjadi assembly x86-64, lalu
-menautkannya menjadi ELF64 statis tanpa libc, interpreter, atau runtime Svara:
+`svara native` mengompilasi Svara Core menjadi assembly x86-64, merakitnya
+sendiri, lalu menulis ELF64 statis tanpa libc, interpreter, runtime Svara, atau
+GNU binutils:
 
 ```bash
 svara native examples/natif.svr -o natif
@@ -894,20 +895,23 @@ svara native examples/natif.svr -o natif
 file natif      # ELF 64-bit LSB executable, x86-64, statically linked
 ```
 
-Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
+Biner hasil memakai syscall Linux langsung untuk `write`, `exit`, `read`,
+`open`, `close`, dan `mmap`; tidak ada interpreter dinamis di dalamnya.
 
-### Yang didukung M1
+### Yang didukung F2
 
-- `variabel` dan `tetap` bertipe `bilangan`, `logika`, atau `teks`.
+- `variabel` dan `tetap` bertipe `i64`, `u8`, `bool`, atau `teks`; anotasi
+  tipe eksplisit `: T`, `*T`, `[N]T`, dan struct juga diterima.
 - Aritmetika `i64`: `+ - * / % **`, negasi, dan pembagian bulat.
 - Perbandingan serta logika `dan`, `atau`, `tidak`.
 - `jika`/`selainnya`, `selama`, `untuk`, `pilih`, `hentikan`, dan `lanjut`.
 - `untuk ... dalam rentang(...)` dengan langkah positif, negatif, atau bawaan,
   serta `untuk ... dalam daftar` (dengan snapshot dan indeks opsional).
-- Fungsi dengan maksimal 6 parameter `bilangan`, `logika`, `teks`, atau
-  `daftar` serta rekursi (System V AMD64); tipe parameter disimpulkan dari
-  argumen dan tipe kembali dari `kembali`.
-- `cetak` untuk bilangan, logika, dan teks.
+- Fungsi dengan maksimal 6 parameter bertipe `i64`/`u8`/`bool`/`teks`, pointer,
+  array tetap, struct, atau daftar, serta rekursi (System V AMD64). Anotasi
+  parameter dan tipe kembali opsional; tanpa anotasi, tipe disimpulkan dari
+  argumen dan `kembali`.
+- `cetak` untuk bilangan, logika, teks, daftar bilangan, dan daftar teks.
 - `panjang(teks)` serta perbandingan teks `==`, `!=`, `<`, `>`, `<=`, `>=`
   (berbasis byte UTF-8).
 - Indeks teks `s[i]` (berbasis karakter, indeks negatif didukung),
@@ -931,21 +935,32 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
   elemen untuk daftar, dengan indeks negatif seperti interpreter.
 - Modul `svara:berkas` untuk `berkas_baca`, `berkas_tulis`, `berkas_tambah`,
   dan `berkas_ada` melalui syscall Linux langsung.
+- Anotasi tipe eksplisit `: i64`, `: u8`, `: bool`, `*T`, dan `[N]T` pada
+  variabel, parameter, dan nilai kembali.
+- `struct` dengan literal, akses dan ubah bidang, struct bersarang, serta
+  auto-deref bidang melalui `*T`.
+- Pointer `&`, dereference `*`, penugasan `*p = v`, `&arr[i]`, `&s.field`, dan
+  aritmetika pointer yang diskalakan menurut ukuran elemen.
+- Array panjang tetap `[N]T`: literal, inisialisasi nol, indeks baca/tulis, dan
+  alamat elemen.
+- `alok(ukuran)` untuk arena umum, `syscall` mentah, serta pembungkus `baca`,
+  `tulis`, `buka`, `tutup`, dan `mmap`.
+- Operator bitwise `&`, `|`, `^`, `~` dan geser logis `<<`, `>>`.
 - `fungsi utama()` sebagai titik masuk; nilai kembaliannya menjadi kode keluar.
 - Biner deterministik: dua kompilasi sumber yang sama menghasilkan byte identik
-  pada mesin dan toolchain yang sama. Simbol dihapus dengan `ld -s` agar nama
-  berkas sementara tidak ikut tertanam.
+  pada mesin yang sama. Emitter internal menulis header dan segmen ELF tanpa
+  timestamp atau path sementara.
 
-### Batasan M1
+### Batasan F2
 
 - Daftar harus homogen: semua elemen `bilangan` atau semua `teks`; daftar
   campuran ditolak. Kamus, closure, `coba`/`tangkap`, modul selain
   `svara:berkas`, dan `untuk ... dalam` selain `rentang(...)`/daftar juga
   ditolak dengan galat kompilasi yang jelas.
-- Parameter fungsi tidak dianotasi; tipenya disimpulkan dari semua titik
-  pemanggilan dan harus konsisten. Nilai kembali juga disimpulkan dan boleh
-  `bilangan`, `logika`, `teks`, `daftar`, atau `daftar teks`. Fungsi yang saling memanggil
-  diselesaikan sampai titik tetap.
+- Anotasi parameter dan nilai kembali bersifat opsional. Tanpa anotasi, tipe
+  disimpulkan dari semua titik pemanggilan dan harus konsisten; nilai kembali
+  boleh `bilangan`, `logika`, `teks`, `daftar`, atau `daftar teks`. Fungsi yang
+  saling memanggil diselesaikan sampai titik tetap.
 - Literal bilangan dibatasi `|x| <= 2^53` agar tepat direpresentasikan `f64`
   di AST.
 - **Semantik angka berbeda dari interpreter.** Interpreter memakai `f64`,
@@ -956,11 +971,15 @@ Biner hasil memakai syscall Linux langsung untuk `write` dan `exit`.
 - Perbandingan lintas tipe (misalnya `1 == benar`) ditolak saat kompilasi.
   Interpreter dinamis menganggap nilai bertipe berbeda tidak sama; Core memilih
   galat tipe agar tidak ada perbandingan yang diam-diam salah.
-- Arena teks berukuran tetap 1 MiB, hanya bertambah, dan tidak memiliki
-  `bebas`. Penggabungan yang melebihi arena menghentikan program dengan kode
-  keluar `1`.
-- `as` dan `ld` masih dibutuhkan saat kompilasi. Emitter ELF langsung adalah
-  target F2.
+- Arena umum berukuran tetap 1 MiB, dipakai bersama teks, daftar, struct,
+  array, dan `alok`. Arena hanya bertambah dan tidak memiliki `bebas`; alokasi
+  yang melebihi kapasitas menghentikan program dengan kode keluar `1`.
+- Indeks array tetap tidak diperiksa batasnya saat runtime; pemanggil wajib
+  memastikan indeks berada di dalam `[0, N)`. Indeks daftar dan teks tetap
+  diperiksa.
+- Emitter ELF menulis satu segmen `PT_LOAD` RWX tanpa section header, simbol,
+  atau informasi debug. Ini cukup untuk biner statis yang dapat diaudit, bukan
+  untuk debugger tingkat sumber.
 
 ### Arah jangka panjang
 
@@ -982,16 +1001,15 @@ Dokumen dan kontrak:
 - [scripts/verifikasi-bootstrap.sh](scripts/verifikasi-bootstrap.sh) —
   pembanding SHA-256 gen2/gen3.
 
-Selama emitter ELF dan bootstrap belum selesai, Rust tetap menjadi kompilator
-seed dan `as`/`ld` tetap menjadi perakit resmi milestone M1.
+F2 sudah selesai: emitter ELF internal menjadi perakit resmi dan biner hasil
+tidak lagi membutuhkan GNU binutils. Rust tetap menjadi kompilator seed sampai
+bootstrap F4 dan arsip F5 selesai.
 
 ## Roadmap
 
 - Span posisi untuk galat runtime
 - Fungsi variadik dan parameter bernama
 - Paket manager dan registry modul
-- Emitter ELF64 langsung tanpa `as`/`ld` (F2)
-- Pointer, array, struct, arena, dan syscall lengkap (F2)
 - Porting kompilator ke Svara Core dan bootstrap gen1/gen2/gen3 (F3–F4)
 - Optimasi bytecode/VM untuk beban kerja besar
 - Routing HTTP deklaratif dan middleware
