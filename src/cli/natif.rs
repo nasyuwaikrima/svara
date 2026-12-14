@@ -105,11 +105,11 @@ fn cetak_bantuan() {
          \x20 -h, --help             Tampilkan bantuan ini\n\
          \n\
          Didukung F2: variabel, tetap, i64/u8/logika/teks, aritmetika dan\n\
-         bitwise/geser, perbandingan, jika/selainnya, selama, untuk, pilih,\n\
-         fungsi dan rekursi, cetak, panjang, ke_teks, daftar homogen, potong,\n\
-         gabung, iterasi teks/daftar, pencarian teks, variabel global, anotasi\n\
-         tipe, pointer/alamat/dereference, struct, array tetap, alok, syscall,\n\
-         baca/tulis/buka/tutup/mmap, serta impor svara:berkas.\n\
+         bitwise/geser, perbandingan, jika/selainnya, selama, untuk, rentang,\n\
+         pilih, fungsi dan rekursi, cetak, panjang, ke_teks, daftar homogen,\n\
+         potong, gabung, iterasi teks/daftar, pencarian teks, variabel global,\n\
+         anotasi tipe, pointer/alamat/dereference, struct, array tetap, alok,\n\
+         syscall, baca/tulis/buka/tutup/mmap, serta impor svara:berkas.\n\
          Kamus, closure, serta coba/tangkap belum didukung.\n\
          \n\
          Contoh:\n\
