@@ -28,12 +28,37 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
   shadowing tetap muncul untuk deklarasi yang menimpa nama aktif.
 - Galat runtime yang jelas untuk posisi potong di luar batas dan kegagalan
   membaca/menulis berkas.
+- Anotasi tipe eksplisit `: i64`, `: u8`, `: bool`, `*T`, dan `[N]T` pada
+  variabel, parameter, serta nilai kembali.
+- `struct` dengan tata letak tetap, literal, akses dan ubah bidang, struct
+  bersarang, serta auto-deref melalui pointer `*T`.
+- Pointer `&` dan dereference `*`, penugasan `*p = v`, `&arr[i]`, `&s.field`,
+  dan aritmetika pointer yang diskalakan menurut ukuran elemen.
+- Array panjang tetap `[N]T`: literal, inisialisasi nol, indeks baca/tulis, dan
+  alamat elemen.
+- Arena umum `alok(ukuran)` yang dipakai bersama teks, daftar, struct, array,
+  dan pointer, ditambah syscall mentah `syscall` serta pembungkus `baca`,
+  `tulis`, `buka`, `tutup`, dan `mmap`.
+- Operator bitwise `&`, `|`, `^`, `~` serta geser logis `<<` dan `>>`.
+- Perakit x86-64 dan penulis ELF64 internal, sehingga `svara native` tidak lagi
+  membutuhkan GNU `as` atau `ld`.
+- Test end-to-end untuk struct, pointer, array tetap, syscall berkas, arena,
+  `mmap`, dan keluaran ELF64 statis.
 
 ### Diubah
 
 - Daftar natif kini homogen per tipe: daftar bilangan atau daftar teks;
   daftar campuran ditolak saat kompilasi.
-- Test bertambah menjadi 47 test natif dan 14 test paritas interpreter/natif.
+- `svara native` menulis header dan segmen ELF langsung tanpa timestamp, path
+  sementara, simbol, atau build ID sehingga hasilnya deterministik.
+- Tanda tangan fungsi dapat memakai anotasi eksplisit; inferensi dari argumen
+  dan `kembali` tetap tersedia untuk kode tanpa anotasi.
+- Test bertambah menjadi 51 test natif dan 14 test paritas interpreter/natif.
+
+### Catatan
+
+- F2 selesai: backend natif menghasilkan ELF64 statis langsung tanpa GNU
+  binutils. Porting kompilator ke Svara Core (F3) belum dimulai.
 
 ## [0.6.0] - 2026-12-07
 
