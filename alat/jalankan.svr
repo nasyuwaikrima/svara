@@ -1451,6 +1451,25 @@ fungsi isi_nama_cetak(b: *u8) -> i64 {
     kembali 5
 }
 
+fungsi isi_nama_array(b: *u8) -> i64 {
+    # "array_literal"
+    *(b + 0) = 97
+    *(b + 1) = 114
+    *(b + 2) = 114
+    *(b + 3) = 97
+    *(b + 4) = 121
+    *(b + 5) = 95
+    *(b + 6) = 108
+    *(b + 7) = 105
+    *(b + 8) = 116
+    *(b + 9) = 101
+    *(b + 10) = 114
+    *(b + 11) = 97
+    *(b + 12) = 108
+    *(b + 13) = 0
+    kembali 13
+}
+
 fungsi isi_nama_indeks(b: *u8) -> i64 {
     # "indeks_penunjuk"
     *(b + 0) = 105
@@ -1624,6 +1643,8 @@ fungsi uji() -> i64 {
     jika uji_satu(nb, pn, 7) != 0 { gagal = gagal + 1 }
     pn = isi_nama_cetak(nb)
     jika uji_satu(nb, pn, 0) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_array(nb)
+    jika uji_satu(nb, pn, 83) != 0 { gagal = gagal + 1 }
     variabel msg: *u8 = petakan(256)
     variabel pos: i64 = isi_pesan_uji_awal(msg)
     pos = tambah_angka(msg, pos, gagal)

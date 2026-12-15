@@ -1403,6 +1403,21 @@ fungsi tipe_ekspresi(k: *Konteks, n: i64) -> *Tipe {
         k.galat = 62
         kembali tipe_i64(k)
     }
+    jika jenis == 40 {
+        variabel jum: i64 = 0
+        variabel q: i64 = (k.node + n).a
+        variabel pertama: i64 = 0
+        selama q != 0 {
+            jika jum == 0 { pertama = (k.node + q).a }
+            jum = jum + 1
+            q = (k.node + q).b
+        }
+        jika jum == 0 {
+            k.galat = 62
+            kembali tipe_array(k, tipe_i64(k), 0)
+        }
+        kembali tipe_array(k, tipe_ekspresi(k, pertama), jum)
+    }
     kembali tipe_i64(k)
 }
 
@@ -1735,6 +1750,50 @@ fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
         (k.relok_teks + k.jumlah_relok_teks).target = (k.node + n).a
         k.jumlah_relok_teks = k.jumlah_relok_teks + 1
         kembali tipe_penunjuk(k, tipe_u8(k))
+    }
+    jika jenis == 40 {
+        # Literal array: data ditempatkan di slot frame berikutnya dan
+        # penunjuknya dikembalikan, sejajar variabel array lokal.
+        jika harapan == ke_penunjuk(0) atau harapan.tag != 6 { k.galat = 77
+ kembali tipe_i64(k) }
+        variabel jum: i64 = 0
+        variabel q: i64 = (k.node + n).a
+        selama q != 0 {
+            jum = jum + 1
+            q = (k.node + q).b
+        }
+        jika jum != harapan.panjang { k.galat = 90
+ kembali tipe_i64(k) }
+        variabel ukuran_elemen: i64 = ukuran_data(harapan.elemen)
+        variabel slot_data: i64 = (ukuran_data(harapan) + 7) / 8
+        jika slot_data == 0 { slot_data = 1 }
+        jika k.slot + slot_data > 512 { k.galat = 87
+ kembali tipe_i64(k) }
+        variabel basis: i64 = 0 - 8 * (k.slot + slot_data)
+        k.slot = k.slot + slot_data
+        lea_rax_rbp(k, basis)
+        push_rax(k)
+        variabel idx: i64 = 0
+        q = (k.node + n).a
+        selama q != 0 {
+            kompilasi_ekspresi(k, (k.node + q).a, harapan.elemen)
+            push_rax(k)
+            emit8(k, 72)
+            emit8(k, 139)
+            emit8(k, 76)
+            emit8(k, 36)
+            emit8(k, 8)
+            emit8(k, 72)
+            emit8(k, 129)
+            emit8(k, 193)
+            emit32(k, idx * ukuran_elemen)
+            pop_rax(k)
+            simpan_nilai(k, harapan.elemen, 0)
+            idx = idx + 1
+            q = (k.node + q).b
+        }
+        pop_rax(k)
+        kembali harapan
     }
     jika jenis == 30 {
         mov_rax_imm(k, (k.node + n).a)
@@ -2244,6 +2303,35 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
         variabel t: *Tipe = ke_penunjuk((k.node + n).c)
         variabel nilai: i64 = (k.node + n).d
         jika (k.node + n).c == 0 { t = tipe_ekspresi(k, nilai) }
+        jika t.tag == 6 dan nilai == 0 {
+            variabel ukuran_elemen: i64 = ukuran_data(t.elemen)
+            variabel slot_data: i64 = (ukuran_data(t) + 7) / 8
+            jika slot_data == 0 { slot_data = 1 }
+            jika k.slot + 1 + slot_data > 512 { k.galat = 87
+ kembali }
+            variabel offset_ptr: i64 = -8 * (k.slot + 1)
+            variabel basis0: i64 = 0 - 8 * (k.slot + 1 + slot_data)
+            lea_rax_rbp(k, basis0)
+            mov_rbp_rax(k, offset_ptr)
+            xor_rax_rax(k)
+            variabel idx0: i64 = 0
+            selama idx0 < t.panjang {
+                emit8(k, 72)
+                emit8(k, 141)
+                emit8(k, 141)
+                emit32(k, basis0 + idx0 * ukuran_elemen)
+                simpan_nilai(k, t.elemen, 0)
+                idx0 = idx0 + 1
+            }
+            k.slot = k.slot + 1 + slot_data
+            variabel s0: *Simbol = k.simbol + k.jumlah_simbol
+            s0.nama = (k.node + n).a
+            s0.panjang_nama = (k.node + n).b
+            s0.tipe = t
+            s0.offset = offset_ptr
+            k.jumlah_simbol = k.jumlah_simbol + 1
+            kembali
+        }
         kompilasi_ekspresi(k, nilai, t)
         jika k.slot >= 512 { k.galat = 87
  kembali }

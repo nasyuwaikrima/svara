@@ -1,0 +1,12 @@
+fungsi jumlah(a: [3]i64) -> i64 {
+    kembali a[0] + a[1] + a[2]
+}
+fungsi utama() -> i64 {
+    variabel a: [3]i64 = [10, 20, 12]
+    variabel b = [1, 2, 3]
+    variabel z: [2]i64
+    z[0] = 5
+    z[1] = 7
+    a[1] += 8
+    kembali a[0] + a[1] + a[2] + jumlah(b) + jumlah([4, 5, 6]) + z[0] + z[1]
+}
