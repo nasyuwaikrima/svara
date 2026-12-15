@@ -1,0 +1,12 @@
+fungsi utama() -> i64 {
+    cetak("teks cetak\n")
+    cetak(12345)
+    cetak(0 - 42)
+    cetak(0)
+    cetak(1000000)
+    variabel b: bool = benar
+    cetak(b)
+    variabel u: u8 = 200
+    cetak(u)
+    kembali 0
+}

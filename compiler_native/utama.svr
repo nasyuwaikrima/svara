@@ -1358,6 +1358,7 @@ fungsi tipe_ekspresi(k: *Konteks, n: i64) -> *Tipe {
         }
         jika h == 2444860497 { kembali tipe_kosong(k) }
         jika h == 776417966 { kembali tipe_penunjuk(k, tipe_u8(k)) }
+        jika h == 3169789895 { kembali tipe_kosong(k) }
         variabel f: i64 = cari_fungsi(k, nama, panjang)
         jika f >= 0 { kembali (k.daftar_fungsi + f).hasil }
         kembali tipe_i64(k)
@@ -1432,6 +1433,10 @@ fungsi patch32(k: *Konteks, posisi: i64, nilai: i64) -> kosong {
     *(k.kode + posisi + 1) = (nilai >> 8) & 255
     *(k.kode + posisi + 2) = (nilai >> 16) & 255
     *(k.kode + posisi + 3) = (nilai >> 24) & 255
+}
+
+fungsi patch8(k: *Konteks, posisi: i64, nilai: i64) -> kosong {
+    *(k.kode + posisi) = nilai
 }
 
 fungsi mov_rax_imm(k: *Konteks, nilai: i64) -> kosong {
@@ -2067,6 +2072,151 @@ fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
             mov_rax_imm(k, 9)
             syscall_instr(k)
             kembali tipe_penunjuk(k, tipe_u8(k))
+        }
+        jika h == 3169789895 {
+            variabel jum: i64 = 0
+            variabel q: i64 = args
+            selama q != 0 {
+                jum = jum + 1
+                q = (k.node + q).b
+            }
+            jika jum != 1 { k.galat = 88
+ kembali tipe_kosong(k) }
+            variabel tt: *Tipe = kompilasi_ekspresi(k, arg0, ke_penunjuk(0))
+            jika tt.tag == 5 dan tt.elemen.tag == 2 {
+                emit8(k, 72)
+                emit8(k, 137)
+                emit8(k, 198)
+                emit8(k, 49)
+                emit8(k, 201)
+                variabel l_loop: i64 = k.panjang_kode
+                emit8(k, 128)
+                emit8(k, 60)
+                emit8(k, 14)
+                emit8(k, 0)
+                emit8(k, 116)
+                variabel p_je: i64 = k.panjang_kode
+                emit8(k, 0)
+                emit8(k, 72)
+                emit8(k, 255)
+                emit8(k, 193)
+                emit8(k, 235)
+                emit8(k, l_loop - (k.panjang_kode + 1))
+                variabel l_done: i64 = k.panjang_kode
+                patch8(k, p_je, l_done - (p_je + 1))
+                emit8(k, 72)
+                emit8(k, 137)
+                emit8(k, 202)
+                emit8(k, 191)
+                emit32(k, 1)
+                emit8(k, 184)
+                emit32(k, 1)
+                syscall_instr(k)
+            } selainnya {
+                emit8(k, 72)
+                emit8(k, 131)
+                emit8(k, 236)
+                emit8(k, 64)
+                emit8(k, 72)
+                emit8(k, 137)
+                emit8(k, 230)
+                emit8(k, 72)
+                emit8(k, 131)
+                emit8(k, 198)
+                emit8(k, 62)
+                emit8(k, 198)
+                emit8(k, 6)
+                emit8(k, 10)
+                emit8(k, 69)
+                emit8(k, 49)
+                emit8(k, 192)
+                test_rax(k)
+                emit8(k, 125)
+                variabel p_jge: i64 = k.panjang_kode
+                emit8(k, 0)
+                neg_rax(k)
+                emit8(k, 73)
+                emit8(k, 199)
+                emit8(k, 192)
+                emit32(k, 1)
+                variabel l_pos: i64 = k.panjang_kode
+                patch8(k, p_jge, l_pos - (p_jge + 1))
+                test_rax(k)
+                emit8(k, 117)
+                variabel p_jne: i64 = k.panjang_kode
+                emit8(k, 0)
+                emit8(k, 72)
+                emit8(k, 255)
+                emit8(k, 206)
+                emit8(k, 198)
+                emit8(k, 6)
+                emit8(k, 48)
+                emit8(k, 235)
+                variabel p_jmp_s: i64 = k.panjang_kode
+                emit8(k, 0)
+                variabel l_loop: i64 = k.panjang_kode
+                test_rax(k)
+                emit8(k, 116)
+                variabel p_je_s: i64 = k.panjang_kode
+                emit8(k, 0)
+                emit8(k, 49)
+                emit8(k, 210)
+                emit8(k, 72)
+                emit8(k, 199)
+                emit8(k, 193)
+                emit32(k, 10)
+                emit8(k, 72)
+                emit8(k, 247)
+                emit8(k, 241)
+                emit8(k, 72)
+                emit8(k, 255)
+                emit8(k, 206)
+                emit8(k, 128)
+                emit8(k, 194)
+                emit8(k, 48)
+                emit8(k, 136)
+                emit8(k, 22)
+                emit8(k, 235)
+                emit8(k, l_loop - (k.panjang_kode + 1))
+                variabel l_sign: i64 = k.panjang_kode
+                patch8(k, p_jne, l_loop - (p_jne + 1))
+                patch8(k, p_jmp_s, l_sign - (p_jmp_s + 1))
+                emit8(k, 77)
+                emit8(k, 133)
+                emit8(k, 192)
+                emit8(k, 116)
+                variabel p_je_len: i64 = k.panjang_kode
+                emit8(k, 0)
+                emit8(k, 72)
+                emit8(k, 255)
+                emit8(k, 206)
+                emit8(k, 198)
+                emit8(k, 6)
+                emit8(k, 45)
+                variabel l_len: i64 = k.panjang_kode
+                patch8(k, p_je_s, l_sign - (p_je_s + 1))
+                patch8(k, p_je_len, l_len - (p_je_len + 1))
+                emit8(k, 72)
+                emit8(k, 137)
+                emit8(k, 226)
+                emit8(k, 72)
+                emit8(k, 131)
+                emit8(k, 194)
+                emit8(k, 63)
+                emit8(k, 72)
+                emit8(k, 41)
+                emit8(k, 242)
+                emit8(k, 191)
+                emit32(k, 1)
+                emit8(k, 184)
+                emit32(k, 1)
+                syscall_instr(k)
+                emit8(k, 72)
+                emit8(k, 131)
+                emit8(k, 196)
+                emit8(k, 64)
+            }
+            kembali tipe_kosong(k)
         }
         variabel f: i64 = cari_fungsi(k, nama, panjang)
         jika f < 0 { k.galat = 76
