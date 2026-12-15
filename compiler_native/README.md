@@ -40,8 +40,9 @@ sumber kebenaran tunggal dan diuji lewat prosedur bootstrap.
 Bangun dan ujinya:
 
 ```bash
-./scripts/bangun-sendiri.sh   # seed -> gen2 -> gen3, verifikasi hash
-./scripts/uji-native.sh       # corpus tests/native/ pada gen2 dan gen3
+./seed/svarac alat/jalankan.svr -o jalankan
+./jalankan bangun   # seed -> gen2 -> gen3, verifikasi hash
+./jalankan uji      # corpus tests/native/ pada gen2 dan gen3
 ```
 
 ---
@@ -84,5 +85,5 @@ Direktori ini dinyatakan selesai ketika:
 4. Corpus di `tests/native/` lulus pada gen2 dan gen3 dengan keluaran
    identik.
 
-Keempatnya sudah terpenuhi dan dijaga oleh `scripts/bangun-sendiri.sh` dan
-`scripts/uji-native.sh`.
+Keempatnya sudah terpenuhi dan dijaga oleh mode `bangun` dan `uji`
+pada `alat/jalankan.svr`.

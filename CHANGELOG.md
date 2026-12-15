@@ -48,9 +48,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
   (lexer, parser, inferensi tipe, code generator x86-64, penulis ELF64):
   seed membangun `gen2`, `gen2` membangun `gen3`, dan hash keduanya identik.
 - Build mandiri tanpa Rust/Cargo: biner seed gen1 diawetkan sebagai
-  `seed/svarac`; `scripts/bangun-sendiri.sh` menjalankan
-  `seed → gen2 → gen3` dan memverifikasi fixpoint, sedangkan
-  `scripts/uji-native.sh` memeriksa corpus `tests/native/` pada gen2/gen3.
+  `seed/svarac`; alat `alat/jalankan.svr` menjalankan
+  `seed → gen2 → gen3` dan memverifikasi fixpoint, serta memeriksa
+  corpus `tests/native/` pada gen2/gen3.
 - Diagnostik jangka-menengah: aritmetika pointer `+`/`-` pada kompilator
   self-hosted kini diskalakan menurut ukuran elemen, dan logika pendek
   `dan`/`atau` berhenti sebelum dereferensi penunjuk nol.
@@ -66,10 +66,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 - Test bertambah menjadi 51 test natif dan 14 test paritas interpreter/natif.
 - **F5 — Rust diarsipkan:** seluruh berkas `.rs`, `Cargo.toml`/`Cargo.lock`,
   dan harness test Rust dihapus dari HEAD (tersimpan di histori Git).
-  `Makefile`, `install.sh`, dan CI kini hanya menjalankan bootstrap seed dan
-  corpus native; tidak ada langkah yang memanggil Cargo.
+  CI kini hanya menjalankan bootstrap seed dan corpus native melalui
+  `alat/jalankan.svr`; tidak ada langkah yang memanggil Cargo, skrip shell,
+  atau Makefile.
 - Test kini berbasis corpus `tests/native/*.svr` plus verifikasi hash
   bootstrap, bukan harness Rust.
+- Seluruh skrip shell dan `Makefile` dihapus; build, uji, pasang, dan
+  hapus kini program Svara `alat/jalankan.svr`, dan CI menegaskan tidak
+  ada berkas `.rs`, `.sh`, atau `Makefile` di repo.
 
 ### Diperbaiki
 

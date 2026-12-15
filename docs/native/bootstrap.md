@@ -44,20 +44,20 @@ mkdir -p build/native
 # 2. gen2 menghasilkan gen3
 ./build/native/svarac-gen2 compiler_native/utama.svr -o build/native/svarac-gen3
 
-# 3. Verifikasi
-./scripts/verifikasi-bootstrap.sh \
-  build/native/svarac-gen2 \
-  build/native/svarac-gen3
+# 3. Verifikasi hash
+sha256sum build/native/svarac-gen2 build/native/svarac-gen3
 ```
 
-Seluruh urutan di atas juga dijalankan oleh satu perintah:
+Seluruh urutan di atas juga dijalankan oleh alat Svara:
 
 ```bash
-./scripts/bangun-sendiri.sh
+./seed/svarac alat/jalankan.svr -o jalankan
+./jalankan bangun
 ```
 
-Script itu memeriksa hash `seed/svarac` terhadap catatan di dalam script
-sebelum kompilasi apa pun. Biner seed adalah `gen1` yang dibangun oleh
+Alat itu memeriksa hash `seed/svarac` terhadap catatan di dalam
+`alat/jalankan.svr` sebelum kompilasi apa pun, lalu membandingkan byte
+`gen2` dan `gen3` secara langsung. Biner seed adalah `gen1` yang dibangun oleh
 kompilator Rust terakhir sesaat sebelum arsip F5; sumber Rust-nya tetap
 tersimpan di histori Git, tetapi tidak ada berkas `.rs` di HEAD dan tidak
 ada langkah build yang memanggil Cargo.
@@ -72,18 +72,20 @@ ada langkah build yang memanggil Cargo.
 sha256sum build/native/svarac-gen2 build/native/svarac-gen3
 ```
 
-Kedua hash harus sama. Script `scripts/verifikasi-bootstrap.sh` melakukan
-pemeriksaan ini dan keluar dengan kode `0` hanya bila identik.
+Kedua hash harus sama. Mode `bangun` pada `alat/jalankan.svr`
+melakukan pemeriksaan yang sama lewat perbandingan byte dan hanya
+mengembalikan kode `0` bila identik.
 
 ### 4.2 Perilaku identik
 
 Hash sama saja tidak cukup. Jalankan corpus uji dengan gen2 dan gen3:
 
 ```bash
-./scripts/uji-native.sh
+./seed/svarac alat/jalankan.svr -o jalankan
+./jalankan uji
 ```
 
-Script itu mengompilasi setiap berkas di `tests/native/` dengan gen2 dan
+Mode `uji` itu mengompilasi setiap berkas di `tests/native/` dengan gen2 dan
 gen3, memeriksa binernya identik byte demi byte, lalu menjalankan keduanya
 dan membandingkan kode keluarnya dengan nilai harap.
 
@@ -142,5 +144,5 @@ F4 dinyatakan selesai hanya jika semua kondisi berikut benar:
 Semua kondisi di atas terpenuhi, dan F5 sudah dijalankan: Rust diarsipkan
 pada commit `refactor!: archive the Rust implementation`. Tidak ada berkas
 `.rs`, `Cargo.toml`, atau langkah Cargo di HEAD; yang tersisa adalah biner
-seed `seed/svarac`, sumber Svara Core di `compiler_native/`, dan skrip
-verifikasi.
+seed `seed/svarac`, sumber Svara Core di `compiler_native/`, alat bootstrap
+di `alat/jalankan.svr`, dan corpus di `tests/native/`.

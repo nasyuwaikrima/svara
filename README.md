@@ -49,8 +49,7 @@ diringkas di bagian Kompilator Self-Hosted di bawah.
 - **Operasi koleksi tingkat tinggi** `peta`, `saring`, `lipat`, dan `panggil`.
 - **JSON, Base64, dan hex bawaan** tanpa dependensi eksternal.
 - **Server HTTP bawaan** lewat `svara:http`, cukup satu berkas `.svr`.
-- **Satu biner tanpa dependensi runtime**, dipasang lewat `./install.sh` atau
-  `svara install`.
+- **Satu biner tanpa dependensi runtime**, dipasang lewat `./jalankan pasang <folder>`.
 - **Kompilasi natif F2** menjadi ELF64 statis tanpa libc, interpreter, runtime
   Svara, atau GNU binutils.
 - **Self-hosting penuh:** kompilator Svara Core mengompilasi dirinya sendiri
@@ -88,7 +87,7 @@ diringkas di bagian Kompilator Self-Hosted di bawah.
 
 HEAD tidak membutuhkan Rust, Cargo, compiler lain, assembler, atau linker.
 Yang dibutuhkan hanya biner seed yang sudah diawetkan di `seed/svarac`
-(ELF64 x86-64 statis) dan skrip shell untuk menjalankan bootstrap.
+(ELF64 x86-64 statis) dan program alat Svara untuk menjalankan bootstrap.
 
 ### Cara cepat
 
@@ -96,38 +95,31 @@ Dari folder repo Svara:
 
 ```bash
 cd ~/svara
-./install.sh
+./seed/svarac alat/jalankan.svr -o jalankan
+./jalankan bangun
+./jalankan pasang ~/.local/bin
 ```
 
-Installer membangun kompilator lewat bootstrap seed
-(`seed/svarac` → `gen2` → `gen3`), memeriksa `sha256(gen2) == sha256(gen3)`,
-lalu memasang `gen2` sebagai `svarac` ke `~/.local/bin/svarac` dan
-menambahkan folder itu ke `PATH` secara idempoten. Tidak perlu sudo untuk
-instalasi per-user.
-
-Opsi lain:
+Alat `jalankan` (program Svara) membangun kompilator lewat bootstrap seed
+(`seed/svarac` → `gen2` → `gen3`), memeriksa hash seed dan
+`sha256(gen2) == sha256(gen3)`, lalu memasang `gen2` sebagai `svarac` ke
+folder tujuan. Tidak perlu sudo untuk instalasi per-user. Tambahkan folder
+tujuan ke `PATH` bila belum, misalnya:
 
 ```bash
-./install.sh --prefix /usr/local     # butuh sudo saat menulis
-./install.sh --prefix ~/bin --no-path
-./install.sh --build                 # bangun ulang paksa dari seed
-./install.sh --uninstall
-./install.sh --help
+export PATH="$HOME/.local/bin:$PATH"
 ```
+
+Hapus pemasangan dengan `./jalankan hapus ~/.local/bin`.
 
 ### Cara manual
 
 ```bash
-./scripts/bangun-sendiri.sh
+./seed/svarac alat/jalankan.svr -o jalankan
+./jalankan bangun
+./jalankan uji
 ./build/native/svarac-gen2 tests/native/fib.svr -o fib
 ./fib; echo $?
-```
-
-Atau lewat Make:
-
-```bash
-make install
-make test
 ```
 
 Pastikan folder tujuan ada di `PATH`. Biner hasil build juga bisa dipakai
@@ -815,15 +807,11 @@ compiler_native/
                        inferensi tipe, codegen x86-64, penulis ELF64)
   README.md            Kontrak dan status kompilator self-hosted
 tests/native/          Corpus Svara Core (dikompilasi gen2/gen3, kode
-                       keluar diperiksa scripts/uji-native.sh)
+                       keluar diperiksa mode uji alat/jalankan.svr)
 examples/              Contoh program Svara Script era interpreter
 docs/native/           Spesifikasi, bootstrap, dan gerbang fase
-scripts/
-  bangun-sendiri.sh    Bootstrap seed -> gen2 -> gen3 + verifikasi hash
-  uji-native.sh        Uji corpus tests/native/ pada gen2 dan gen3
-  verifikasi-bootstrap.sh  Pembanding SHA-256 gen2/gen3
-install.sh             Installer mandiri (build dari seed, pasang svarac, atur PATH)
-Makefile               Target build/install/uninstall/test
+alat/
+  jalankan.svr         Alat bootstrap Svara: bangun, uji, pasang, hapus
 ```
 
 Struktur `src/` (lexer, parser, runtime/evaluator, backend natif, dan CLI
@@ -840,22 +828,22 @@ angka performa lamanya tidak berlaku untuk `svarac`. Kompilator self-hosted
 mengompilasi dirinya sendiri (±80 KB sumber) dalam orde puluhan milidetik:
 
 ```bash
-./scripts/bangun-sendiri.sh
+./seed/svarac alat/jalankan.svr -o jalankan && ./jalankan bangun
 time ./build/native/svarac-gen2 compiler_native/utama.svr -o build/native/svarac-uji
 ```
 
 ## Pengujian
 
 ```bash
-./scripts/bangun-sendiri.sh   # bootstrap + verifikasi sha256(gen2) == sha256(gen3)
-./scripts/uji-native.sh       # corpus tests/native/ pada gen2 dan gen3
-make test                     # sama dengan uji-native.sh
+./seed/svarac alat/jalankan.svr -o jalankan
+./jalankan bangun   # bootstrap + verifikasi sha256(gen2) == sha256(gen3)
+./jalankan uji      # corpus tests/native/ pada gen2 dan gen3
 ```
 
-`scripts/uji-native.sh` mengompilasi setiap program di `tests/native/`
-dengan gen2 dan gen3, memeriksa binernya identik byte demi byte, lalu
-menjalankan keduanya dan membandingkan kode keluar. CI juga menegaskan
-tidak ada berkas `.rs` tersisa di repo.
+Mode `uji` pada `alat/jalankan.svr` mengompilasi setiap program di
+`tests/native/` dengan gen2 dan gen3, memeriksa binernya identik byte demi
+byte, lalu menjalankan keduanya dan membandingkan kode keluar. CI juga
+menegaskan tidak ada berkas `.rs`, `.sh`, atau `Makefile` tersisa di repo.
 
 ## Kompilator Self-Hosted (F3–F5)
 
@@ -979,10 +967,8 @@ Dokumen dan kontrak:
   gen1/gen2/gen3 dan verifikasi hash.
 - [compiler_native/README.md](compiler_native/README.md) — kontrak direktori
   kompilator self-hosted.
-- [scripts/verifikasi-bootstrap.sh](scripts/verifikasi-bootstrap.sh) —
-  pembanding SHA-256 gen2/gen3.
-- [scripts/bangun-sendiri.sh](scripts/bangun-sendiri.sh) — bootstrap penuh
-  dari `seed/svarac` tanpa Rust/Cargo.
+- [alat/jalankan.svr](alat/jalankan.svr) — alat bootstrap Svara (bangun,
+  uji, pasang, hapus) dari `seed/svarac` tanpa Rust/Cargo.
 
 Sumber Rust lama tetap dapat dibaca di histori Git pada rilis 0.6.0 ke
 bawah; ia bukan lagi jalur build.

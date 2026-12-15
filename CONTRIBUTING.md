@@ -11,11 +11,12 @@ Terima kasih sudah tertarik ikut mengembangkan Svara!
 2. Tulis perubahan sekecil dan sefokus mungkin.
 3. Perubahan kompilator hanya masuk lewat `compiler_native/utama.svr`;
    perubahan perilaku program uji masuk sebagai berkas di `tests/native/`
-   (beserta kode keluar harapnya di `scripts/uji-native.sh`).
+   (beserta kode keluar harapnya di dalam `alat/jalankan.svr`).
 4. Jalankan pemeriksaan lokal:
    ```bash
-   ./scripts/bangun-sendiri.sh
-   ./scripts/uji-native.sh
+   ./seed/svarac alat/jalankan.svr -o jalankan
+   ./jalankan bangun
+   ./jalankan uji
    ```
    Keduanya harus lulus dan `sha256(gen2) == sha256(gen3)` harus tetap
    benar. Tidak ada Rust/Cargo di jalur build.
@@ -43,13 +44,13 @@ Contoh scope: `compiler`, `native`, `bootstrap`, `build`, `docs`.
   jangan menambah berkas implementasi berbahasa lain.
 - Pertahankan pesan galat dan dokumentasi dalam bahasa Indonesia.
 - Jaga agar setiap commit tetap bisa dibangun dari seed dan lolos
-  `scripts/uji-native.sh`.
+  mode `uji` pada `alat/jalankan.svr`.
 
 ## Melaporkan Bug
 
 Sertakan:
 
-- hash `gen2`/`gen3` dari `scripts/bangun-sendiri.sh` (atau versi seed di
+- hash `gen2`/`gen3` dari mode `bangun` alat (atau versi seed di
   `seed/svarac`),
 - potongan kode `.svr` yang mereproduksi masalah,
 - perilaku yang diharapkan dan yang terjadi,

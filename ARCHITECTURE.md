@@ -20,7 +20,7 @@ rilis 0.6.0 ke bawah dan hanya menjadi catatan sejarah.
    byte demi byte.
 4. **Seed diawetkan, bukan dibangun ulang.** Titik awal bootstrap adalah
    biner `seed/svarac` yang hash SHA-256-nya dicatat di
-   `scripts/bangun-sendiri.sh`. Fondasi ini kecil dan beku; semua perubahan
+   `alat/jalankan.svr`. Fondasi ini kecil dan beku; semua perubahan
    perilaku masuk lewat `utama.svr`.
 
 ## Peta Komponen
@@ -36,7 +36,7 @@ build/native/svarac-gen2       Kompilator self-hosted generasi 2
    ▼
 build/native/svarac-gen3       Kompilator self-hosted generasi 3
    │
-   └─ sha256(gen2) == sha256(gen3)   (verifikasi-bootstrap.sh)
+   └─ sha256(gen2) == sha256(gen3)   (mode `bangun` pada `alat/jalankan.svr`)
 ```
 
 Komponen di repo:
@@ -45,11 +45,8 @@ Komponen di repo:
 |----------|----------------|
 | `compiler_native/utama.svr` | Lexer, parser, inferensi tipe, code generator x86-64, dan penulis ELF64 — semuanya di Svara Core |
 | `seed/svarac` | Biner seed beku untuk memulai bootstrap tanpa toolchain lain |
-| `scripts/bangun-sendiri.sh` | Memeriksa hash seed, membangun gen2/gen3, memverifikasi fixpoint |
-| `scripts/uji-native.sh` | Mengompilasi corpus `tests/native/` dengan gen2/gen3 dan memeriksa kode keluarnya |
-| `scripts/verifikasi-bootstrap.sh` | Membandingkan SHA-256 dua biner |
+| `alat/jalankan.svr` | Alat bootstrap Svara: verifikasi hash seed (SHA-256), bangun gen2/gen3, uji corpus, pasang/hapus `svarac` |
 | `tests/native/*.svr` | Corpus Svara Core dengan kode keluar harap yang tetap |
-| `install.sh` / `Makefile` | Memasang `gen2` sebagai `svarac`; delegasi ke skrip bootstrap |
 | `docs/native/` | Spesifikasi Core, prosedur bootstrap, dan gerbang fase F0–F5 |
 
 ## Pipeline di Dalam `utama.svr`
@@ -82,7 +79,7 @@ label perulangan yang ditambal setelah blok selesai dikompilasi.
 ## Invariant Penting
 
 - Hash `seed/svarac` harus selalu sama dengan catatan di
-  `scripts/bangun-sendiri.sh`; perubahan seed adalah perubahan fondasi yang
+  `alat/jalankan.svr`; perubahan seed adalah perubahan fondasi yang
   disengaja, bukan pekerjaan rutin.
 - `sha256(gen2) == sha256(gen3)` adalah kontrak yang tidak bisa ditawar.
   Penyebab umumnya: alamat arena tertanam, urutan simbol/HashMap, timestamp,
@@ -104,9 +101,10 @@ label perulangan yang ditambal setelah blok selesai dikompilasi.
 ### Mengubah kompilator
 
 1. Edit `compiler_native/utama.svr`.
-2. Jalankan `./scripts/bangun-sendiri.sh` — seed harus tetap bisa membangun
+2. Kompilasi alatnya dengan `./seed/svarac alat/jalankan.svr -o jalankan`,
+   lalu jalankan `./jalankan bangun` — seed harus tetap bisa membangun
    sumber baru menjadi gen2, dan gen2 harus menghasilkan gen3 yang identik.
-3. Jalankan `./scripts/uji-native.sh`.
+3. Jalankan `./jalankan uji`.
 4. Bila seed menolak sumber baru (fitur Core belum didukung seed), perluas
    dahulu dukungan seed secara eksplisit dan perbarui hash seed secara
    sadar; jangan diam-diam mengganti seed.
@@ -114,7 +112,7 @@ label perulangan yang ditambal setelah blok selesai dikompilasi.
 ### Menambah corpus uji
 
 1. Tambah berkas `tests/native/<nama>.svr` berisi `fungsi utama()`.
-2. Daftarkan nama dan kode keluar harapnya di `scripts/uji-native.sh`.
+2. Daftarkan nama dan kode keluar harapnya di dalam `alat/jalankan.svr` (mode `uji`).
 3. Pastikan program hanya memakai fitur Core yang didukung gen2 dan gen3.
 
 ### Menambah fitur bahasa Core

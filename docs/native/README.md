@@ -15,7 +15,7 @@ F3 memindahkan lexer, parser, inferensi tipe, code generator, dan emitter ELF
 ke Svara Core di `compiler_native/utama.svr`; F4 membuktikan bootstrap
 (`sha256(gen2) == sha256(gen3)`); dan F5 mengarsipkan implementasi Rust.
 Tidak ada berkas `.rs` atau Cargo di HEAD: build utama berjalan dari biner
-seed yang diawetkan di `seed/svarac` lewat `scripts/bangun-sendiri.sh`.
+seed yang diawetkan di `seed/svarac` lewat alat `alat/jalankan.svr`.
 Tabel audit di §1 adalah potret kondisi awal proyek (F0), bukan kondisi HEAD.
 
 ---
