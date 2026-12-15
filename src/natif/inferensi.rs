@@ -40,6 +40,10 @@ struct HasilKembali {
     ada_kembali: bool,
 }
 
+fn tipe_serasi(a: &Tipe, b: &Tipe) -> bool {
+    a.kompatibel_dengan(b) || b.kompatibel_dengan(a)
+}
+
 impl HasilKembali {
     fn catat(&mut self, tipe: Tipe, nama: &str) -> Result<(), Galat> {
         self.ada_kembali = true;
@@ -51,7 +55,7 @@ impl HasilKembali {
         }
         match &self.tipe {
             None => self.tipe = Some(tipe),
-            Some(lama) if lama != &tipe => {
+            Some(lama) if !tipe_serasi(lama, &tipe) => {
                 return Err(galat(format!(
                     "fungsi '{}' mengembalikan {} dan {}; semua 'kembali' harus bertipe sama",
                     nama,
@@ -225,7 +229,7 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HasilInferensi, Galat>
                     .get_mut(*nama)
                     .expect("setiap fungsi sudah terdaftar");
                 match slot {
-                    Some(lama) if *lama != tipe => {
+                    Some(lama) if !tipe_serasi(lama, &tipe) => {
                         return Err(galat(format!(
                             "fungsi '{}' mengembalikan {} dan {}; semua 'kembali' harus bertipe sama",
                             nama,
@@ -271,7 +275,7 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HasilInferensi, Galat>
                     .get_mut(nama_global)
                     .expect("setiap global sudah terdaftar");
                 match slot {
-                    Some(lama) if *lama != tipe => {
+                    Some(lama) if !tipe_serasi(lama, &tipe) => {
                         return Err(galat(format!(
                             "variabel global '{}' memiliki tipe {} dan {}",
                             nama_global,

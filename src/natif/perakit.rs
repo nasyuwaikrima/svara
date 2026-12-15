@@ -853,6 +853,21 @@ impl Perakit {
                 let ukuran_paksa = if mnemonic == "movb" { Some(1) } else { None };
                 self.encode_mov(operand, kode, rex, rel, ukuran_paksa, nomor)
             }
+            "movabs" => {
+                aritas(2)?;
+                let reg = reg_dari(&operand[1])
+                    .ok_or_else(|| self.galat(nomor, "tujuan movabs harus register"))?;
+                let Operand::Segera(nilai) = &operand[0] else {
+                    return Err(self.galat(nomor, "sumber movabs harus immediate"));
+                };
+                rex.w = true;
+                if reg.kode >= 8 {
+                    rex.b = true;
+                }
+                kode.push(0xb8 + reg_kode(reg));
+                kode.extend_from_slice(&nilai.to_le_bytes());
+                Ok(())
+            }
             "movzbl" | "movzbq" => {
                 aritas(2)?;
                 let (sumber, tujuan) = (&operand[0], &operand[1]);

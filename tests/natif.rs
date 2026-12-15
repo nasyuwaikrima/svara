@@ -1022,3 +1022,86 @@ fungsi utama() -> i64 {\n\
     let hasil = jalankan_natif("f3-kosong-perulangan", sumber);
     assert_eq!(hasil.status.code(), Some(19));
 }
+
+#[test]
+fn biner_natif_mendukung_immediate_movabs() {
+    let hasil = jalankan_natif("movabs", "cetak(1099511627776, 4294967296)\n");
+    assert!(
+        hasil.status.success(),
+        "biner movabs gagal: {}",
+        teks(&hasil.stderr)
+    );
+    assert_eq!(teks(&hasil.stdout), "1099511627776 4294967296\n");
+}
+
+#[test]
+fn biner_natif_menskalakan_aritmetika_penunjuk() {
+    let sumber = "\
+struct Pasangan { kiri: i64 kanan: i64 }\n\
+fungsi utama() -> i64 {\n\
+    variabel p: *Pasangan = mmap(0, 4096, 3, 34, -1, 0)\n\
+    variabel q: *Pasangan = p + 1\n\
+    variabel r: *Pasangan = p + 3\n\
+    variabel jarak: i64 = r - q\n\
+    p.kiri = 7\n\
+    p.kanan = 11\n\
+    q.kiri = 13\n\
+    variabel daftar: *i64 = mmap(0, 4096, 3, 34, -1, 0)\n\
+    variabel i: i64 = 0\n\
+    selama i < 5 {\n\
+        *(daftar + i) = i + 1\n\
+        i = i + 1\n\
+    }\n\
+    variabel akhir: *i64 = daftar + 4\n\
+    cetak(p.kiri, p.kanan, q.kiri, jarak, *(akhir - 1))\n\
+    kembali 0\n\
+}\n";
+
+    let hasil = jalankan_natif("f3-aritmetika-penunjuk", sumber);
+    assert!(
+        hasil.status.success(),
+        "biner aritmetika penunjuk gagal: {}",
+        teks(&hasil.stderr)
+    );
+    assert_eq!(teks(&hasil.stdout), "7 11 13 2 4\n");
+}
+
+#[test]
+fn biner_natif_memendekkan_logika_dengan_penunjuk_nol() {
+    let sumber = "\
+fungsi utama() -> i64 {\n\
+    variabel p: *i64 = ke_penunjuk(0)\n\
+    variabel total: i64 = 0\n\
+    jika p == ke_penunjuk(0) atau *p == 9 { total = total + 3 }\n\
+    jika p != ke_penunjuk(0) dan *p == 9 { total = total + 50 }\n\
+    kembali total\n\
+}\n";
+
+    let hasil = jalankan_natif("f3-logika-pendek", sumber);
+    assert_eq!(
+        hasil.status.code(),
+        Some(3),
+        "logika dan/atau harus berhenti sebelum dereferensi penunjuk nol"
+    );
+}
+
+#[test]
+fn biner_natif_menerima_kembali_penunjuk_kompatibel() {
+    let sumber = "\
+struct Titik { x: i64 y: i64 }\n\
+fungsi ambil_titik(aktif: bool, p: *Titik) -> *Titik {\n\
+    jika aktif { kembali p }\n\
+    kembali ke_penunjuk(0)\n\
+}\n\
+fungsi utama() -> i64 {\n\
+    variabel p: *Titik = mmap(0, 16, 3, 34, -1, 0)\n\
+    p.x = 9\n\
+    variabel q: *Titik = ambil_titik(benar, p)\n\
+    variabel r: *Titik = ambil_titik(salah, p)\n\
+    jika r == ke_penunjuk(0) { kembali q.x }\n\
+    kembali 1\n\
+}\n";
+
+    let hasil = jalankan_natif("f3-kembali-penunjuk", sumber);
+    assert_eq!(hasil.status.code(), Some(9));
+}
