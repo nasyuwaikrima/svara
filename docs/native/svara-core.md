@@ -158,8 +158,10 @@ Pustaka inti boleh membungkus syscall menjadi API yang lebih aman, misalnya
 
 ## 7. Pustaka inti wajib
 
-Kompilator self-hosted membutuhkan minimal modul berikut. Semua ditulis di
-Svara Core, bukan Rust.
+Kompilator self-hosted membutuhkan minimal kemampuan berikut. Semuanya sudah
+diwujudkan langsung di dalam `compiler_native/utama.svr` (monolit di atas
+arena `mmap` dan syscall); tabel di bawah adalah rencana pemisahannya menjadi
+modul `std/` setelah driver mendukung banyak berkas.
 
 | Modul | Isi |
 |-------|-----|

@@ -10,23 +10,24 @@ identik secara byte**.
 
 | Nama | Dibuat oleh | Arti |
 |------|-------------|------|
-| `svarac-rust` | Cargo | Kompilator seed dari kode Rust |
-| `gen1` | `svarac-rust` | Kompilator yang lahir dari sumber Svara Core |
+| `seed/svarac` | Arsip F5 | Biner seed gen1 yang diawetkan (dibangun kompilator Rust terakhir sebelum pengarsipan) |
+| `gen1` | `seed/svarac` | Kompilator yang lahir dari sumber Svara Core |
 | `gen2` | `gen1` | Kompilator generasi kedua |
 | `gen3` | `gen2` | Kompilator generasi ketiga |
 
-Sumber yang dikompilasi selalu sama: seluruh isi `compiler_native/`.
+Sumber yang dikompilasi selalu sama: `compiler_native/utama.svr`.
 
 ---
 
 ## 2. Prasyarat
 
-- `svarac-rust` sudah mendukung seluruh fitur Svara Core yang dipakai
-  `compiler_native/`.
-- `compiler_native/` tidak memakai fitur di luar Core.
+- `seed/svarac` sudah mendukung seluruh fitur Svara Core yang dipakai
+  `compiler_native/utama.svr`.
+- `compiler_native/utama.svr` tidak memakai fitur di luar Core.
 - Build sudah deterministik sesuai aturan di
   [svara-core.md](svara-core.md#9-determinisme).
 - Tidak ada path absolut atau timestamp yang masuk ke biner.
+- Tidak ada Rust, Cargo, assembler, atau linker eksternal yang dipanggil.
 
 ---
 
@@ -37,26 +38,29 @@ Sumber yang dikompilasi selalu sama: seluruh isi `compiler_native/`.
 rm -rf build/native
 mkdir -p build/native
 
-# 1. Seed Rust menghasilkan gen1
-cargo run --release -- native compiler_native/utama.svr -o build/native/svarac-gen1
+# 1. Seed yang diawetkan menghasilkan gen2
+./seed/svarac compiler_native/utama.svr -o build/native/svarac-gen2
 
-# 2. gen1 menghasilkan gen2
-./build/native/svarac-gen1 compiler_native/utama.svr -o build/native/svarac-gen2
-
-# 3. gen2 menghasilkan gen3
+# 2. gen2 menghasilkan gen3
 ./build/native/svarac-gen2 compiler_native/utama.svr -o build/native/svarac-gen3
 
-# 4. Verifikasi
+# 3. Verifikasi
 ./scripts/verifikasi-bootstrap.sh \
   build/native/svarac-gen2 \
   build/native/svarac-gen3
 ```
 
-Perintah `native` sudah tersedia sejak 0.5.0 untuk subset integer, tetapi langkah
-bootstrap di atas belum bisa dijalankan penuh: `compiler_native/utama.svr` belum
-ada, dan backend belum mendukung pointer, struct, array, arena, serta syscall
-yang dibutuhkan kompilator. Langkah 1 baru akan berhasil setelah F2 dan F3
-selesai.
+Seluruh urutan di atas juga dijalankan oleh satu perintah:
+
+```bash
+./scripts/bangun-sendiri.sh
+```
+
+Script itu memeriksa hash `seed/svarac` terhadap catatan di dalam script
+sebelum kompilasi apa pun. Biner seed adalah `gen1` yang dibangun oleh
+kompilator Rust terakhir sesaat sebelum arsip F5; sumber Rust-nya tetap
+tersimpan di histori Git, tetapi tidak ada berkas `.rs` di HEAD dan tidak
+ada langkah build yang memanggil Cargo.
 
 ---
 
@@ -76,11 +80,12 @@ pemeriksaan ini dan keluar dengan kode `0` hanya bila identik.
 Hash sama saja tidak cukup. Jalankan corpus uji dengan gen2 dan gen3:
 
 ```bash
-./build/native/svarac-gen2 uji tests/native/
-./build/native/svarac-gen3 uji tests/native/
+./scripts/uji-native.sh
 ```
 
-Bandingkan keluaran dan kode keluar. Keduanya harus sama.
+Script itu mengompilasi setiap berkas di `tests/native/` dengan gen2 dan
+gen3, memeriksa binernya identik byte demi byte, lalu menjalankan keduanya
+dan membandingkan kode keluarnya dengan nilai harap.
 
 ### 4.3 Biner hasil tidak bergantung pada Rust
 
@@ -126,13 +131,16 @@ Tidak boleh ada path build atau nama toolchain Rust yang ikut tertanam.
 
 F4 dinyatakan selesai hanya jika semua kondisi berikut benar:
 
-- [ ] gen1, gen2, dan gen3 dihasilkan tanpa error.
-- [ ] `sha256(gen2) == sha256(gen3)`.
-- [ ] Corpus uji lulus pada gen2 dan gen3 dengan keluaran identik.
-- [ ] `file` menyatakan biner statis x86-64.
-- [ ] `ldd` menyatakan bukan dynamic executable.
-- [ ] Tidak ada string path/toolchain Rust di biner.
-- [ ] Proses build tidak memanggil Cargo setelah gen1 ada.
+- [x] gen1 (seed), gen2, dan gen3 dihasilkan tanpa error.
+- [x] `sha256(gen2) == sha256(gen3)`.
+- [x] Corpus uji lulus pada gen2 dan gen3 dengan keluaran identik.
+- [x] `file` menyatakan biner statis x86-64.
+- [x] `ldd` menyatakan bukan dynamic executable.
+- [x] Tidak ada string path/toolchain Rust di biner.
+- [x] Proses build tidak memanggil Cargo setelah gen1 ada.
 
-Setelah semua terpenuhi, Rust boleh diarsipkan pada F5. Sebelum itu, Rust tetap
-menjadi sumber kebenaran dan alat perbaikan.
+Semua kondisi di atas terpenuhi, dan F5 sudah dijalankan: Rust diarsipkan
+pada commit `refactor!: archive the Rust implementation`. Tidak ada berkas
+`.rs`, `Cargo.toml`, atau langkah Cargo di HEAD; yang tersisa adalah biner
+seed `seed/svarac`, sumber Svara Core di `compiler_native/`, dan skrip
+verifikasi.

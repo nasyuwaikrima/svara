@@ -1,231 +1,125 @@
 # Arsitektur Svara
 
-Dokumen ini menjelaskan pembagian lapisan internal Svara. Tujuannya bukan
-membuat kode sulit dibaca, melainkan menempatkan kompleksitas di tempat yang
-tepat: pengguna bahasa melihat sintaks dan CLI yang sederhana, sementara
-kontributor melihat batas modul yang tegas.
+Dokumen ini menjelaskan arsitektur Svara di HEAD: kompilator Svara Core yang
+**self-hosted dan mandiri**. Tidak ada kode Rust, Cargo, atau bahasa
+implementasi lain di jalur build. Implementasi Rust lama (interpreter
+dinamis, backend natif F2, dan CLI `svara`) diarsipkan di histori Git pada
+rilis 0.6.0 ke bawah dan hanya menjadi catatan sejarah.
 
 ## Prinsip
 
-1. **Front-end tidak tahu runtime.** Lexer, parser, AST, dan token tidak boleh
-   mengimpor evaluator atau pustaka bawaan.
-2. **Runtime tidak tahu CLI.** Evaluator tidak membaca argumen proses atau
-   mencetak bantuan. Semua I/O masuk lewat modul bawaan.
-3. **Satu lapisan, satu tanggung jawab.** Setiap modul punya alasan yang jelas
-   untuk berubah.
-4. **API publik kecil, implementasi dalam.** Pemakai library cukup memakai
-   `Mesin`; kontributor tetap bisa masuk ke lapisan mana pun bila perlu.
+1. **Satu sumber kebenaran.** Seluruh kompilator adalah satu berkas Svara
+   Core, `compiler_native/utama.svr`. Driver saat ini membaca satu unit
+   kompilasi, jadi memecahnya menjadi modul harus menunggu dukungan
+   multi-berkas.
+2. **Tanpa runtime bersama.** Biner hasil adalah ELF64 statis yang hanya
+   memakai syscall Linux langsung (`read`, `write`, `open`, `close`,
+   `mmap`, `exit`). Tidak ada libc, interpreter, atau tabel simbol.
+3. **Deterministik.** Output tidak mengandung timestamp, path absolut, build
+   ID, atau alamat alokasi. Dua generasi terakhir kompilator harus identik
+   byte demi byte.
+4. **Seed diawetkan, bukan dibangun ulang.** Titik awal bootstrap adalah
+   biner `seed/svarac` yang hash SHA-256-nya dicatat di
+   `scripts/bangun-sendiri.sh`. Fondasi ini kecil dan beku; semua perubahan
+   perilaku masuk lewat `utama.svr`.
 
-## Peta Lapisan
+## Peta Komponen
 
 ```text
-main.rs
-  └── cli
-        └── mesin
-              ├── bahasa
-              │     ├── token
-              │     ├── lexer
-              │     ├── ast
-              │     └── parser
-              └── runtime
-                    ├── nilai
-                    ├── fungsi
-                    ├── lingkungan
-                    ├── evaluator
-                    └── bawaan
-                          ├── inti
-                          ├── koleksi
-                          ├── teks
-                          ├── matematika
-                          ├── json
-                          ├── kode
-                          ├── sistem
-                          ├── berkas
-                          ├── http
-                          ├── io
-                          └── util
+seed/svarac                    Biner seed gen1 (diawetkan, get-only)
+   │
+   │  mengompilasi compiler_native/utama.svr
+   ▼
+build/native/svarac-gen2       Kompilator self-hosted generasi 2
+   │
+   │  mengompilasi compiler_native/utama.svr
+   ▼
+build/native/svarac-gen3       Kompilator self-hosted generasi 3
+   │
+   └─ sha256(gen2) == sha256(gen3)   (verifikasi-bootstrap.sh)
 ```
 
-## Backend Natif (F2)
+Komponen di repo:
 
-Sejak 0.5.0 tersedia pipeline natif terpisah dari evaluator. F2 menutup
-kebutuhan Svara Core untuk pointer, struct, array tetap, arena, syscall, dan
-emitter ELF internal:
+| Komponen | Tanggung jawab |
+|----------|----------------|
+| `compiler_native/utama.svr` | Lexer, parser, inferensi tipe, code generator x86-64, dan penulis ELF64 — semuanya di Svara Core |
+| `seed/svarac` | Biner seed beku untuk memulai bootstrap tanpa toolchain lain |
+| `scripts/bangun-sendiri.sh` | Memeriksa hash seed, membangun gen2/gen3, memverifikasi fixpoint |
+| `scripts/uji-native.sh` | Mengompilasi corpus `tests/native/` dengan gen2/gen3 dan memeriksa kode keluarnya |
+| `scripts/verifikasi-bootstrap.sh` | Membandingkan SHA-256 dua biner |
+| `tests/native/*.svr` | Corpus Svara Core dengan kode keluar harap yang tetap |
+| `install.sh` / `Makefile` | Memasang `gen2` sebagai `svarac`; delegasi ke skrip bootstrap |
+| `docs/native/` | Spesifikasi Core, prosedur bootstrap, dan gerbang fase F0–F5 |
+
+## Pipeline di Dalam `utama.svr`
+
+Semua tahap berbagi satu konteks (`struct Konteks`) yang areanya dialokasikan
+dengan `mmap`:
 
 ```text
-sumber .svr
+berkas sumber (.svr)
    │
    ▼
-Lexer ──► Parser ──► Vec<Pernyataan>
-                          │
-                          ▼
-                  natif::inferensi  (tipe & tanda tangan)
-                          │
-                          ▼
-                    natif::codegen  (Svara Core)
-                          │
-                          ▼
-                    assembly x86-64
-                          │
-                          ▼
-              natif::perakit ──► ELF64 statis
+lekser ──► token[] ──► parser ──► node[] (AST arena)
+                                  │
+                    inferensi tipe (tipe_ekspresi, forward refs)
+                                  │
+                                  ▼
+                    codegen x86-64 ──► byte kode + relokasi
+                                  │
+                                  ▼
+                    penulis ELF64 ──► biner statis (satu PT_LOAD)
 ```
 
-F2 belum memakai IR terpisah: AST Core langsung diterjemahkan ke assembly, dan
-pemeriksaan tipe dilakukan oleh inferensi serta codegen secara inline. IR masih
-menjadi target opsional di jalur Rust; emitter ELF internal sudah menjadi
-perakit resmi sehingga `as`/`ld` tidak dibutuhkan.
-
-Interpreter tetap jalur skrip dinamis. Svara Core adalah subset statis yang
-lebih kecil; backend F2 sudah menyediakan pointer, array tetap, struct, arena
-umum, serta syscall berkas dan `mmap` yang dibutuhkan untuk memulai F3.
-Spesifikasi dan gerbang penerimaannya ada di
-[`docs/native/`](docs/native/README.md).
-
-Aturan penting: `natif` hanya bergantung pada `bahasa::ast`, `diagnostik`, dan
-`mesin` (untuk parsing), bukan pada `runtime::nilai`, `runtime::evaluator`,
-atau `Rc<RefCell<...>>`. Sebaliknya, evaluator tidak boleh bergantung pada code
-generator.
-
-## Tanggung Jawab Modul
-
-| Modul | Tanggung jawab |
-|-------|----------------|
-| `cli` | Parsing argumen, mode berkas/stdin/REPL, `eval`, `check`, `run`, `native`, `init`, `uji`, `install`, dan diagnostik |
-| `mesin` | Fasad pipeline: tokenisasi, parsing, eksekusi, state persisten, argumen program, mode uji |
-| `bahasa::token` | Enum token dan posisi baris/kolom |
-| `bahasa::lexer` | Sumber teks menjadi token |
-| `bahasa::ast` | Bentuk pohon sintaks |
-| `bahasa::parser` | Token menjadi AST dengan recursive descent |
-| `runtime::nilai` | Representasi nilai, indeks, koleksi, fungsi, dan representasi teks |
-| `runtime::fungsi` | Definisi fungsi, parameter (termasuk nilai bawaan), blok, dan lingkungan tangkapan closure |
-| `runtime::lingkungan` | Tumpukan scope berbasis `Rc`, deklarasi, pencarian, mutasi |
-| `runtime::evaluator` | Eksekusi AST, kontrol alur, pemanggilan fungsi, impor, fungsi tingkat tinggi, mode uji |
-| `runtime::bawaan` | Registri fungsi bawaan dan modul `svara:*` |
-| `natif` | Kompilasi Svara Core ke assembly x86-64, perakitan internal, dan ELF64 statis tanpa `as`/`ld` |
-| `diagnostik` | Galat berposisi, galat kompilasi, dan format cuplikan sumber |
-
-## Alur Data
-
-```text
-sumber .svr
-   │
-   ▼
-Lexer ──► Vec<Token> ──► Parser ──► Vec<Pernyataan>
-                                        │
-                                        ▼
-                                   Evaluator
-                                   │       │
-                                   ▼       ▼
-                              Lingkungan  Bawaan
-```
-
-`Mesin` memegang satu `Evaluator`, sehingga pemanggilan `jalankan` berikutnya
-masih melihat variabel dan fungsi dari pemanggilan sebelumnya. Ini yang dipakai
-oleh REPL.
+Code generator menerjemahkan AST langsung ke byte mesin x86-64 (tanpa IR
+terpisah) dan memakai konvensi System V AMD64 yang sama dengan backend F2:
+nilai sementara di stack, `%rsp` selaras 16 byte sebelum `call`, dan
+aritmetika pointer yang diskalakan menurut ukuran elemen. Logika `dan`/
+`atau` dievaluasi short-circuit, dan `untuk`/`lanjut`/`hentikan` memakai
+label perulangan yang ditambal setelah blok selesai dikompilasi.
 
 ## Invariant Penting
 
-- Scope global tidak pernah dibuang; `Lingkungan::buang_scope` menjaga invariant
-  ini.
-- Setiap scope dibungkus `Rc<RefCell<...>>`. Salinan `Lingkungan` berbagi scope,
-  sehingga closure menangkap variabel secara leksikal dan melihat mutasinya.
-- Pemanggilan fungsi menyimpan lingkungan pemanggil, memasang lingkungan
-  tangkapan fungsi plus scope parameter, lalu memulihkan lingkungan pemanggil
-  bahkan ketika terjadi galat.
-- Konstanta hanya bisa diperiksa saat mutasi, sehingga `Lingkungan::ubah`
-  adalah satu-satunya pintu perubahan nilai.
-- `panggil_bawaan` mengembalikan `Ok(None)` untuk nama yang tidak dikenal;
-  evaluator lalu mencoba modul dan fungsi pengguna.
-- Fungsi tingkat tinggi yang butuh memanggil kembali nilai Svara ditangani di
-  `Evaluator::panggil_khusus` sebelum registri bawaan, karena hanya evaluator
-  yang bisa mengeksekusi `Nilai::Fungsi`.
-- Argumen baris perintah disimpan di evaluator dan hanya dibaca lewat builtin
-  `argumen()`; runtime tidak pernah menyentuh `std::env::args` secara langsung.
-- Parser mengizinkan baris baru di dalam `[...]`, `{...}`, dan daftar argumen
-  `(...)`, termasuk trailing comma, tanpa mengubah aturan akhir pernyataan.
-- Modul `svara:*` diaktifkan lewat `modul_aktif`; impor berkas pengguna dicatat
-  di `berkas_dimuat` agar tidak dieksekusi dua kali.
-- Blok `uji` dilewati pada eksekusi normal dan hanya dijalankan oleh
-  `Evaluator::jalankan_uji`. Kegagalan satu uji dicatat tanpa menghentikan uji
-  berikutnya.
-- Koleksi bersiklus dibatasi saat representasi dan penyalinan untuk mencegah
-  rekursi tak terbatas.
-- Backend natif hanya menerima AST dari `bahasa::ast`; ia tidak boleh menyentuh
-  `runtime::nilai` atau `runtime::evaluator`.
-- Setiap fungsi natif menjaga `%rsp` selaras 16 byte sebelum `call` dan
-  menyimpan nilai sementara di stack, bukan di register kalang.
-- Biner natif F2 memakai syscall Linux langsung untuk `write`, `exit`, `read`,
-  `open`, `close`, dan `mmap`; tidak ada libc, alokator, atau runtime bersama
-  yang ditautkan.
-- Teks, daftar, struct, array, dan hasil `alok` dialokasikan dari arena bump
-  1 MiB di `.bss`. Arena tidak memiliki `bebas`, sehingga konsumsi memori
-  bertambah monoton selama proses.
-- Emitter ELF internal menulis header dan segmen tanpa timestamp, path
-  sementara, simbol, atau build ID. Dengan begitu biner tetap deterministik dan
-  tidak membutuhkan `as`, `ld`, atau tabel simbol.
-- Konstruksi di luar subset Core/F2 harus ditolak dengan `Galat::kompilasi`,
-  bukan diterjemahkan diam-diam dengan semantik berbeda.
-- Pembagian atau modulo dengan nol menghentikan biner hasil dengan pesan galat
-  dan kode keluar `1`.
-
-## Fungsi dan Closure
-
-Deklarasi `fungsi` tidak lagi hanya mendaftarkan nama di tabel global. Evaluator
-membuat `Nilai::Fungsi` yang menyimpan parameter, blok, dan salinan
-`Lingkungan` saat deklarasi. Karena scope memakai `Rc`, salinan itu berbagi isi
-dengan lingkungan asal.
-
-Saat fungsi dipanggil:
-
-1. Lingkungan pemanggil disimpan sementara.
-2. Lingkungan tangkapan fungsi dipasang, lalu scope parameter didorong.
-3. Blok fungsi dieksekusi.
-4. Lingkungan pemanggil dipulihkan, termasuk bila eksekusi menghasilkan galat.
-
-Fungsi anonim memakai jalur yang sama dengan `nama: None`. Pemanggilan seperti
-`f(1)` mencari `Nilai::Fungsi` pada variabel lebih dulu, baru mencoba fungsi
-khusus (`panggil`, `peta`, `saring`, `lipat`), pustaka bawaan, dan modul.
-
-## Mode Uji
-
-`Pernyataan::Uji` adalah node AST tersendiri. `Evaluator::jalankan_uji`
-menjalankan pernyataan persiapan seperti biasa, lalu mengeksekusi setiap blok
-uji dalam scope sendiri. Assertion `tegaskan` sengaja memakai jalur galat
-runtime yang sama dengan `lempar`, sehingga `coba`/`tangkap` di dalam uji tetap
-bekerja.
+- Hash `seed/svarac` harus selalu sama dengan catatan di
+  `scripts/bangun-sendiri.sh`; perubahan seed adalah perubahan fondasi yang
+  disengaja, bukan pekerjaan rutin.
+- `sha256(gen2) == sha256(gen3)` adalah kontrak yang tidak bisa ditawar.
+  Penyebab umumnya: alamat arena tertanam, urutan simbol/HashMap, timestamp,
+  atau path absolut masuk ke output.
+- Pointer hasil `mmap`/arena adalah alamat proses. Nilai seperti itu tidak
+  boleh pernah ditulis ke biner hasil kompilasi.
+- Emitter ELF menulis satu segmen `PT_LOAD` tanpa section header, simbol,
+  debug info, atau build ID.
+- Cakupan yang dijamin HEAD adalah Svara Core yang dipakai `utama.svr` dan
+  corpus `tests/native/`. Fitur dinamis interpreter lama (string, daftar,
+  kamus, closure, modul `svara:*`) tidak dikompilasi oleh `svarac` saat ini
+  dan ditolak secara eksplisit, bukan diterjemahkan diam-diam.
+- Corpus uji adalah program `fungsi utama() -> i64` tanpa `cetak`: kebenaran
+  mereka dinyatakan lewat kode keluar, supaya bisa diperiksa oleh gen2 dan
+  gen3 dengan cara yang sama.
 
 ## Resep Ekstensi
 
-### Menambah kata kunci
+### Mengubah kompilator
 
-1. Tambah varian di `bahasa::token::JenisToken`.
-2. Petakan kata di `bahasa::lexer`.
-3. Tambah cabang parsing di `bahasa::parser`.
-4. Tambah varian AST bila perlu.
-5. Tangani di `runtime::evaluator`.
-6. Tambah tes integrasi.
+1. Edit `compiler_native/utama.svr`.
+2. Jalankan `./scripts/bangun-sendiri.sh` — seed harus tetap bisa membangun
+   sumber baru menjadi gen2, dan gen2 harus menghasilkan gen3 yang identik.
+3. Jalankan `./scripts/uji-native.sh`.
+4. Bila seed menolak sumber baru (fitur Core belum didukung seed), perluas
+   dahulu dukungan seed secara eksplisit dan perbarui hash seed secara
+   sadar; jangan diam-diam mengganti seed.
 
-### Menambah fungsi bawaan
+### Menambah corpus uji
 
-1. Pilih modul yang sesuai di `runtime::bawaan`.
-2. Tambah arm di `panggil` modul tersebut.
-3. Bila perlu, tambah helper di `util`.
-4. Daftarkan modul baru di array registri `mod.rs` bila membuat berkas baru.
-5. Bila fungsi perlu memanggil kembali nilai Svara (fungsi tingkat tinggi),
-   tangani di `Evaluator::panggil_khusus`, bukan di registri bawaan.
-6. Tambah tes dan dokumentasi tabel bawaan.
+1. Tambah berkas `tests/native/<nama>.svr` berisi `fungsi utama()`.
+2. Daftarkan nama dan kode keluar harapnya di `scripts/uji-native.sh`.
+3. Pastikan program hanya memakai fitur Core yang didukung gen2 dan gen3.
 
-### Menambah modul `svara:*`
+### Menambah fitur bahasa Core
 
-1. Tambah penangan di `runtime::bawaan`.
-2. Daftarkan nama modul di cabang `Pernyataan::Impor` pada evaluator.
-3. Dokumentasikan di README.
-
-## Catatan Gaya
-
-Kode internal memang berlapis dan kadang terasa "berat" dibanding skrip
-sederhana. Itu disengaja: batas lapisan membuat perubahan parser tidak merusak
-runtime, dan perubahan pustaka bawaan tidak menyentuh CLI. Yang tidak boleh
-dilakukan adalah menyamarkan kode dengan nama cryptic atau logika tersembunyi
-tanpa alasan—kompleksitas harus bisa dilacak.
+Fitur baru harus bisa diekspresikan dan diuji di dalam `utama.svr` itu
+sendiri, lulus bootstrap, dan didokumentasikan di
+[`docs/native/svara-core.md`](docs/native/svara-core.md). Spesifikasi
+mendahului implementasi, bukan sebaliknya.

@@ -1,12 +1,19 @@
 # compiler_native — Kompilator Svara di Svara
 
-Direktori ini disediakan untuk **kompilator self-hosted** yang ditulis
-sepenuhnya di Svara Core. Backend natif F2 sudah ada dan menyediakan subset
-Core yang dibutuhkan: anotasi tipe, pointer, struct, array tetap, arena umum,
-syscall berkas/`mmap`, dan emitter ELF internal. Isinya belum dapat dibangun
-hari ini karena porting kompilator (F3) belum dimulai.
+Direktori ini berisi **kompilator self-hosted** yang ditulis sepenuhnya di
+Svara Core. Kompilator ini membaca satu berkas sumber `.svr`, lalu menulis
+biner ELF64 x86-64 statis secara langsung lewat syscall. Tidak ada libc,
+interpreter, runtime bersama, assembler eksternal, Rust, atau Cargo yang
+terlibat.
 
-Status: **kerangka kontrak, belum buildable.**
+Status: **selesai dan dapat dibangun sendiri (F3–F5).** Biner seed di
+`../seed/svarac` mengompilasi `utama.svr` menjadi `gen2`, lalu `gen2`
+mengompilasi `utama.svr` lagi menjadi `gen3` dengan hash identik:
+
+```text
+sha256(gen2) == sha256(gen3)
+14faf877deb2a4573369cf2a61753688d1d7bc14e1d56a11b098483d125545dc
+```
 
 Lihat:
 
@@ -16,61 +23,54 @@ Lihat:
 
 ---
 
-## Aturan direktori ini
-
-1. Hanya memakai fitur yang tercantum di `svara-core.md`.
-2. Tidak boleh mengimpor modul Rust atau `svara:*` yang bergantung pada runtime
-   Rust.
-3. Semua struktur data (vektor, map, string builder) dibangun di `std/`.
-4. Tidak ada closures, `kamus` dinamis, atau exception.
-5. Output harus deterministik.
-6. Setiap modul harus punya test yang bisa dijalankan oleh `svarac` hasil
-   bootstrap.
-
-Pelanggaran aturan ini membuat bootstrap gagal, meskipun program berjalan di
-interpreter.
-
----
-
-## Rencana tata letak
+## Isi direktori
 
 ```text
 compiler_native/
-  utama.svr          Titik masuk: baca argumen, panggil driver
-  lexer.svr          Sumber -> token
-  token.svr          Definisi tag token
-  ast.svr            Node AST berbasis arena
-  parser.svr         Token -> AST
-  tipe.svr           Representasi tipe
-  typecheck.svr      Pemeriksaan tipe
-  ir.svr             Instruksi IR
-  codegen.svr        IR -> assembly/x86-64
-  elf.svr            Emitter ELF64
-  driver.svr         Orkestrasi file input/output
-  std/
-    memori.svr       Arena, alignment, copy
-    teks.svr         String dan builder
-    vektor.svr       Vektor dinamis
-    map.svr          Map deterministik
-    berkas.svr       I/O file
-    format.svr       Integer/hex ke teks
-    proses.svr       exit, argumen, error
+  utama.svr          Seluruh kompilator: lexer, parser, inferensi tipe,
+                     code generator x86-64, dan penulis ELF64
+  README.md          Dokumen ini
 ```
 
-File-file tersebut sengaja belum dibuat agar tidak ada kode setengah jadi yang
-memberi kesan fitur sudah tersedia. File pertama akan dibuat pada F3 setelah
-backend Rust F1/F2 lulus gate.
+Kompilator masih berupa satu berkas monolit karena driver saat ini hanya
+membaca satu unit kompilasi. Memecahnya menjadi beberapa modul menanti
+dukungan multi-berkas pada driver; sampai saat itu, `utama.svr` adalah
+sumber kebenaran tunggal dan diuji lewat prosedur bootstrap.
+
+Bangun dan ujinya:
+
+```bash
+./scripts/bangun-sendiri.sh   # seed -> gen2 -> gen3, verifikasi hash
+./scripts/uji-native.sh       # corpus tests/native/ pada gen2 dan gen3
+```
 
 ---
 
-## Target antarmuka driver
+## Aturan direktori ini
+
+1. Hanya memakai fitur yang tercantum di `svara-core.md`.
+2. Tidak boleh mengimpor modul yang bergantung pada runtime lama; tidak ada
+   implementasi dengan bahasa lain yang boleh masuk ke jalur build.
+3. Semua struktur data dibangun langsung di atas arena `mmap` dan syscall.
+4. Tidak ada closures, `kamus` dinamis, atau exception.
+5. Output harus deterministik: tanpa timestamp, path absolut, atau alamat
+   alokasi yang tertanam.
+6. Setiap perubahan harus menjaga `sha256(gen2) == sha256(gen3)` dan corpus
+   di `tests/native/` harus tetap lulus pada gen2 dan gen3.
+
+Pelanggaran aturan ini membuat bootstrap gagal, meskipun program berjalan di
+interpreter lama.
+
+---
+
+## Antarmuka driver
 
 ```text
 svarac <input.svr> -o <output>
 ```
 
-Untuk bootstrap, satu unit kompilasi sudah cukup. Dukungan banyak file dan
-modul ditambahkan setelah gen2 == gen3.
+Satu unit kompilasi sudah cukup untuk bootstrap. Dukungan banyak file dan
+modul ditambahkan setelah pemisahan modul pasca-bootstrap.
 
 ---
 
@@ -78,10 +78,11 @@ modul ditambahkan setelah gen2 == gen3.
 
 Direktori ini dinyatakan selesai ketika:
 
-1. `svarac-rust` dapat mengompilasi `utama.svr` menjadi `gen1`.
-2. `gen1` dapat mengompilasi direktori ini menjadi `gen2`.
-3. `gen2` dapat mengompilasi direktori ini menjadi `gen3`.
-4. `sha256(gen2) == sha256(gen3)`.
-5. Corpus uji lulus pada gen2 dan gen3.
+1. `seed/svarac` dapat mengompilasi `utama.svr` menjadi `gen2`.
+2. `gen2` dapat mengompilasi `utama.svr` menjadi `gen3`.
+3. `sha256(gen2) == sha256(gen3)`.
+4. Corpus di `tests/native/` lulus pada gen2 dan gen3 dengan keluaran
+   identik.
 
-Selama salah satu belum benar, kompilator utama tetap berada di Rust.
+Keempatnya sudah terpenuhi dan dijaga oleh `scripts/bangun-sendiri.sh` dan
+`scripts/uji-native.sh`.

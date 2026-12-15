@@ -52,7 +52,9 @@ interpreter:
 
 **Kesimpulan:** F2 melengkapi blocker F1. Pointer, array tetap, struct, arena
 umum, syscall berkas/`mmap`, dan emitter ELF internal sudah tersedia, sehingga
-porting F3 dapat dimulai. Kompilator utama tetap di Rust sampai F3–F5 selesai.
+porting F3 dimulai. F3–F5 kini selesai: kompilator utama ditulis di Svara Core
+(`compiler_native/utama.svr`), bootstrap terbukti deterministik, dan Rust
+diarsipkan di histori Git (biner seed gen1 diawetkan sebagai `seed/svarac`).
 
 ---
 
@@ -63,14 +65,15 @@ porting F3 dapat dimulai. Kompilator utama tetap di Rust sampai F3–F5 selesai.
 2. Type annotation + typed AST               [selesai F2]
 3. IR + codegen integer subset               [codegen selesai F1/F2; IR belum]
 4. Pointer/array/struct/arena/syscall        [selesai F2]
-5. Porting lexer/parser/typechecker/codegen  [F3, berikutnya]
-6. Bootstrap gen1/gen2/gen3                  [F4]
-7. Arsip Rust                                [F5]
+5. Porting lexer/parser/typechecker/codegen  [F3, selesai]
+6. Bootstrap gen1/gen2/gen3                  [F4, selesai]
+7. Arsip Rust                                [F5, selesai]
 ```
 
 Tidak ada langkah yang boleh dilompati. Khususnya, porting (5) tidak boleh
-dimulai sebelum (3) dan (4) lulus; keduanya sudah lulus pada F2, dengan IR
-masih menjadi pekerjaan opsional di jalur Rust.
+dimulai sebelum (3) dan (4) lulus; keduanya sudah lulus pada F2. IR terpisah
+tidak pernah dibangun: kompilator self-hosted menerjemahkan AST langsung ke
+x86-64, dan jalur Rust untuk IR berakhir bersama pengarsipan F5.
 
 ---
 

@@ -1,8 +1,11 @@
 # Svara
 
-**Svara** adalah bahasa pemrograman berbahasa Indonesia dengan interpreter
-dinamis dan backend natif F2 yang ditulis dengan Rust. Fokusnya sederhana:
-sintaks yang enak dibaca, kesalahan yang jelas, dan runtime yang ringan.
+**Svara** adalah bahasa pemrograman berbahasa Indonesia. Repositori ini kini
+**mandiri**: tidak ada kode Rust, Cargo, atau bahasa implementasi lain di
+HEAD. Kompilator Svara Core ditulis di Svara sendiri
+(`compiler_native/utama.svr`) dan membangun dirinya sendiri dari biner seed
+yang diawetkan di `seed/svarac`. Fokusnya sederhana: sintaks yang enak
+dibaca, kesalahan yang jelas, dan runtime yang ringan.
 
 ```svara
 fungsi sapa(nama) {
@@ -13,25 +16,31 @@ cetak(sapa("dunia"))
 ```
 
 ```bash
-$ svara contoh.svr
+$ svara contoh.svr   # interpreter arsip 0.6.0 (histori Git)
 Halo, dunia!
 ```
 
 ## Status
 
-- Versi: **0.6.0**
-- Model eksekusi: interpreter tree-walking + backend natif F2
-- Tipe: dinamis di interpreter; statis di backend natif (`i64`, `u8`, `bool`,
-  `teks`, pointer, array tetap, dan struct)
+- Versi: **0.6.0** (interpreter arsip)
+- Model eksekusi di HEAD: kompilator Svara Core self-hosted → ELF64 x86-64
+  statis
+- Tipe di Core: statis (`i64`, `u8`, `bool`, pointer, array tetap, struct)
 - Lisensi: MIT
 
-> **Status jujur:** interpreter tetap jalur utama dan paling lengkap.
-> `svara native` sudah menghasilkan ELF64 statis langsung tanpa GNU `as`/`ld`,
-> lengkap dengan pointer, struct, array tetap, arena, dan syscall berkas.
-> Svara belum self-hosting. Peta jalannya ada di
+> **Status jujur:** Svara sudah self-hosting dan mandiri. `seed/svarac`
+> mengompilasi `compiler_native/utama.svr` menjadi `gen2`, dan `gen2`
+> mengompilasi sumber yang sama menjadi `gen3` dengan
+> `sha256(gen2) == sha256(gen3)`. Interpreter dinamis dan CLI `svara` versi
+> sebelumnya kini hanya ada di histori Git (rilis 0.6.0 ke bawah); biner yang
+> dibangun dari HEAD adalah `svarac`. Peta jalannya ada di
 > [docs/native/README.md](docs/native/README.md).
 
 ## Keunggulan
+
+Fitur bahasa dinamis pada daftar berikut adalah warisan interpreter arsip
+(rilis 0.6.0, kini di histori Git). Kemampuan kompilator Svara Core di HEAD
+diringkas di bagian Kompilator Self-Hosted di bawah.
 
 - **Sintaks Indonesia** yang konsisten, dari `jika` sampai `untuk ... dalam`.
 - **Fungsi sebagai nilai dan closure** dengan penangkapan variabel leksikal.
@@ -43,7 +52,9 @@ Halo, dunia!
 - **Satu biner tanpa dependensi runtime**, dipasang lewat `./install.sh` atau
   `svara install`.
 - **Kompilasi natif F2** menjadi ELF64 statis tanpa libc, interpreter, runtime
-  Svara, atau GNU binutils (`svara native`).
+  Svara, atau GNU binutils.
+- **Self-hosting penuh:** kompilator Svara Core mengompilasi dirinya sendiri
+  (`gen2 == gen3`) tanpa Rust/Cargo di jalur build.
 - **Diagnostik berposisi** dengan cuplikan baris dan penanda kolom.
 
 ## Fitur
@@ -71,11 +82,13 @@ Halo, dunia!
 - CLI `eval`, `check`, `run`, `init`, `uji`, `install`, dan `repl`, dengan
   argumen program lewat `argumen()`
 - Diagnostik berposisi: baris, kolom, cuplikan kode, dan penanda `^`
-- Build rilis dengan LTO dan `codegen-units = 1`
+- Biner ELF64 statis tanpa libc dan tanpa toolchain eksternal
 
 ## Instalasi
 
-Butuh Rust stable (edition 2024).
+HEAD tidak membutuhkan Rust, Cargo, compiler lain, assembler, atau linker.
+Yang dibutuhkan hanya biner seed yang sudah diawetkan di `seed/svarac`
+(ELF64 x86-64 statis) dan skrip shell untuk menjalankan bootstrap.
 
 ### Cara cepat
 
@@ -84,47 +97,41 @@ Dari folder repo Svara:
 ```bash
 cd ~/svara
 ./install.sh
-source ~/.bashrc
-svara --version
 ```
 
-Installer akan membangun biner rilis bila belum ada, memasangnya ke
-`~/.local/bin/svara`, dan menambahkan folder itu ke `PATH` secara idempoten.
-Tidak perlu sudo untuk instalasi per-user.
+Installer membangun kompilator lewat bootstrap seed
+(`seed/svarac` → `gen2` → `gen3`), memeriksa `sha256(gen2) == sha256(gen3)`,
+lalu memasang `gen2` sebagai `svarac` ke `~/.local/bin/svarac` dan
+menambahkan folder itu ke `PATH` secara idempoten. Tidak perlu sudo untuk
+instalasi per-user.
 
 Opsi lain:
 
 ```bash
 ./install.sh --prefix /usr/local     # butuh sudo saat menulis
 ./install.sh --prefix ~/bin --no-path
+./install.sh --build                 # bangun ulang paksa dari seed
 ./install.sh --uninstall
 ./install.sh --help
+```
+
+### Cara manual
+
+```bash
+./scripts/bangun-sendiri.sh
+./build/native/svarac-gen2 tests/native/fib.svr -o fib
+./fib; echo $?
 ```
 
 Atau lewat Make:
 
 ```bash
 make install
-make install PREFIX=/usr/local
-make uninstall
+make test
 ```
 
-### Cara manual
-
-```bash
-cargo build --release
-./target/release/svara install
-```
-
-Atau cara idiomatis Rust:
-
-```bash
-cargo install --path .
-```
-
-Pastikan folder tujuan ada di `PATH`. Biner juga bisa dipakai langsung dari
-`target/release/svara` tanpa dipasang—tetapi perintah itu harus dijalankan dari
-folder repo, bukan dari `~`.
+Pastikan folder tujuan ada di `PATH`. Biner hasil build juga bisa dipakai
+langsung dari `build/native/svarac-gen2` tanpa dipasang.
 
 ## Mulai Cepat
 
@@ -722,6 +729,10 @@ sekali, dan impor melingkar diabaikan dengan aman.
 
 ## CLI dan REPL
 
+> Tabel berikut adalah CLI interpreter arsip. Dari HEAD, biner yang dibangun
+> adalah `svarac <input.svr> -o <output>` (kompilator Svara Core); lihat
+> bagian Kompilator Self-Hosted di bawah.
+
 ```text
 svara <berkas.svr> [arg ...]  Jalankan berkas
 svara run <berkas.svr> [arg ...]  Jalankan berkas dengan argumen eksplisit
@@ -797,108 +808,77 @@ Galat Sintaks di baris 4, kolom 1: Diharapkan ')' penutup argumen fungsi
 ## Struktur Proyek
 
 ```text
-install.sh             Installer mandiri (build, pasang, atur PATH)
-Makefile               Target build/install/uninstall/test
-src/
-  main.rs              Biner tipis
-  lib.rs               API publik
-  mesin.rs             Fasad pipeline dan state
-  diagnostik.rs        Galat berposisi
-  bahasa/
-    mod.rs
-    token.rs           Jenis token
-    lexer.rs           Tokenisasi
-    ast.rs             Definisi AST
-    parser.rs          Parser recursive-descent
-  runtime/
-    mod.rs
-    nilai.rs           Tipe nilai runtime
-    fungsi.rs          Fungsi, closure, dan lingkungan tangkapan
-    lingkungan.rs      Manajemen scope berbasis Rc
-    evaluator.rs       Interpreter dan mode uji
-    bawaan/
-      mod.rs           Registri penangan
-      inti.rs          cetak, konversi, tipe, tegaskan
-      koleksi.rs       daftar, kamus, rentang
-      teks.rs          operasi teks dan format
-      matematika.rs    matematika dan acak
-      json.rs          pengurai dan penulis JSON
-      kode.rs          Base64 dan hex
-      sistem.rs        argumen, lingkungan, tidur, OS
-      berkas.rs        modul svara:berkas
-      http.rs          modul svara:http
-      io.rs            output aman broken pipe
-      util.rs          validasi argumen
-  natif/
-    mod.rs             API kompilasi natif F2
-    tipe.rs            Tipe statis, tata letak struct, dan resolusi anotasi
-    inferensi.rs       Inferensi tanda tangan dan tipe ekspresi Core
-    codegen.rs         AST Core menjadi assembly x86-64
-    perakit.rs         Perakit internal dan penulis ELF64 statis
-  cli/
-    mod.rs             Dispatch perintah dan bantuan
-    berkas.rs          Baca, jalankan, token, dan AST
-    install.rs         Pemasangan biner
-    init.rs            Kerangka proyek
-    natif.rs           Perintah svara native
-    uji.rs             Penemuan dan laporan uji
-    repl.rs            REPL interaktif
-tests/
-  bahasa.rs            Tes integrasi interpreter
-  natif.rs             Tes end-to-end kompilasi dan eksekusi natif
-  paritas_natif.rs     Perbandingan keluaran interpreter dan biner natif
-examples/              Contoh program (termasuk natif.svr)
+seed/
+  svarac               Biner seed gen1 yang diawetkan (titik awal bootstrap)
+compiler_native/
+  utama.svr            Kompilator Svara Core self-hosted (lexer, parser,
+                       inferensi tipe, codegen x86-64, penulis ELF64)
+  README.md            Kontrak dan status kompilator self-hosted
+tests/native/          Corpus Svara Core (dikompilasi gen2/gen3, kode
+                       keluar diperiksa scripts/uji-native.sh)
+examples/              Contoh program Svara Script era interpreter
 docs/native/           Spesifikasi, bootstrap, dan gerbang fase
-compiler_native/       Kontrak kompilator self-hosted
-scripts/               Verifikasi bootstrap gen2/gen3
+scripts/
+  bangun-sendiri.sh    Bootstrap seed -> gen2 -> gen3 + verifikasi hash
+  uji-native.sh        Uji corpus tests/native/ pada gen2 dan gen3
+  verifikasi-bootstrap.sh  Pembanding SHA-256 gen2/gen3
+install.sh             Installer mandiri (build dari seed, pasang svarac, atur PATH)
+Makefile               Target build/install/uninstall/test
 ```
+
+Struktur `src/` (lexer, parser, runtime/evaluator, backend natif, dan CLI
+interpreter dalam Rust) hanya tersisa di histori Git sebelum commit
+pengarsipan F5.
 
 Penjelasan lengkap batas lapisan, invariant, dan resep ekstensi ada di
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Performa
 
-Svara memakai interpreter tree-walking yang dioptimalkan:
-
-- `Nilai` memakai `Rc` sehingga penyalinan string/koleksi murah.
-- Definisi fungsi disimpan sebagai `Rc` dan tidak dikloning tiap panggilan.
-- Profil rilis memakai LTO, satu codegen unit, `panic = "abort"`, dan strip.
-
-Ukur sendiri dengan:
+Interpreter tree-walking arsip (0.6.0) tidak lagi dibangun dari HEAD, jadi
+angka performa lamanya tidak berlaku untuk `svarac`. Kompilator self-hosted
+mengompilasi dirinya sendiri (±80 KB sumber) dalam orde puluhan milidetik:
 
 ```bash
-cargo build --release
-time ./target/release/svara examples/benchmark.svr
+./scripts/bangun-sendiri.sh
+time ./build/native/svarac-gen2 compiler_native/utama.svr -o build/native/svarac-uji
 ```
 
 ## Pengujian
 
 ```bash
-cargo test
-cargo clippy --all-targets -- -D warnings
-cargo fmt --check
+./scripts/bangun-sendiri.sh   # bootstrap + verifikasi sha256(gen2) == sha256(gen3)
+./scripts/uji-native.sh       # corpus tests/native/ pada gen2 dan gen3
+make test                     # sama dengan uji-native.sh
 ```
 
-`tests/paritas_natif.rs` menjalankan program yang sama lewat interpreter dan
-biner natif, lalu membandingkan keluarannya. Ini menjaga irisan fitur Core tetap
-konsisten ketika backend berubah.
+`scripts/uji-native.sh` mengompilasi setiap program di `tests/native/`
+dengan gen2 dan gen3, memeriksa binernya identik byte demi byte, lalu
+menjalankan keduanya dan membandingkan kode keluar. CI juga menegaskan
+tidak ada berkas `.rs` tersisa di repo.
 
-## Kompilator Natif (F2)
+## Kompilator Self-Hosted (F3–F5)
 
-`svara native` mengompilasi Svara Core menjadi assembly x86-64, merakitnya
-sendiri, lalu menulis ELF64 statis tanpa libc, interpreter, runtime Svara, atau
-GNU binutils:
+`svarac` mengompilasi Svara Core menjadi assembly x86-64, menulis binernya
+sendiri, lalu menghasilkan ELF64 statis tanpa libc, interpreter, runtime
+Svara, assembler, atau linker eksternal:
 
 ```bash
-svara native examples/natif.svr -o natif
-./natif
-file natif      # ELF 64-bit LSB executable, x86-64, statically linked
+./build/native/svarac-gen2 tests/native/fib.svr -o fib
+./fib; echo $?
+file fib      # ELF 64-bit LSB executable, x86-64, statically linked
 ```
 
 Biner hasil memakai syscall Linux langsung untuk `write`, `exit`, `read`,
 `open`, `close`, dan `mmap`; tidak ada interpreter dinamis di dalamnya.
+Kompilator di HEAD adalah `compiler_native/utama.svr` yang dibangun dari
+`seed/svarac`; daftar fitur panjang di bawah ini adalah kemampuan backend
+seed F2 era Rust (arsip) yang menjadi tolok ukur paritas, sedangkan subset
+yang dijamin oleh kompilator self-hosted adalah yang dipakai
+`compiler_native/utama.svr` dan corpus `tests/native/` (lihat
+[svara-core.md](docs/native/svara-core.md)).
 
-### Yang didukung F2
+### Yang didukung backend seed F2 (arsip Rust)
 
 - `variabel` dan `tetap` bertipe `i64`, `u8`, `bool`, atau `teks`; anotasi
   tipe eksplisit `: T`, `*T`, `[N]T`, dan struct juga diterima.
@@ -951,7 +931,7 @@ Biner hasil memakai syscall Linux langsung untuk `write`, `exit`, `read`,
   pada mesin yang sama. Emitter internal menulis header dan segmen ELF tanpa
   timestamp atau path sementara.
 
-### Batasan F2
+### Batasan backend seed F2 (arsip Rust)
 
 - Daftar harus homogen: semua elemen `bilangan` atau semua `teks`; daftar
   campuran ditolak. Kamus, closure, `coba`/`tangkap`, modul selain
@@ -981,12 +961,13 @@ Biner hasil memakai syscall Linux langsung untuk `write`, `exit`, `read`,
   atau informasi debug. Ini cukup untuk biner statis yang dapat diaudit, bukan
   untuk debugger tingkat sumber.
 
-### Arah jangka panjang
+### Status akhir F3–F5
 
-Arah jangka panjang Svara adalah kompilator natif zero-dependency yang
-mengompilasi dirinya sendiri. Pekerjaan itu tidak dimulai dengan menghapus
-Rust, melainkan dengan membangun backend natif untuk subset statis **Svara
-Core** di Rust, lalu memindahkan kompilator ke subset tersebut.
+Arah jangka panjang itu sudah tercapai. F3 memindahkan kompilator ke Svara
+Core, F4 membuktikan bootstrap deterministik (`gen2 == gen3`), dan F5
+mengarsipkan Rust: tidak ada berkas `.rs`, `Cargo.toml`, atau toolchain lain
+di HEAD. Emitter ELF kini ditulis oleh kompilator Svara itu sendiri, dan
+biner hasil tidak membutuhkan GNU binutils, libc, atau runtime bersama.
 
 Dokumen dan kontrak:
 
@@ -1000,17 +981,19 @@ Dokumen dan kontrak:
   kompilator self-hosted.
 - [scripts/verifikasi-bootstrap.sh](scripts/verifikasi-bootstrap.sh) —
   pembanding SHA-256 gen2/gen3.
+- [scripts/bangun-sendiri.sh](scripts/bangun-sendiri.sh) — bootstrap penuh
+  dari `seed/svarac` tanpa Rust/Cargo.
 
-F2 sudah selesai: emitter ELF internal menjadi perakit resmi dan biner hasil
-tidak lagi membutuhkan GNU binutils. Rust tetap menjadi kompilator seed sampai
-bootstrap F4 dan arsip F5 selesai.
+Sumber Rust lama tetap dapat dibaca di histori Git pada rilis 0.6.0 ke
+bawah; ia bukan lagi jalur build.
 
 ## Roadmap
 
 - Span posisi untuk galat runtime
 - Fungsi variadik dan parameter bernama
 - Paket manager dan registry modul
-- Porting kompilator ke Svara Core dan bootstrap gen1/gen2/gen3 (F3–F4)
+- [selesai] Porting kompilator ke Svara Core dan bootstrap gen1/gen2/gen3
+  (F3–F4), beserta arsip Rust (F5)
 - Optimasi bytecode/VM untuk beban kerja besar
 - Routing HTTP deklaratif dan middleware
 - Tipe statis opsional di interpreter

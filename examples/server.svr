@@ -14,7 +14,7 @@ fungsi tangani(metode, jalur) {
         kembali "Selamat datang di Web Server Svara v0.1! Total kunjungan: " + total_kunjungan
     }
     jika jalur == "/status" {
-        kembali "Status Server: AKTIF | Bahasa: Svara (Rust Native)"
+        kembali "Status Server: AKTIF | Bahasa: Svara (Native)"
     }
     kembali "404 - Halaman " + jalur + " tidak ditemukan di Svara"
 }

@@ -9,9 +9,14 @@ berisi interpreter tree-walking Rust. Karena itu, tahapan pada brief awal tidak
 bisa dijalankan persis berurutan. Dokumen ini menjelaskan koreksinya dan
 menetapkan gerbang yang harus dilewati sebelum self-hosting diklaim berhasil.
 
-**Status terkini:** F0–F2 selesai. Backend natif menghasilkan ELF64 statis tanpa
+**Status terkini:** F0–F5 selesai. Backend natif menghasilkan ELF64 statis tanpa
 GNU binutils, dengan pointer, struct, array tetap, arena, dan syscall berkas.
-F3 (porting kompilator ke Svara Core) belum dimulai.
+F3 memindahkan lexer, parser, inferensi tipe, code generator, dan emitter ELF
+ke Svara Core di `compiler_native/utama.svr`; F4 membuktikan bootstrap
+(`sha256(gen2) == sha256(gen3)`); dan F5 mengarsipkan implementasi Rust.
+Tidak ada berkas `.rs` atau Cargo di HEAD: build utama berjalan dari biner
+seed yang diawetkan di `seed/svarac` lewat `scripts/bangun-sendiri.sh`.
+Tabel audit di §1 adalah potret kondisi awal proyek (F0), bukan kondisi HEAD.
 
 ---
 
@@ -53,9 +58,9 @@ Urutan yang realistis:
 F0  Audit + feature freeze + spec Svara Core
 F1  Backend natif M1 (subset integer) di Rust          [selesai 0.5.0]
 F2  Perluas backend: pointer, struct, array, syscall, emitter ELF [selesai]
-F3  Tulis kompilator Svara Core di Svara Core (lexer/parser/typechecker/codegen)
-F4  Bootstrap gen1 → gen2 → gen3 dan verifikasi hash
-F5  Arsipkan Rust; pemeliharaan 100% di Svara Core
+F3  Tulis kompilator Svara Core di Svara Core (lexer/parser/typechecker/codegen) [selesai]
+F4  Bootstrap gen1 → gen2 → gen3 dan verifikasi hash                       [selesai]
+F5  Arsipkan Rust; pemeliharaan 100% di Svara Core                         [selesai]
 ```
 
 Alasannya sederhana:
@@ -163,38 +168,42 @@ arena umum, pointer, struct, array tetap, dan emitter ELF internal.
 - [x] Runtime minimal: memory copy, string length, integer printing
 
 **Gate:** kompilator dapat membaca file, menulis file, dan mengalokasikan
-memori tanpa `std` Rust. Terpenuhi: biner hasil adalah ELF64 statis yang
-dihasilkan `src/natif/perakit.rs` tanpa memanggil GNU binutils.
+memori tanpa pustaka bahasa lain. Terpenuhi: biner hasil adalah ELF64 statis
+yang ditulis emitter internal tanpa memanggil GNU binutils.
 
 ### F3 — Porting kompilator
 
-- [ ] Lexer Svara Core
-- [ ] Parser Svara Core
-- [ ] Type checker Svara Core
-- [ ] Code generator Svara Core
-- [ ] Emitter ELF Svara Core
-- [ ] Test parity: output gen1 dan kompilator Rust identik untuk corpus uji
+- [x] Lexer Svara Core
+- [x] Parser Svara Core
+- [x] Type checker Svara Core
+- [x] Code generator Svara Core
+- [x] Emitter ELF Svara Core
+- [x] Test parity: corpus yang sama memberi keluaran sama pada gen2 dan gen3
 
-**Gate:** `compiler_native/` dapat dikompilasi oleh `svarac` Rust.
+**Gate:** `compiler_native/` dapat dikompilasi oleh seed, lalu oleh hasil
+kompilasinya sendiri. Terpenuhi di `compiler_native/utama.svr` (monolit).
 
 ### F4 — Bootstrap
 
-- [ ] gen1 = Rust seed mengompilasi sumber Core
-- [ ] gen2 = gen1 mengompilasi sumber Core
-- [ ] gen3 = gen2 mengompilasi sumber Core
-- [ ] `sha256(gen2) == sha256(gen3)`
-- [ ] Corpus uji lulus pada biner gen2 dan gen3
+- [x] gen1 (seed yang diawetkan) mengompilasi sumber Core
+- [x] gen2 = gen1 mengompilasi sumber Core
+- [x] gen3 = gen2 mengompilasi sumber Core
+- [x] `sha256(gen2) == sha256(gen3)`
+- [x] Corpus uji lulus pada biner gen2 dan gen3
 
 **Gate:** reproduksibilitas terbukti, bukan sekadar "berhasil compile".
+Hash gen2/gen3 saat ini:
+`14faf877deb2a4573369cf2a61753688d1d7bc14e1d56a11b098483d125545dc`.
 
 ### F5 — Arsip Rust
 
-- [ ] Rilis `svarac` seed disimpan di GitHub Release
-- [ ] Build utama tidak lagi memanggil Cargo
-- [ ] Dokumentasi kontribusi diarahkan ke Svara Core
-- [ ] Rust hanya disimpan sebagai arsip sejarah, bukan jalur build
+- [x] Biner `svarac` seed disimpan sebagai `seed/svarac` di repo
+- [x] Build utama tidak lagi memanggil Cargo
+- [x] Dokumentasi kontribusi diarahkan ke Svara Core
+- [x] Rust hanya disimpan sebagai arsip sejarah (histori Git), bukan jalur build
 
-**Gate:** CI utama tidak memiliki dependensi Rust.
+**Gate:** CI utama tidak memiliki dependensi Rust. Terpenuhi: `.github/workflows/ci.yml`
+hanya menjalankan bootstrap seed dan corpus native.
 
 ---
 
@@ -229,13 +238,17 @@ F2 sudah lulus: pointer, array tetap, struct, arena, syscall
 `read`/`write`/`open`/`close`/`mmap`, dan emitter ELF64 internal sudah
 berjalan. Biner hasil tidak lagi memanggil GNU `as` atau `ld`.
 
-Fokus berikutnya adalah F3:
+F3–F5 juga sudah selesai:
 
-1. Tulis lexer, parser, type checker, code generator, dan emitter ELF Svara
-   Core di `compiler_native/` memakai `std/` yang ditulis di Svara Core.
-2. Jaga paritas output dengan kompilator Rust untuk corpus uji.
-3. Setelah F3 lulus, jalankan bootstrap F4: gen1 (Rust) → gen2 → gen3 dan
-   verifikasi `sha256(gen2) == sha256(gen3)`.
+1. Lexer, parser, inferensi tipe, code generator, dan emitter ELF Svara Core
+   ditulis di `compiler_native/utama.svr`.
+2. Bootstrap F4 membuktikan `sha256(gen2) == sha256(gen3)` dan corpus
+   `tests/native/` lulus pada gen2 dan gen3.
+3. F5 mengarsipkan Rust: tidak ada berkas `.rs`/Cargo di HEAD, seed diawetkan
+   sebagai biner `seed/svarac`, dan CI hanya menjalankan bootstrap.
+
+Fokus berikutnya adalah memecah `utama.svr` menjadi modul setelah driver
+mendukung banyak berkas, tanpa mengubah kontrak determinisme di atas.
 
 Setiap langkah tetap harus memiliki test yang mengompilasi lalu menjalankan
 biner hasil.

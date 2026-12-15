@@ -9,13 +9,16 @@ Terima kasih sudah tertarik ikut mengembangkan Svara!
    git checkout -b feat/nama-fitur
    ```
 2. Tulis perubahan sekecil dan sefokus mungkin.
-3. Tambahkan atau perbarui tes di `tests/bahasa.rs`.
+3. Perubahan kompilator hanya masuk lewat `compiler_native/utama.svr`;
+   perubahan perilaku program uji masuk sebagai berkas di `tests/native/`
+   (beserta kode keluar harapnya di `scripts/uji-native.sh`).
 4. Jalankan pemeriksaan lokal:
    ```bash
-   cargo fmt
-   cargo clippy --all-targets -- -D warnings
-   cargo test
+   ./scripts/bangun-sendiri.sh
+   ./scripts/uji-native.sh
    ```
+   Keduanya harus lulus dan `sha256(gen2) == sha256(gen3)` harus tetap
+   benar. Tidak ada Rust/Cargo di jalur build.
 5. Commit dengan pesan yang jelas, lalu buka pull request.
 
 ## Gaya Commit
@@ -32,21 +35,22 @@ test: tambah atau ubah tes
 chore: pekerjaan rutin
 ```
 
-Contoh scope: `lexer`, `parser`, `evaluator`, `nilai`, `stdlib`, `cli`,
-`koleksi`, `alur`, `galat`.
+Contoh scope: `compiler`, `native`, `bootstrap`, `build`, `docs`.
 
 ## Gaya Kode
 
-- Ikuti hasil `cargo fmt`.
-- Hindari dependensi baru kecuali benar-benar perlu.
+- Kode kompilator ditulis di Svara Core (`compiler_native/utama.svr`);
+  jangan menambah berkas implementasi berbahasa lain.
 - Pertahankan pesan galat dan dokumentasi dalam bahasa Indonesia.
-- Jaga agar setiap commit tetap bisa di-build dan lolos tes.
+- Jaga agar setiap commit tetap bisa dibangun dari seed dan lolos
+  `scripts/uji-native.sh`.
 
 ## Melaporkan Bug
 
 Sertakan:
 
-- versi Svara (`svara --version`),
+- hash `gen2`/`gen3` dari `scripts/bangun-sendiri.sh` (atau versi seed di
+  `seed/svarac`),
 - potongan kode `.svr` yang mereproduksi masalah,
 - perilaku yang diharapkan dan yang terjadi,
 - keluaran galat lengkap.

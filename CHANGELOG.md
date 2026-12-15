@@ -44,6 +44,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
   membutuhkan GNU `as` atau `ld`.
 - Test end-to-end untuk struct, pointer, array tetap, syscall berkas, arena,
   `mmap`, dan keluaran ELF64 statis.
+- Kompilator Svara Core yang self-hosted di `compiler_native/utama.svr`
+  (lexer, parser, inferensi tipe, code generator x86-64, penulis ELF64):
+  seed membangun `gen2`, `gen2` membangun `gen3`, dan hash keduanya identik.
+- Build mandiri tanpa Rust/Cargo: biner seed gen1 diawetkan sebagai
+  `seed/svarac`; `scripts/bangun-sendiri.sh` menjalankan
+  `seed → gen2 → gen3` dan memverifikasi fixpoint, sedangkan
+  `scripts/uji-native.sh` memeriksa corpus `tests/native/` pada gen2/gen3.
+- Diagnostik jangka-menengah: aritmetika pointer `+`/`-` pada kompilator
+  self-hosted kini diskalakan menurut ukuran elemen, dan logika pendek
+  `dan`/`atau` berhenti sebelum dereferensi penunjuk nol.
 
 ### Diubah
 
@@ -54,11 +64,28 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 - Tanda tangan fungsi dapat memakai anotasi eksplisit; inferensi dari argumen
   dan `kembali` tetap tersedia untuk kode tanpa anotasi.
 - Test bertambah menjadi 51 test natif dan 14 test paritas interpreter/natif.
+- **F5 — Rust diarsipkan:** seluruh berkas `.rs`, `Cargo.toml`/`Cargo.lock`,
+  dan harness test Rust dihapus dari HEAD (tersimpan di histori Git).
+  `Makefile`, `install.sh`, dan CI kini hanya menjalankan bootstrap seed dan
+  corpus native; tidak ada langkah yang memanggil Cargo.
+- Test kini berbasis corpus `tests/native/*.svr` plus verifikasi hash
+  bootstrap, bukan harness Rust.
+
+### Diperbaiki
+
+- Encoding immediate `movabs` pada perakit seed, sehingga literal 64-bit di
+  luar jangkauan `i32` terkompilasi dengan benar (diwariskan ke biner seed).
+- Inferensi seed menerima tipe kembali penunjuk yang kompatibel
+  (misalnya `*T` dan `*u8`) dalam satu fungsi yang sama.
 
 ### Catatan
 
 - F2 selesai: backend natif menghasilkan ELF64 statis langsung tanpa GNU
-  binutils. Porting kompilator ke Svara Core (F3) belum dimulai.
+  binutils.
+- F3–F5 selesai: kompilator ditulis di Svara Core, bootstrap deterministik
+  terbukti (`sha256(gen2) == sha256(gen3)`), dan Svara tegak sendiri tanpa
+  Rust/Cargo. Interpreter dinamis versi 0.6.0 ke bawah hanya ada di histori
+  Git.
 
 ## [0.6.0] - 2026-12-07
 
