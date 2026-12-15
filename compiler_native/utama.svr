@@ -1393,12 +1393,26 @@ fungsi kompilasi_alamat(k: *Konteks, n: i64) -> *Tipe {
     jika jenis == 35 {
         variabel objek_tipe: *Tipe = kompilasi_ekspresi(k, (k.node + n).a, ke_penunjuk(0))
         variabel elemen: *Tipe = objek_tipe
-        jika objek_tipe.tag == 5 { elemen = objek_tipe.elemen }
+        jika objek_tipe.tag == 5 {
+            elemen = objek_tipe.elemen
+            push_rax(k)
+            variabel indeks_tipe2: *Tipe = kompilasi_ekspresi(k, (k.node + n).b, tipe_i64(k))
+            variabel ukuran2: i64 = ukuran_data(elemen)
+            jika ukuran2 != 1 {
+                emit8(k, 72)
+                emit8(k, 105)
+                emit8(k, 192)
+                emit32(k, ukuran2)
+            }
+            pop_rcx(k)
+            add_rax_rcx(k)
+            kembali elemen
+        }
         jika elemen.tag != 6 { k.galat = 72
  kembali tipe_i64(k) }
         push_rax(k)
         variabel indeks_tipe: *Tipe = kompilasi_ekspresi(k, (k.node + n).b, tipe_i64(k))
-        variabel ukuran: i64 = ukuran_nilai(elemen.elemen)
+        variabel ukuran: i64 = ukuran_data(elemen.elemen)
         jika ukuran != 1 {
             emit8(k, 72)
             emit8(k, 105)
@@ -1738,8 +1752,64 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
     }
     jika jenis == 5 {
         variabel t: *Tipe = kompilasi_alamat(k, (k.node + n).a)
+        variabel op: i64 = (k.node + n).b
+        jika op == 26 {
+            push_rax(k)
+            kompilasi_ekspresi(k, (k.node + n).c, t)
+            pop_rcx(k)
+            simpan_nilai(k, t, 0)
+            kembali
+        }
+        # Penugasan majemuk: muat nilai lama, hitung op lama, simpan kembali.
+        # Alamat tujuan ditumpuk pertama, nilai lama di atasnya; operasi
+        # penunjuk += / -= diskalakan menurut ukuran elemen.
+        jika t.tag == 6 atau t.tag == 7 { k.galat = 86
+ kembali }
+        push_rax(k)
+        jika t.tag == 2 atau t.tag == 3 {
+            emit8(k, 15)
+            emit8(k, 182)
+            emit8(k, 0)
+        } selainnya {
+            mov_rax_ptr_rax(k)
+        }
         push_rax(k)
         kompilasi_ekspresi(k, (k.node + n).c, t)
+        jika op == 42 {
+            pop_rcx(k)
+            jika t.tag == 5 {
+                jika ukuran_data(t.elemen) != 1 {
+                    emit8(k, 72)
+                    emit8(k, 105)
+                    emit8(k, 192)
+                    emit32(k, ukuran_data(t.elemen))
+                }
+            }
+            add_rax_rcx(k)
+        } selainnya jika op == 43 {
+            jika t.tag == 5 {
+                jika ukuran_data(t.elemen) != 1 {
+                    emit8(k, 72)
+                    emit8(k, 105)
+                    emit8(k, 192)
+                    emit32(k, ukuran_data(t.elemen))
+                }
+            }
+            pop_rcx(k)
+            sub_rcx_rax(k)
+            mov_rcx_rax(k)
+        } selainnya jika op == 44 {
+            pop_rcx(k)
+            imul_rax_rcx(k)
+        } selainnya jika op == 45 atau op == 46 {
+            mov_rax_rcx(k)
+            pop_rax(k)
+            idiv_rcx(k)
+            jika op == 46 { mov_rax_rdx(k) }
+        } selainnya {
+            k.galat = 86
+            kembali
+        }
         pop_rcx(k)
         simpan_nilai(k, t, 0)
         kembali

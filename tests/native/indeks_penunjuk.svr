@@ -1,0 +1,14 @@
+fungsi utama() -> i64 {
+    variabel p: *i64 = ke_penunjuk(syscall(9, 0, 4096, 3, 34, -1, 0))
+    p[0] = 30
+    p[1] = 12
+    p[1] += 8
+    p[2] = 7
+    variabel jarak: i64 = 0
+    variabel i: i64 = 0
+    selama i < 3 {
+        jarak = jarak + p[i] * (i + 1)
+        i = i + 1
+    }
+    kembali p[0] + jarak
+}
