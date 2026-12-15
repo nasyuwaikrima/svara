@@ -16,6 +16,14 @@ ke Svara Core di `compiler_native/utama.svr`; F4 membuktikan bootstrap
 (`sha256(gen2) == sha256(gen3)`); dan F5 mengarsipkan implementasi Rust.
 Tidak ada berkas `.rs` atau Cargo di HEAD: build utama berjalan dari biner
 seed yang diawetkan di `seed/svarac` lewat alat `alat/jalankan.svr`.
+
+Pematangan 0.7.0 (setelah F5) memperluas Core yang dijamin kompilator
+self-hosted: literal teks/karakter/angka, literal array tetap, perulangan
+`untuk` gaya-C, penugasan majemuk dan indeks penunjuk yang benar, builtin
+`cetak`/`baca`/`tulis`/`buka`/`tutup`/`keluar`/`mmap`, CLI `--help`/
+`--version`, serta diagnostik berposisi yang menggagalkan kompilasi yang
+gagal. Corpus kini 17 program positif dan 1 negatif di `tests/native/`.
+
 Tabel audit di §1 adalah potret kondisi awal proyek (F0), bukan kondisi HEAD.
 
 ---
@@ -193,7 +201,7 @@ kompilasinya sendiri. Terpenuhi di `compiler_native/utama.svr` (monolit).
 
 **Gate:** reproduksibilitas terbukti, bukan sekadar "berhasil compile".
 Hash gen2/gen3 saat ini:
-`14faf877deb2a4573369cf2a61753688d1d7bc14e1d56a11b098483d125545dc`.
+`84a057f8a660d657ba95238184a13725e70e66c229c093d4699d141975bf024d`.
 
 ### F5 — Arsip Rust
 
@@ -247,8 +255,12 @@ F3–F5 juga sudah selesai:
 3. F5 mengarsipkan Rust: tidak ada berkas `.rs`/Cargo di HEAD, seed diawetkan
    sebagai biner `seed/svarac`, dan CI hanya menjalankan bootstrap.
 
-Fokus berikutnya adalah memecah `utama.svr` menjadi modul setelah driver
-mendukung banyak berkas, tanpa mengubah kontrak determinisme di atas.
+Pematangan 0.7.0 sudah masuk: literal teks/karakter/angka, array literal,
+`untuk`, builtin berkas/`cetak`/`mmap`, dan diagnostik galat berposisi —
+semuanya diuji bootstrap dan corpus gen2/gen3.
+
+Fokus berikutnya adalah dukungan multi-berkas pada driver, lalu memecah
+`utama.svr` menjadi modul, tanpa mengubah kontrak determinisme di atas.
 
 Setiap langkah tetap harus memiliki test yang mengompilasi lalu menjalankan
 biner hasil.

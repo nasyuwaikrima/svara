@@ -22,7 +22,8 @@ Halo, dunia!
 
 ## Status
 
-- Versi: **0.6.0** (interpreter arsip)
+- Versi: **0.6.0** (interpreter arsip); kompilator mandiri di HEAD menuju
+  **0.7.0** (`svarac --version`)
 - Model eksekusi di HEAD: kompilator Svara Core self-hosted → ELF64 x86-64
   statis
 - Tipe di Core: statis (`i64`, `u8`, `bool`, pointer, array tetap, struct)
@@ -54,6 +55,9 @@ diringkas di bagian Kompilator Self-Hosted di bawah.
   Svara, atau GNU binutils.
 - **Self-hosting penuh:** kompilator Svara Core mengompilasi dirinya sendiri
   (`gen2 == gen3`) tanpa Rust/Cargo di jalur build.
+- **Bahasa Core makin lengkap:** literal teks, karakter, dan angka
+  (hex/biner), literal array, perulangan `untuk`, builtin `cetak`, berkas,
+  dan `mmap`, serta diagnostik galat berposisi yang menggagalkan kompilasi.
 - **Diagnostik berposisi** dengan cuplikan baris dan penanda kolom.
 
 ## Fitur
@@ -842,8 +846,10 @@ time ./build/native/svarac-gen2 compiler_native/utama.svr -o build/native/svarac
 
 Mode `uji` pada `alat/jalankan.svr` mengompilasi setiap program di
 `tests/native/` dengan gen2 dan gen3, memeriksa binernya identik byte demi
-byte, lalu menjalankan keduanya dan membandingkan kode keluar. CI juga
-menegaskan tidak ada berkas `.rs`, `.sh`, atau `Makefile` tersisa di repo.
+byte, lalu menjalankan keduanya dan membandingkan kode keluar. Satu program
+negatif (`harus_gagal`) mengunci bahwa sumber yang salah ditolak kompilator,
+bukan menghasilkan biner sampah. CI juga menegaskan tidak ada berkas `.rs`,
+`.sh`, atau `Makefile` tersisa di repo.
 
 ## Kompilator Self-Hosted (F3–F5)
 
@@ -865,6 +871,33 @@ seed F2 era Rust (arsip) yang menjadi tolok ukur paritas, sedangkan subset
 yang dijamin oleh kompilator self-hosted adalah yang dipakai
 `compiler_native/utama.svr` dan corpus `tests/native/` (lihat
 [svara-core.md](docs/native/svara-core.md)).
+
+### Yang didukung `svarac` di HEAD (Svara Core 0.7.0)
+
+- Tipe `i64`, `u8`, `bool`, `*T`, `[N]T`, struct, dan `kosong`; variabel
+  tanpa anotasi tipenya disimpulkan dari inisialisasi.
+- Literal teks `"..."` sebagai `*u8` terminasi-nol (escape `\n`, `\t`,
+  `\r`, `\0`, `\"`, `\\`, `\'`, `\xHH`), literal karakter ASCII `'a'`, dan
+  literal angka desimal, `0x...`, `0b...`, serta pemisah `_` (`1_000_000`).
+- Literal array tetap `[1, 2, 3]` (jumlah elemen harus cocok dengan tipe
+  anotasi/parameter), deklarasi array tanpa inisialisasi (nol), indeks
+  array dan penunjuk `p[i]`, serta penugasan majemuk `+=`, `-=`, `*=`,
+  `/=`, `%=`.
+- Perulangan `selama` dan `untuk init; kondisi; langkah { ... }` dengan
+  `hentikan`/`lanjut`; variabel init `untuk` terkurung dalam perulangan.
+- Builtin: `cetak` (teks `*u8` apa adanya; bilangan desimal + newline),
+  `baca`, `tulis`, `buka`, `tutup`, `keluar`, `mmap`, `syscall`,
+  `ke_penunjuk`, `ke_bilangan`, `jumlah_argumen`, dan `argumen_mentah`.
+- CLI `svarac <masuk.svr> -o <keluar>`, `svarac --help`, dan
+  `svarac --version`. Galat lekser/parser keluar `10`/`11` dengan baris
+  dan kolom; galat tipe/codegen keluar `13` — tidak ada biner yang ditulis
+  untuk sumber yang ditolak.
+
+Batasan yang masih eksplisit: satu unit kompilasi (belum ada impor
+multi-berkas), operator `+` pada teks bukan penggabungan, literal array
+sebagai nilai `kembali` langsung belum didukung (kembalikan variabelnya),
+dan fitur dinamis interpreter (daftar/kamus dinamis, closure, `pilih`,
+ternary) tetap di luar Core.
 
 ### Yang didukung backend seed F2 (arsip Rust)
 
@@ -980,6 +1013,11 @@ bawah; ia bukan lagi jalur build.
 - Paket manager dan registry modul
 - [selesai] Porting kompilator ke Svara Core dan bootstrap gen1/gen2/gen3
   (F3–F4), beserta arsip Rust (F5)
+- [selesai] Pematangan Core 0.7.0: literal teks/karakter/angka, literal
+  array, perulangan `untuk`, builtin `cetak`/berkas/`mmap`, dan diagnostik
+  galat berposisi
+- Dukungan multi-berkas/modul pada driver, lalu pecah `compiler_native/utama.svr`
+  menjadi modul
 - Optimasi bytecode/VM untuk beban kerja besar
 - Routing HTTP deklaratif dan middleware
 - Tipe statis opsional di interpreter

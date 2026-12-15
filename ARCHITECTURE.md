@@ -73,8 +73,11 @@ Code generator menerjemahkan AST langsung ke byte mesin x86-64 (tanpa IR
 terpisah) dan memakai konvensi System V AMD64 yang sama dengan backend F2:
 nilai sementara di stack, `%rsp` selaras 16 byte sebelum `call`, dan
 aritmetika pointer yang diskalakan menurut ukuran elemen. Logika `dan`/
-`atau` dievaluasi short-circuit, dan `untuk`/`lanjut`/`hentikan` memakai
-label perulangan yang ditambal setelah blok selesai dikompilasi.
+`atau` dievaluasi short-circuit, dan `lanjut`/`hentikan` memakai label
+perulangan yang ditambal setelah blok selesai dikompilasi (`lanjut` pada
+`untuk` menuju langkah). Literal teks dikumpulkan ke kolam byte di akhir
+segmen biner hasil, dirujuk lewat relokasi `lea` rip-relatif; galat
+inferensi/codegen menggagalkan kompilasi sebelum emitter ELF dipanggil.
 
 ## Invariant Penting
 
@@ -89,12 +92,15 @@ label perulangan yang ditambal setelah blok selesai dikompilasi.
 - Emitter ELF menulis satu segmen `PT_LOAD` tanpa section header, simbol,
   debug info, atau build ID.
 - Cakupan yang dijamin HEAD adalah Svara Core yang dipakai `utama.svr` dan
-  corpus `tests/native/`. Fitur dinamis interpreter lama (string, daftar,
-  kamus, closure, modul `svara:*`) tidak dikompilasi oleh `svarac` saat ini
-  dan ditolak secara eksplisit, bukan diterjemahkan diam-diam.
-- Corpus uji adalah program `fungsi utama() -> i64` tanpa `cetak`: kebenaran
-  mereka dinyatakan lewat kode keluar, supaya bisa diperiksa oleh gen2 dan
-  gen3 dengan cara yang sama.
+  corpus `tests/native/`. Fitur dinamis interpreter lama (daftar/kamus
+  dinamis, closure, modul `svara:*`, `pilih`, ternary) tidak dikompilasi
+  oleh `svarac` saat ini dan ditolak secara eksplisit, bukan diterjemahkan
+  diam-diam. Literal teks, array tetap, dan perulangan `untuk` adalah
+  bagian Core 0.7.0 sejak pematangan ini.
+- Corpus uji adalah program `fungsi utama() -> i64`: kebenaran mereka pada
+  umumnya dinyatakan lewat kode keluar, supaya bisa diperiksa oleh gen2
+  dan gen3 dengan cara yang sama. Satu program negatif (`harus_gagal`)
+  memeriksa jalur penolakannya.
 
 ## Resep Ekstensi
 

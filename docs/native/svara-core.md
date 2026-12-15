@@ -21,6 +21,7 @@ Fitur berikut tetap berada di interpreter dan tidak boleh dipakai oleh
 - `kamus` dinamis dan `Nilai` bertag
 - closure dan fungsi sebagai nilai
 - `coba`/`tangkap` berbasis exception
+- `pilih`/`kasus` dan ternary `? :`
 - `impor` modul dinamis
 - `format` dengan refleksi
 - koleksi `Rc<RefCell<...>>`
@@ -79,6 +80,54 @@ Aturan v0:
 - Tidak ada implicit conversion. `i64` dan `u8` harus dikonversi eksplisit.
 - Nama fungsi unik dalam satu unit kompilasi.
 
+### Literal
+
+```svara
+variabel teks: *u8 = "halo\n"
+variabel huruf: i64 = 'a'
+variabel alamat: i64 = 0x400000
+variabel dua: i64 = 0b10
+variabel juta: i64 = 1_000_000
+```
+
+- Teks adalah `*u8` terminasi `0` di kolam data biner hasil. Escape yang
+  didukung: `\n`, `\t`, `\r`, `\0`, `\"`, `\\`, `\'`, dan `\xHH`. Teks
+  tidak boleh memuat newline mentah dan tidak ada penggabungan teks
+  dengan `+`; bangun buffer sendiri di arena/`mmap`.
+- Karakter adalah satu karakter ASCII (escape sama seperti teks) dan
+  bertipe `i64` berisi kodenya. `'ab'` dan `''` ditolak.
+- Angka: desimal, heks `0x`/`0X`, biner `0b`/`0B`, dengan `_` sebagai
+  pemisah digit yang diabaikan. Bentuk cacat seperti `0b102` atau
+  `123abc` ditolak lekser.
+
+### Perulangan `untuk`
+
+```svara
+untuk variabel i: i64 = 0; i < 10; i += 1 {
+    jika i == 3 { lanjut }
+}
+```
+
+- `init` adalah satu pernyataan yang diakhiri `;` — boleh `variabel`,
+  penugasan, ekspresi, atau kosong. Variabel dari `init` terkurung dalam
+  perulangan.
+- `kondisi` adalah ekspresi `bool` opsional (kosong = selalu benar);
+  `langkah` adalah satu pernyataan opsional sesudah badan, termasuk
+  yang dilewati lewat `lanjut`.
+- `selama` tetap tersedia untuk perulangan berkondisi tanpa langkah.
+
+### Array tetap
+
+- Literal `[1, 2, 3]` hanya diterima bila konteksnya bertipe array:
+  deklarasi beranotasi `[3]i64`, deklarasi tanpa anotasi (panjang dan
+  tipe elemen disimpulkan dari literal), atau argumen berparameter
+  array. Jumlah elemen harus sama persis.
+- Deklarasi `variabel a: [N]T` tanpa inisialisasi memberi array nol.
+- Nilai array adalah penunjuk ke wilayah frame/arena yang memuat
+  elemennya; penugasan array menyalin penunjuknya (alias), bukan
+  elemennya. Mengembalikan literal array langsung dari `kembali` belum
+  didukung — kembalikan variabel array.
+
 ---
 
 ## 4. Operator
@@ -107,6 +156,13 @@ terendah  atau
           * / %
 tertinggi unary - ~ & *
 ```
+
+Penugasan majemuk `+=`, `-=`, `*=`, `/=`, `%=` membaca nilai lama
+tujuan (variabel, `*p`, bidang struct, atau elemen array/penunjuk),
+menerapkan operator, lalu menyimpan hasilnya. Pada penunjuk `*T`,
+`+=`/`-=` terhadap bilangan diskalakan menurut ukuran elemen seperti
+aritmetika penunjuk biasa. Pembagian memakai divisi bertanda truncating
+(mengikuti `idiv`), konsisten dengan `/` dan `%` biner.
 
 ---
 
@@ -153,6 +209,22 @@ Nomor syscall mengikuti Linux x86-64:
 
 Pustaka inti boleh membungkus syscall menjadi API yang lebih aman, misalnya
 `tulis(fd: i64, buf: *u8, panjang: i64) -> i64`.
+
+Builtin berikut tersedia di semua program hasil `svarac` (tanpa perlu
+dideklarasikan):
+
+| Builtin | Tanda tangan | Keterangan |
+|---------|--------------|------------|
+| `baca` | `(fd: i64, buf: *u8, panjang: i64) -> i64` | `read` |
+| `tulis` | `(fd: i64, buf: *u8, panjang: i64) -> i64` | `write` |
+| `buka` | `(jalur: *u8, flags: i64, mode: i64) -> i64` | `open`; `<0` bila gagal |
+| `tutup` | `(fd: i64) -> i64` | `close` |
+| `keluar` | `(kode: i64) -> kosong` | `exit`; tidak pernah kembali |
+| `mmap` | `(ukuran: i64) -> *u8` | `mmap` privat-anonim `PROT_READ|PROT_WRITE`; `<0` (sebagai alamat) bila gagal |
+| `cetak` | `(nilai) -> kosong` | `*u8`: teks ditulis apa adanya. `i64`/`u8`/`bool`: desimal + `\n` |
+
+Argumen program dan konversi penunjuk tetap lewat `jumlah_argumen()`,
+`argumen_mentah(n)`, `ke_penunjuk(x)`, dan `ke_bilangan(p)`.
 
 ---
 
@@ -208,14 +280,18 @@ Aturan wajib untuk build yang dapat direproduksi:
 |-------|--------|
 | Parser anotasi tipe | Selesai (native): `: T`, `*T`, `[N]T` |
 | Struct | Selesai (native): deklarasi, literal, akses/ubah bidang, auto-deref `*T` |
-| Pointer dan alamat | Selesai (native): `&`, `*`, `*p = v`, `&arr[i]`, `&s.field`, aritmetika pointer |
-| Type checker terpisah | Sebagian: inferensi tanda tangan + anotasi eksplisit; ekspresi diperiksa inline |
-| IR | Belum |
-| Codegen x86-64 | Sebagian: subset Core dengan struct/pointer/array tetap, `u8`, bitwise; IR belum |
+| Pointer dan alamat | Selesai (native): `&`, `*`, `*p = v`, `&arr[i]`, `&s.field`, aritmetika pointer, indeks penunjuk `p[i]` |
+| Literal teks/karakter/angka | Selesai (0.7.0): teks `*u8` + escape `\xHH`, karakter ASCII, hex/biner/underscore |
+| Array literal + nol | Selesai (0.7.0): di deklarasi dan argumen bertipe array; jumlah elemen wajib cocok |
+| Perulangan | `selama`, `untuk init; kondisi; langkah`, `hentikan`, `lanjut` |
+| Type checker terpisah | Sebagian: inferensi tanda tangan + tipe ekspresi inline; galat menggagalkan kompilasi (keluar 13) |
+| IR | Belum (codegen langsung ke x86-64) |
+| Codegen x86-64 | Subset Core untuk kompilator + corpus: struct/pointer/array, `u8`, bitwise, `cetak`/berkas/`mmap`; IR belum |
 | Emitter ELF | Selesai: ELF64 statis internal, tanpa `as`/`ld`, deterministik |
-| Syscall | `syscall`, `baca`, `tulis`, `buka`, `tutup`, `mmap`, `exit` |
-| Arena | Selesai: bump allocator statis 1 MiB dipakai `alok`, teks, daftar, struct, array |
-| Kompilator di Svara Core | Belum |
+| Syscall | `syscall` mentah + `baca`, `tulis`, `buka`, `tutup`, `mmap`, `keluar` |
+| Memori lokal | Frame fungsi 4096 byte (maks. 512 slot); array lokal di frame; memori besar via `mmap` manual |
+| Diagnostik | Lekser/parser: kode + baris/kolom (keluar 10/11). Tipe/codegen: kode galat (keluar 13), tanpa biner |
+| Kompilator di Svara Core | Selesai (F3–F5), deterministik `sha256(gen2) == sha256(gen3)` |
 
 Dokumen ini menjadi acuan implementasi. Setiap fitur yang selesai harus
 memperbarui tabel ini dan menambah test end-to-end.

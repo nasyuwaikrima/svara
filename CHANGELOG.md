@@ -54,6 +54,17 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 - Diagnostik jangka-menengah: aritmetika pointer `+`/`-` pada kompilator
   self-hosted kini diskalakan menurut ukuran elemen, dan logika pendek
   `dan`/`atau` berhenti sebelum dereferensi penunjuk nol.
+- **Pematangan Core 0.7.0:** literal teks `"..."` sebagai `*u8` terminasi-nol
+  dengan escape termasuk `\xHH`; literal karakter ASCII `'a'`; literal
+  angka hex `0x`, biner `0b`, dan pemisah `_`; literal array tetap dan
+  deklarasi array tanpa inisialisasi (nol).
+- Perulangan `untuk init; kondisi; langkah { ... }` gaya-C dengan
+  `lanjut` menuju langkah.
+- Builtin berkas dan keluaran yang hilang dari backend Rust kini kembali
+  di kompilator self-hosted: `cetak` (teks dan bilangan), `baca`, `tulis`,
+  `buka`, `tutup`, `keluar`, dan `mmap`.
+- CLI `svarac`: validasi wajib `-o`, `svarac --help`/`-h`, dan
+  `svarac --version` (`0.7.0`); berkas masuk dibaca sampai EOF.
 
 ### Diubah
 
@@ -77,6 +88,22 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
 ### Diperbaiki
 
+- Penugasan majemuk (`+=`, `-=`, `*=`, `/=`, `%=`) kini benar-benar
+  majemuk — sebelumnya token operator diabaikan sehingga `x += 5`
+  berperilaku seperti `x = 5` — termasuk untuk bidang struct, `*p`,
+  elemen array, dan diskalasi penunjuk.
+- Indeks penunjuk `p[i]` kini menghitung alamat elemen yang benar;
+  sebelumnya semua indeks menunjuk slot yang sama.
+- Galat tipe/codegen (misalnya memanggil fungsi yang tidak terdefinisi)
+  kini menggagalkan kompilasi dengan kode keluar `13` dan pesan di stderr,
+  alih-alih menulis biner sampah secara diam-diam. Galat lekser/parser
+  menyertakan baris dan kolom. Uji negatif `tests/native/harus_gagal.svr`
+  mengunci perilaku ini di mode `uji` alat bootstrap.
+- Deklarasi variabel tanpa anotasi tipe (`variabel t = 65`) tidak lagi
+  membuat kompilator segfault karena dereferensi penunjuk tipe nol;
+  inferensinya kini bekerja.
+- Angka cacat (`0b102`, `123abc`, `'ab'`) ditolak dengan benar, bukan
+  salah kompilasi diam-diam.
 - Encoding immediate `movabs` pada perakit seed, sehingga literal 64-bit di
   luar jangkauan `i32` terkompilasi dengan benar (diwariskan ke biner seed).
 - Inferensi seed menerima tipe kembali penunjuk yang kompatibel

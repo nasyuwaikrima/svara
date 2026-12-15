@@ -12,8 +12,15 @@ mengompilasi `utama.svr` lagi menjadi `gen3` dengan hash identik:
 
 ```text
 sha256(gen2) == sha256(gen3)
-14faf877deb2a4573369cf2a61753688d1d7bc14e1d56a11b098483d125545dc
+84a057f8a660d657ba95238184a13725e70e66c229c093d4699d141975bf024d
 ```
+
+Sejak pematangan 0.7.0 kompilator juga mendukung literal teks,
+karakter, dan angka (hex/biner), literal array tetap, perulangan `untuk`
+gaya-C, penugasan majemuk yang benar, dan builtin `cetak`, `baca`, `tulis`,
+`buka`, `tutup`, `keluar`, serta `mmap` — semuanya tetap ditulis dalam
+subset lama yang bisa dikompilasi seed, sehingga bootstrap tidak berubah
+aturan mainnya.
 
 Lihat:
 
@@ -68,7 +75,15 @@ interpreter lama.
 
 ```text
 svarac <input.svr> -o <output>
+svarac --help
+svarac --version
 ```
+
+Kode keluar: `0` sukses/help/version, `2` argumen salah, `3` berkas masuk
+tidak bisa dibuka, `4` berkas masuk kosong/terlalu besar, `10` galat
+lekser, `11` galat parser, `12` tidak ada `fungsi utama`, `13` galat
+tipe/codegen. Galat lekser/parser/codegen ditulis ke stderr; galat
+lekser/parser menyertakan baris dan kolom.
 
 Satu unit kompilasi sudah cukup untuk bootstrap. Dukungan banyak file dan
 modul ditambahkan setelah pemisahan modul pasca-bootstrap.
