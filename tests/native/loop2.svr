@@ -1,0 +1,13 @@
+fungsi utama() -> i64 {
+    variabel i: i64 = 0
+    variabel t: i64 = 0
+    selama i < 4 {
+        variabel j: i64 = 0
+        selama j < 4 {
+            t = t + i * j
+            j = j + 1
+        }
+        i = i + 1
+    }
+    kembali t
+}

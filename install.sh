@@ -10,7 +10,7 @@
 #
 set -euo pipefail
 
-readonly NAMA="svara"
+readonly NAMA="svarac"
 readonly ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 PREFIX="${PREFIX:-$HOME/.local}"
@@ -68,7 +68,7 @@ Opsi:
   --prefix <folder>    Folder instalasi; biner masuk ke <folder>/bin
                        (default: ~/.local)
   --bin-dir <folder>   Tentukan folder biner langsung
-  --build              Bangun ulang dengan `cargo build --release`
+  --build              Bangun ulang lewat scripts/bangun-sendiri.sh
   --no-path            Jangan ubah profil shell
   --uninstall          Hapus biner dan blok PATH milik Svara
   --quiet, -q          Output ringkas
@@ -81,7 +81,7 @@ Contoh:
   make install
   make install PREFIX=/usr/local
 
-Setelah terpasang, `svara` bisa dipanggil dari folder mana pun.
+Setelah terpasang, `svarac` bisa dipanggil dari folder mana pun.
 EOF
 }
 
@@ -264,26 +264,25 @@ fi
 # Build
 # ---------------------------------------------------------------------------
 
-[[ -f "$ROOT/Cargo.toml" ]] ||
-    gagal "install.sh harus dijalankan dari dalam repo Svara"
+[[ -f "$ROOT/compiler_native/utama.svr" && -x "$ROOT/seed/svarac" ]] ||
+    gagal "install.sh harus dijalankan dari dalam repo Svara (seed/svarac atau compiler_native/utama.svr tidak ditemukan)"
 
-SUMBER="$ROOT/target/release/$NAMA"
+SUMBER="$ROOT/build/native/svarac-gen2"
 
 if [[ $PAKSA_BUILD -eq 1 || ! -x "$SUMBER" ]]; then
-    command -v cargo >/dev/null 2>&1 ||
-        gagal "cargo tidak ditemukan; pasang Rust dari https://rustup.rs lalu coba lagi"
-
-    info "${BOLD}Membangun Svara (release)...${RESET}"
+    info "${BOLD}Membangun Svara (bootstrap dari seed)...${RESET}"
     if [[ $SENYAP -eq 1 ]]; then
-        (cd "$ROOT" && cargo build --release --quiet)
+        (cd "$ROOT" && ./scripts/bangun-sendiri.sh >/dev/null)
     else
-        (cd "$ROOT" && cargo build --release)
+        (cd "$ROOT" && ./scripts/bangun-sendiri.sh)
     fi
 fi
 
 [[ -x "$SUMBER" ]] || gagal "biner hasil build tidak ditemukan di $SUMBER"
-VERSI_BINER="$("$SUMBER" --version 2>/dev/null || true)"
-[[ -n "$VERSI_BINER" ]] || gagal "biner hasil build tidak bisa dijalankan"
+if "$SUMBER" >/dev/null 2>&1; then
+    gagal "biner hasil build tidak bisa dijalankan"
+fi
+VERSI_BINER="svarac self-hosted"
 
 # ---------------------------------------------------------------------------
 # Install
@@ -333,15 +332,15 @@ fi
 # Verifikasi
 # ---------------------------------------------------------------------------
 
-if "$TARGET" --version >/dev/null 2>&1; then
-    VERSI_TERPASANG="$("$TARGET" --version 2>/dev/null || true)"
-    sukses "Verifikasi berhasil: $VERSI_TERPASANG"
+kode_terpasang=0
+"$TARGET" >/dev/null 2>&1 || kode_terpasang=$?
+if [[ $kode_terpasang -eq 2 ]]; then
+    sukses "Verifikasi berhasil: biner terpasang bisa dijalankan"
 else
-    gagal "biner terpasang tetapi gagal dijalankan"
+    gagal "biner terpasang tidak memberi kode galat yang diharapkan (didapat $kode_terpasang)"
 fi
 
 info ""
 info "${BOLD}Selesai.${RESET} Coba:"
-info "  svara --version"
-info "  svara init proyek-saya"
-info "  svara uji"
+info "  svarac tests/native/fib.svr -o fib"
+info "  ./fib"

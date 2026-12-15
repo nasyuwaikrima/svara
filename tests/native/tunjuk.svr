@@ -1,0 +1,11 @@
+struct Pasangan { kiri: i64 kanan: i64 }
+fungsi utama() -> i64 {
+    variabel p: *Pasangan = ke_penunjuk(syscall(9, 0, 4096, 3, 34, -1, 0))
+    variabel q: *Pasangan = p + 1
+    variabel r: *Pasangan = p + 3
+    variabel jarak: i64 = r - q
+    p.kiri = 7
+    p.kanan = 11
+    q.kiri = 13
+    kembali p.kiri + p.kanan + q.kiri + jarak * 20
+}

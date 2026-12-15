@@ -1,0 +1,13 @@
+struct Titik { x: i64 y: i64 }
+fungsi ambil_titik(aktif: bool, p: *Titik) -> *Titik {
+    jika aktif { kembali p }
+    kembali ke_penunjuk(0)
+}
+fungsi utama() -> i64 {
+    variabel p: *Titik = ke_penunjuk(syscall(9, 0, 4096, 3, 34, -1, 0))
+    p.x = 9
+    variabel q: *Titik = ambil_titik(benar, p)
+    variabel r: *Titik = ambil_titik(salah, p)
+    jika r == ke_penunjuk(0) { kembali q.x }
+    kembali 1
+}

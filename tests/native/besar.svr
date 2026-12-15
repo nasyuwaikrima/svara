@@ -1,0 +1,4 @@
+fungsi utama() -> i64 {
+    variabel besar: i64 = 1099511627776
+    kembali besar % 251
+}

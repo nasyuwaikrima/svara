@@ -1,0 +1,5 @@
+fungsi fib(n: i64) -> i64 {
+    jika n < 2 { kembali n }
+    kembali fib(n - 1) + fib(n - 2)
+}
+fungsi utama() -> i64 { kembali fib(10) }

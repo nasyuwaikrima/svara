@@ -1,0 +1,11 @@
+fungsi utama() -> i64 {
+    variabel total: i64 = 0
+    variabel i: i64 = 0
+    selama i < 20 {
+        i = i + 1
+        jika i % 2 == 0 { lanjut }
+        jika i > 13 { hentikan }
+        total = total + i
+    }
+    kembali total
+}
