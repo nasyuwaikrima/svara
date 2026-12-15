@@ -106,6 +106,7 @@ struct Konteks {
     jumlah_simbol: i64
     slot: i64
     galat: i64
+    galat_pos: i64
     perulangan_mulai: *i64
     perulangan_awal_break: *i64
     jumlah_perulangan: i64
@@ -388,6 +389,7 @@ fungsi lekser(k: *Konteks) -> kosong {
  i = i + 1
  lanjut }
         k.galat = 10
+        k.galat_pos = i
         kembali
     }
     tambah_token(k, 0, i, i)
@@ -962,7 +964,7 @@ fungsi urai_fungsi(k: *Konteks) -> kosong {
     f.nama = (k.token + k.pos).mulai
     f.panjang_nama = (k.token + k.pos).akhir - (k.token + k.pos).mulai
     k.pos = k.pos + 1
-    f.parameter = ke_penunjuk(syscall(9, 0, 6 * 32, 3, 34, -1, 0))
+    f.parameter = ke_penunjuk(syscall(9, 0, k.panjang_sumber * 8 + 65536, 3, 34, -1, 0))
     f.jumlah_parameter = 0
     f.hasil = tipe_kosong(k)
     f.badan = 0
@@ -1739,6 +1741,8 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
         variabel nilai: i64 = (k.node + n).d
         jika t.tag == 0 { t = tipe_ekspresi(k, nilai) }
         kompilasi_ekspresi(k, nilai, t)
+        jika k.slot >= 512 { k.galat = 87
+ kembali }
         variabel offset: i64 = -8 * (k.slot + 1)
         k.slot = k.slot + 1
         mov_rbp_rax(k, offset)
@@ -1990,6 +1994,160 @@ fungsi tulis_elf(k: *Konteks, keluar: *u8) -> i64 {
     kembali 0
 }
 
+fungsi tulis_semuanya(fd: i64, b: *u8, pjg: i64) -> kosong {
+    variabel pos: i64 = 0
+    selama pos < pjg {
+        variabel n: i64 = syscall(1, fd, b + pos, pjg - pos, 0, 0, 0)
+        jika n <= 0 { hentikan }
+        pos = pos + n
+    }
+}
+
+fungsi tambah_angka(b: *u8, pos0: i64, nilai0: i64) -> i64 {
+    variabel pos: i64 = pos0
+    variabel nilai: i64 = nilai0
+    jika nilai < 0 {
+        *(b + pos) = 45
+        pos = pos + 1
+        nilai = 0 - nilai
+    }
+    jika nilai == 0 {
+        *(b + pos) = 48
+        kembali pos + 1
+    }
+    variabel balik: *u8 = petakan(32)
+    variabel n: i64 = 0
+    selama nilai > 0 {
+        *(balik + n) = 48 + (nilai % 10)
+        nilai = nilai / 10
+        n = n + 1
+    }
+    variabel i: i64 = n - 1
+    selama i >= 0 {
+        *(b + pos) = *(balik + i)
+        pos = pos + 1
+        i = i - 1
+    }
+    kembali pos
+}
+
+fungsi salin_teks(b: *u8, pos: i64, src: *u8, pjg: i64) -> i64 {
+    variabel i: i64 = 0
+    selama i < pjg {
+        *(b + pos + i) = *(src + i)
+        i = i + 1
+    }
+    kembali pos + pjg
+}
+
+fungsi sama_teks(a: *u8, b: *u8) -> bool {
+    variabel i: i64 = 0
+    selama benar {
+        jika *(a + i) != *(b + i) { kembali salah }
+        jika *(a + i) == 0 { kembali benar }
+        i = i + 1
+    }
+}
+
+fungsi isi_pesan_galat(b: *u8) -> i64 {
+    # "GAGAL: galat "
+    *(b + 0) = 71
+    *(b + 1) = 65
+    *(b + 2) = 71
+    *(b + 3) = 65
+    *(b + 4) = 76
+    *(b + 5) = 58
+    *(b + 6) = 32
+    *(b + 7) = 103
+    *(b + 8) = 97
+    *(b + 9) = 108
+    *(b + 10) = 97
+    *(b + 11) = 116
+    *(b + 12) = 32
+    *(b + 13) = 0
+    kembali 13
+}
+
+fungsi isi_pesan_baris(b: *u8) -> i64 {
+    # " (baris "
+    *(b + 0) = 32
+    *(b + 1) = 40
+    *(b + 2) = 98
+    *(b + 3) = 97
+    *(b + 4) = 114
+    *(b + 5) = 105
+    *(b + 6) = 115
+    *(b + 7) = 32
+    *(b + 8) = 0
+    kembali 8
+}
+
+fungsi isi_pesan_kolom(b: *u8) -> i64 {
+    # ", kolom "
+    *(b + 0) = 44
+    *(b + 1) = 32
+    *(b + 2) = 107
+    *(b + 3) = 111
+    *(b + 4) = 108
+    *(b + 5) = 111
+    *(b + 6) = 109
+    *(b + 7) = 32
+    *(b + 8) = 0
+    kembali 8
+}
+
+fungsi isi_pesan_akhir(b: *u8) -> i64 {
+    # ")\n"
+    *(b + 0) = 41
+    *(b + 1) = 10
+    *(b + 2) = 0
+    kembali 2
+}
+
+fungsi hitung_baris(k: *Konteks, pos: i64) -> i64 {
+    variabel b: i64 = 1
+    variabel i: i64 = 0
+    selama i < pos {
+        jika muat8(k.sumber + i) == 10 { b = b + 1 }
+        i = i + 1
+    }
+    kembali b
+}
+
+fungsi hitung_kolom(k: *Konteks, pos: i64) -> i64 {
+    variabel c: i64 = 1
+    variabel i: i64 = 0
+    selama i < pos {
+        jika muat8(k.sumber + i) == 10 { c = 1 } selainnya { c = c + 1 }
+        i = i + 1
+    }
+    kembali c
+}
+
+fungsi lapor_galat(k: *Konteks, kode: i64) -> kosong {
+    variabel msg: *u8 = petakan(256)
+    variabel pos: i64 = isi_pesan_galat(msg)
+    pos = tambah_angka(msg, pos, kode)
+    *(msg + pos) = 10
+    tulis_semuanya(2, msg, pos + 1)
+}
+
+fungsi lapor_galat_posisi(k: *Konteks, kode: i64, pos: i64) -> kosong {
+    variabel msg: *u8 = petakan(256)
+    variabel pos2: i64 = isi_pesan_galat(msg)
+    pos2 = tambah_angka(msg, pos2, kode)
+    variabel tmp: *u8 = petakan(16)
+    variabel pj: i64 = isi_pesan_baris(tmp)
+    pos2 = salin_teks(msg, pos2, tmp, pj)
+    pos2 = tambah_angka(msg, pos2, hitung_baris(k, pos))
+    pj = isi_pesan_kolom(tmp)
+    pos2 = salin_teks(msg, pos2, tmp, pj)
+    pos2 = tambah_angka(msg, pos2, hitung_kolom(k, pos))
+    pj = isi_pesan_akhir(tmp)
+    pos2 = salin_teks(msg, pos2, tmp, pj)
+    tulis_semuanya(2, msg, pos2)
+}
+
 fungsi utama() -> i64 {
     jika jumlah_argumen() < 4 { kembali 2 }
     variabel masuk: *u8 = argumen_mentah(1)
@@ -2024,15 +2182,24 @@ fungsi utama() -> i64 {
     k.jumlah_simbol = 0
     k.slot = 0
     k.galat = 0
+    k.galat_pos = 0
     k.perulangan_mulai = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
     k.perulangan_awal_break = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
     k.jumlah_perulangan = 0
     k.break_pos = ke_penunjuk(syscall(9, 0, panjang * 8 + 65536, 3, 34, -1, 0))
     k.jumlah_break = 0
     lekser(k)
-    jika k.galat != 0 { kembali 10 }
+    jika k.galat != 0 {
+        lapor_galat_posisi(k, k.galat, k.galat_pos)
+        kembali 10
+    }
     urai_program(k)
-    jika k.galat != 0 { kembali 11 }
+    jika k.galat != 0 {
+        variabel gp: i64 = 0
+        jika k.pos < k.jumlah_token { gp = (k.token + k.pos).mulai }
+        lapor_galat_posisi(k, k.galat, gp)
+        kembali 11
+    }
     # cari utama lewat hash nama
     variabel fi: i64 = -1
     variabel i: i64 = 0
@@ -2081,6 +2248,10 @@ fungsi utama() -> i64 {
     selama i < k.jumlah_fungsi {
         kompilasi_fungsi(k, i)
         i = i + 1
+    }
+    jika k.galat != 0 {
+        lapor_galat(k, k.galat)
+        kembali 13
     }
     i = 0
     selama i < k.jumlah_relok {
