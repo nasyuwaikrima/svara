@@ -7,29 +7,28 @@ on:
 
 jobs:
   test:
-    name: Format, Clippy, Test, Build
+    name: Bootstrap dan uji native
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Pasang Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      - name: Pastikan tidak ada berkas Rust
+        run: |
+          if find . -name '*.rs' -not -path './.git/*' | grep -q .; then
+            echo "Galat: masih ada berkas .rs di repo"
+            find . -name '*.rs' -not -path './.git/*'
+            exit 1
+          fi
 
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2
+      - name: Bangun dari seed (gen2 dan gen3)
+        run: ./scripts/bangun-sendiri.sh
 
-      - name: Cek format
-        run: cargo fmt --all -- --check
+      - name: Uji corpus native
+        run: ./scripts/uji-native.sh
 
-      - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: Tes
-        run: cargo test --all-targets
-
-      - name: Build rilis
-        run: cargo build --release
+      - name: Biner hasil statis
+        run: |
+          file build/native/svarac-gen2
+          file build/native/svarac-gen2 | grep -q "statically linked"
