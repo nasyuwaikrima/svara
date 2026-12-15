@@ -14,19 +14,33 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Pastikan tidak ada berkas Rust
+      - name: Pastikan tidak ada bahasa luar
         run: |
+          gagal=0
           if find . -name '*.rs' -not -path './.git/*' | grep -q .; then
             echo "Galat: masih ada berkas .rs di repo"
             find . -name '*.rs' -not -path './.git/*'
-            exit 1
+            gagal=1
           fi
+          if find . -name '*.sh' -not -path './.git/*' | grep -q .; then
+            echo "Galat: masih ada berkas .sh di repo"
+            find . -name '*.sh' -not -path './.git/*'
+            gagal=1
+          fi
+          if [ -f Makefile ]; then
+            echo "Galat: Makefile masih ada di repo"
+            gagal=1
+          fi
+          exit $gagal
 
-      - name: Bangun dari seed (gen2 dan gen3)
-        run: ./scripts/bangun-sendiri.sh
+      - name: Kompilasi alat bootstrap dengan seed
+        run: ./seed/svarac alat/jalankan.svr -o jalankan
+
+      - name: Bangun gen2 dan gen3
+        run: ./jalankan bangun
 
       - name: Uji corpus native
-        run: ./scripts/uji-native.sh
+        run: ./jalankan uji
 
       - name: Biner hasil statis
         run: |

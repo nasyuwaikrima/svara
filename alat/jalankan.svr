@@ -1,0 +1,1646 @@
+# Alat bootstrap Svara: bangun, uji, pasang, dan hapus kompilator self-hosted.
+#
+# Seluruh logika build yang dulu berada di skrip shell dan Makefile kini
+# adalah program Svara Core biasa, dikompilasi oleh seed/svarac:
+#
+#   ./seed/svarac alat/jalankan.svr -o jalankan
+#   ./jalankan bangun            seed -> gen2 -> gen3 + verifikasi
+#   ./jalankan uji               corpus tests/native/ pada gen2/gen3
+#   ./jalankan pasang <folder>   pasang gen2 sebagai <folder>/svarac
+#   ./jalankan hapus <folder>    hapus <folder>/svarac
+#
+# Tidak ada literal teks di berkas ini: setiap nama berkas dan pesan
+# dibangun byte-per-byte di buffer arena, sama seperti utama.svr.
+# Semua proses anak dijalankan dengan fork/execve/wait4 lewat syscall.
+
+fungsi petakan(ukuran: i64) -> *u8 {
+    kembali ke_penunjuk(syscall(9, 0, ukuran, 3, 34, -1, 0))
+}
+
+fungsi tulis_semuanya(fd: i64, b: *u8, pjg: i64) -> kosong {
+    variabel pos: i64 = 0
+    selama pos < pjg {
+        variabel n: i64 = syscall(1, fd, b + pos, pjg - pos, 0, 0, 0)
+        jika n <= 0 { hentikan }
+        pos = pos + n
+    }
+}
+
+fungsi tambah_angka(b: *u8, pos0: i64, nilai0: i64) -> i64 {
+    variabel pos: i64 = pos0
+    variabel nilai: i64 = nilai0
+    jika nilai < 0 {
+        *(b + pos) = 45
+        pos = pos + 1
+        nilai = 0 - nilai
+    }
+    jika nilai == 0 {
+        *(b + pos) = 48
+        kembali pos + 1
+    }
+    variabel balik: *u8 = petakan(32)
+    variabel n: i64 = 0
+    selama nilai > 0 {
+        *(balik + n) = 48 + (nilai % 10)
+        nilai = nilai / 10
+        n = n + 1
+    }
+    variabel i: i64 = n - 1
+    selama i >= 0 {
+        *(b + pos) = *(balik + i)
+        pos = pos + 1
+        i = i - 1
+    }
+    kembali pos
+}
+
+fungsi salin(b: *u8, pos: i64, src: *u8, pjg: i64) -> i64 {
+    variabel i: i64 = 0
+    selama i < pjg {
+        *(b + pos + i) = *(src + i)
+        i = i + 1
+    }
+    kembali pos + pjg
+}
+
+fungsi pjg_teks(b: *u8) -> i64 {
+    variabel i: i64 = 0
+    selama *(b + i) != 0 { i = i + 1 }
+    kembali i
+}
+
+fungsi sama_rentang(a: *u8, la: i64, b: *u8, lb: i64) -> bool {
+    jika la != lb { kembali salah }
+    variabel i: i64 = 0
+    selama i < la {
+        jika *(a + i) != *(b + i) { kembali salah }
+        i = i + 1
+    }
+    kembali benar
+}
+
+fungsi muat(jalur: *u8, buf: *u8, kapasitas: i64) -> i64 {
+    variabel fd: i64 = syscall(2, jalur, 0, 0, 0, 0, 0)
+    jika fd < 0 { kembali -1 }
+    variabel pos: i64 = 0
+    selama pos < kapasitas {
+        variabel n: i64 = syscall(0, fd, buf + pos, kapasitas - pos, 0, 0, 0)
+        jika n < 0 {
+            syscall(3, fd, 0, 0, 0, 0, 0)
+            kembali -1
+        }
+        jika n == 0 { hentikan }
+        pos = pos + n
+    }
+    syscall(3, fd, 0, 0, 0, 0, 0)
+    kembali pos
+}
+
+fungsi sama_berkas(ja: *u8, jb: *u8, ba: *u8, bb: *u8, kap: i64) -> bool {
+    variabel la: i64 = muat(ja, ba, kap)
+    jika la < 0 { kembali salah }
+    variabel lb: i64 = muat(jb, bb, kap)
+    jika lb < 0 { kembali salah }
+    kembali sama_rentang(ba, la, bb, lb)
+}
+
+fungsi argv1(arr: *i64, a0: *u8) -> kosong {
+    *(arr + 0) = ke_bilangan(a0)
+    *(arr + 1) = 0
+}
+
+fungsi argv4(arr: *i64, a0: *u8, a1: *u8, a2: *u8, a3: *u8) -> kosong {
+    *(arr + 0) = ke_bilangan(a0)
+    *(arr + 1) = ke_bilangan(a1)
+    *(arr + 2) = ke_bilangan(a2)
+    *(arr + 3) = ke_bilangan(a3)
+    *(arr + 4) = 0
+}
+
+# Jalankan proses anak dan kembalikan kode keluarnya.
+# 127 berarti execve gagal di anak; -1 berarti fork/wait gagal.
+fungsi exec_tunggu(jalur: *u8, argv: *i64) -> i64 {
+    variabel area: *u8 = petakan(4096)
+    variabel st: *i64 = ke_penunjuk(area + 512)
+    *(st + 0) = 0
+    variabel pid: i64 = syscall(57, 0, 0, 0, 0, 0, 0)
+    jika pid < 0 { kembali -1 }
+    jika pid == 0 {
+        syscall(59, jalur, argv, 0, 0, 0, 0)
+        syscall(60, 127, 0, 0, 0, 0, 0)
+    }
+    variabel tunggu: i64 = syscall(61, pid, st, 0, 0, 0, 0)
+    variabel percobaan: i64 = 0
+    selama tunggu < 0 {
+        percobaan = percobaan + 1
+        jika percobaan > 100 { kembali -1 }
+        tunggu = syscall(61, pid, st, 0, 0, 0, 0)
+    }
+    variabel status: i64 = *(st + 0)
+    jika (status & 127) != 0 { kembali 128 + (status & 127) }
+    kembali (status >> 8) & 255
+}
+
+fungsi mkdir_satu(jalur: *u8) -> kosong {
+    syscall(83, jalur, 493, 0, 0, 0, 0)
+}
+
+fungsi mkdir_p(jalur: *u8, pjg: i64) -> kosong {
+    variabel kerja: *u8 = petakan(pjg + 2)
+    variabel i: i64 = 0
+    selama i < pjg {
+        *(kerja + i) = *(jalur + i)
+        i = i + 1
+    }
+    *(kerja + pjg) = 0
+    variabel mulai: i64 = 0
+    jika pjg > 0 {
+        jika *(kerja + 0) == 47 { mulai = 1 }
+    }
+    variabel i2: i64 = mulai
+    selama i2 < pjg {
+        jika *(kerja + i2) == 47 {
+            *(kerja + i2) = 0
+            syscall(83, kerja, 493, 0, 0, 0, 0)
+            *(kerja + i2) = 47
+        }
+        i2 = i2 + 1
+    }
+    syscall(83, kerja, 493, 0, 0, 0, 0)
+}
+
+fungsi chmod755(jalur: *u8) -> i64 {
+    kembali syscall(90, jalur, 493, 0, 0, 0, 0)
+}
+
+fungsi salin_berkas(src: *u8, dst: *u8) -> bool {
+    variabel buf: *u8 = petakan(1048576)
+    variabel pjg: i64 = muat(src, buf, 1048575)
+    jika pjg < 0 { kembali salah }
+    variabel fd: i64 = syscall(2, dst, 577, 493, 0, 0, 0)
+    jika fd < 0 { kembali salah }
+    variabel pos: i64 = 0
+    selama pos < pjg {
+        variabel n: i64 = syscall(1, fd, buf + pos, pjg - pos, 0, 0, 0)
+        jika n <= 0 {
+            syscall(3, fd, 0, 0, 0, 0, 0)
+            kembali salah
+        }
+        pos = pos + n
+    }
+    syscall(3, fd, 0, 0, 0, 0, 0)
+    kembali benar
+}
+
+fungsi m32(x: i64) -> i64 { kembali x & 4294967295 }
+
+fungsi rotr32(x: i64, n: i64) -> i64 {
+    kembali ((x >> n) | (x << (32 - n))) & 4294967295
+}
+
+fungsi konstanta_k(i: i64) -> i64 {
+    jika i == 0 { kembali 1116352408 }
+    jika i == 1 { kembali 1899447441 }
+    jika i == 2 { kembali -1245643825 }
+    jika i == 3 { kembali -373957723 }
+    jika i == 4 { kembali 961987163 }
+    jika i == 5 { kembali 1508970993 }
+    jika i == 6 { kembali -1841331548 }
+    jika i == 7 { kembali -1424204075 }
+    jika i == 8 { kembali -670586216 }
+    jika i == 9 { kembali 310598401 }
+    jika i == 10 { kembali 607225278 }
+    jika i == 11 { kembali 1426881987 }
+    jika i == 12 { kembali 1925078388 }
+    jika i == 13 { kembali -2132889090 }
+    jika i == 14 { kembali -1680079193 }
+    jika i == 15 { kembali -1046744716 }
+    jika i == 16 { kembali -459576895 }
+    jika i == 17 { kembali -272742522 }
+    jika i == 18 { kembali 264347078 }
+    jika i == 19 { kembali 604807628 }
+    jika i == 20 { kembali 770255983 }
+    jika i == 21 { kembali 1249150122 }
+    jika i == 22 { kembali 1555081692 }
+    jika i == 23 { kembali 1996064986 }
+    jika i == 24 { kembali -1740746414 }
+    jika i == 25 { kembali -1473132947 }
+    jika i == 26 { kembali -1341970488 }
+    jika i == 27 { kembali -1084653625 }
+    jika i == 28 { kembali -958395405 }
+    jika i == 29 { kembali -710438585 }
+    jika i == 30 { kembali 113926993 }
+    jika i == 31 { kembali 338241895 }
+    jika i == 32 { kembali 666307205 }
+    jika i == 33 { kembali 773529912 }
+    jika i == 34 { kembali 1294757372 }
+    jika i == 35 { kembali 1396182291 }
+    jika i == 36 { kembali 1695183700 }
+    jika i == 37 { kembali 1986661051 }
+    jika i == 38 { kembali -2117940946 }
+    jika i == 39 { kembali -1838011259 }
+    jika i == 40 { kembali -1564481375 }
+    jika i == 41 { kembali -1474664885 }
+    jika i == 42 { kembali -1035236496 }
+    jika i == 43 { kembali -949202525 }
+    jika i == 44 { kembali -778901479 }
+    jika i == 45 { kembali -694614492 }
+    jika i == 46 { kembali -200395387 }
+    jika i == 47 { kembali 275423344 }
+    jika i == 48 { kembali 430227734 }
+    jika i == 49 { kembali 506948616 }
+    jika i == 50 { kembali 659060556 }
+    jika i == 51 { kembali 883997877 }
+    jika i == 52 { kembali 958139571 }
+    jika i == 53 { kembali 1322822218 }
+    jika i == 54 { kembali 1537002063 }
+    jika i == 55 { kembali 1747873779 }
+    jika i == 56 { kembali 1955562222 }
+    jika i == 57 { kembali 2024104815 }
+    jika i == 58 { kembali -2067236844 }
+    jika i == 59 { kembali -1933114872 }
+    jika i == 60 { kembali -1866530822 }
+    jika i == 61 { kembali -1538233109 }
+    jika i == 62 { kembali -1090935817 }
+    jika i == 63 { kembali -965641998 }
+    kembali 0
+}
+
+fungsi konstanta_h(i: i64) -> i64 {
+    jika i == 0 { kembali 1779033703 }
+    jika i == 1 { kembali -1150833019 }
+    jika i == 2 { kembali 1013904242 }
+    jika i == 3 { kembali -1521486534 }
+    jika i == 4 { kembali 1359893119 }
+    jika i == 5 { kembali -1694144372 }
+    jika i == 6 { kembali 528734635 }
+    jika i == 7 { kembali 1541459225 }
+    kembali 0
+}
+
+
+# SHA-256 berkas harus sama dengan digest seed yang dicatat di isi_hash_seed.
+fungsi sha256_cocok(jalur: *u8) -> bool {
+    variabel data: *u8 = petakan(2097152)
+    variabel panjang: i64 = muat(jalur, data, 2097151)
+    jika panjang < 0 { kembali salah }
+    variabel total: i64 = panjang + 9
+    variabel sisa: i64 = total % 64
+    jika sisa != 0 { total = total + (64 - sisa) }
+    variabel berisi: *u8 = petakan(total + 64)
+    variabel i: i64 = 0
+    selama i < panjang {
+        *(berisi + i) = *(data + i)
+        i = i + 1
+    }
+    *(berisi + panjang) = 128
+    variabel bitlen: i64 = panjang * 8
+    variabel j: i64 = 0
+    selama j < 8 {
+        *(berisi + total - 8 + j) = (bitlen >> (8 * (7 - j))) & 255
+        j = j + 1
+    }
+    variabel hs: *i64 = ke_penunjuk(petakan(64))
+    i = 0
+    selama i < 8 {
+        *(hs + i) = m32(konstanta_h(i))
+        i = i + 1
+    }
+    variabel w: *i64 = ke_penunjuk(petakan(8192))
+    variabel blok: i64 = 0
+    selama blok < total {
+        i = 0
+        selama i < 16 {
+            variabel idx: i64 = blok + i * 4
+            variabel kata: i64 = (*(berisi + idx) << 24) | (*(berisi + idx + 1) << 16) | (*(berisi + idx + 2) << 8) | *(berisi + idx + 3)
+            *(w + i) = kata & 4294967295
+            i = i + 1
+        }
+        i = 16
+        selama i < 64 {
+            variabel x15: i64 = *(w + i - 15)
+            variabel s0: i64 = rotr32(x15, 7) ^ rotr32(x15, 18) ^ (x15 >> 3)
+            variabel x2: i64 = *(w + i - 2)
+            variabel s1: i64 = rotr32(x2, 17) ^ rotr32(x2, 19) ^ (x2 >> 10)
+            *(w + i) = m32((*(w + i - 16)) + s0 + (*(w + i - 7)) + s1)
+            i = i + 1
+        }
+        variabel a: i64 = *(hs + 0)
+        variabel b: i64 = *(hs + 1)
+        variabel c: i64 = *(hs + 2)
+        variabel d: i64 = *(hs + 3)
+        variabel e: i64 = *(hs + 4)
+        variabel f: i64 = *(hs + 5)
+        variabel g: i64 = *(hs + 6)
+        variabel h: i64 = *(hs + 7)
+        i = 0
+        selama i < 64 {
+            variabel bs1: i64 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)
+            variabel ch: i64 = (e & f) ^ ((~e) & g)
+            variabel t1: i64 = m32(h + bs1 + ch + m32(konstanta_k(i)) + (*(w + i)))
+            variabel bs0: i64 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)
+            variabel mj: i64 = (a & b) ^ (a & c) ^ (b & c)
+            variabel t2: i64 = m32(bs0 + mj)
+            h = g
+            g = f
+            f = e
+            e = m32(d + t1)
+            d = c
+            c = b
+            b = a
+            a = m32(t1 + t2)
+            i = i + 1
+        }
+        *(hs + 0) = m32((*(hs + 0)) + a)
+        *(hs + 1) = m32((*(hs + 1)) + b)
+        *(hs + 2) = m32((*(hs + 2)) + c)
+        *(hs + 3) = m32((*(hs + 3)) + d)
+        *(hs + 4) = m32((*(hs + 4)) + e)
+        *(hs + 5) = m32((*(hs + 5)) + f)
+        *(hs + 6) = m32((*(hs + 6)) + g)
+        *(hs + 7) = m32((*(hs + 7)) + h)
+        blok = blok + 64
+    }
+    variabel hexbuf: *u8 = petakan(128)
+    isi_hash_seed(hexbuf)
+    variabel pos: i64 = 0
+    i = 0
+    selama i < 8 {
+        variabel kata2: i64 = *(hs + i)
+        variabel geser: i64 = 28
+        selama geser >= 0 {
+            variabel nib: i64 = (kata2 >> geser) & 15
+            variabel kode: i64 = nib + 48
+            jika nib >= 10 { kode = nib + 87 }
+            jika *(hexbuf + pos) != kode { kembali salah }
+            pos = pos + 1
+            geser = geser - 4
+        }
+        i = i + 1
+    }
+    kembali benar
+}
+
+fungsi isi_jalur_seed(b: *u8) -> i64 {
+    # "seed/svarac"
+    *(b + 0) = 115
+    *(b + 1) = 101
+    *(b + 2) = 101
+    *(b + 3) = 100
+    *(b + 4) = 47
+    *(b + 5) = 115
+    *(b + 6) = 118
+    *(b + 7) = 97
+    *(b + 8) = 114
+    *(b + 9) = 97
+    *(b + 10) = 99
+    *(b + 11) = 0
+    kembali 11
+}
+
+fungsi isi_jalur_sumber(b: *u8) -> i64 {
+    # "compiler_native/utama.svr"
+    *(b + 0) = 99
+    *(b + 1) = 111
+    *(b + 2) = 109
+    *(b + 3) = 112
+    *(b + 4) = 105
+    *(b + 5) = 108
+    *(b + 6) = 101
+    *(b + 7) = 114
+    *(b + 8) = 95
+    *(b + 9) = 110
+    *(b + 10) = 97
+    *(b + 11) = 116
+    *(b + 12) = 105
+    *(b + 13) = 118
+    *(b + 14) = 101
+    *(b + 15) = 47
+    *(b + 16) = 117
+    *(b + 17) = 116
+    *(b + 18) = 97
+    *(b + 19) = 109
+    *(b + 20) = 97
+    *(b + 21) = 46
+    *(b + 22) = 115
+    *(b + 23) = 118
+    *(b + 24) = 114
+    *(b + 25) = 0
+    kembali 25
+}
+
+fungsi isi_jalur_gen2(b: *u8) -> i64 {
+    # "build/native/svarac-gen2"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 47
+    *(b + 13) = 115
+    *(b + 14) = 118
+    *(b + 15) = 97
+    *(b + 16) = 114
+    *(b + 17) = 97
+    *(b + 18) = 99
+    *(b + 19) = 45
+    *(b + 20) = 103
+    *(b + 21) = 101
+    *(b + 22) = 110
+    *(b + 23) = 50
+    *(b + 24) = 0
+    kembali 24
+}
+
+fungsi isi_jalur_gen3(b: *u8) -> i64 {
+    # "build/native/svarac-gen3"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 47
+    *(b + 13) = 115
+    *(b + 14) = 118
+    *(b + 15) = 97
+    *(b + 16) = 114
+    *(b + 17) = 97
+    *(b + 18) = 99
+    *(b + 19) = 45
+    *(b + 20) = 103
+    *(b + 21) = 101
+    *(b + 22) = 110
+    *(b + 23) = 51
+    *(b + 24) = 0
+    kembali 24
+}
+
+fungsi isi_jalur_alat_sumber(b: *u8) -> i64 {
+    # "alat/jalankan.svr"
+    *(b + 0) = 97
+    *(b + 1) = 108
+    *(b + 2) = 97
+    *(b + 3) = 116
+    *(b + 4) = 47
+    *(b + 5) = 106
+    *(b + 6) = 97
+    *(b + 7) = 108
+    *(b + 8) = 97
+    *(b + 9) = 110
+    *(b + 10) = 107
+    *(b + 11) = 97
+    *(b + 12) = 110
+    *(b + 13) = 46
+    *(b + 14) = 115
+    *(b + 15) = 118
+    *(b + 16) = 114
+    *(b + 17) = 0
+    kembali 17
+}
+
+fungsi isi_jalur_alat_gen2(b: *u8) -> i64 {
+    # "build/native/alat-gen2"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 47
+    *(b + 13) = 97
+    *(b + 14) = 108
+    *(b + 15) = 97
+    *(b + 16) = 116
+    *(b + 17) = 45
+    *(b + 18) = 103
+    *(b + 19) = 101
+    *(b + 20) = 110
+    *(b + 21) = 50
+    *(b + 22) = 0
+    kembali 22
+}
+
+fungsi isi_jalur_alat_gen3(b: *u8) -> i64 {
+    # "build/native/alat-gen3"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 47
+    *(b + 13) = 97
+    *(b + 14) = 108
+    *(b + 15) = 97
+    *(b + 16) = 116
+    *(b + 17) = 45
+    *(b + 18) = 103
+    *(b + 19) = 101
+    *(b + 20) = 110
+    *(b + 21) = 51
+    *(b + 22) = 0
+    kembali 22
+}
+
+fungsi isi_tanda_o(b: *u8) -> i64 {
+    # "-o"
+    *(b + 0) = 45
+    *(b + 1) = 111
+    *(b + 2) = 0
+    kembali 2
+}
+
+fungsi isi_folder_build(b: *u8) -> i64 {
+    # "build"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 0
+    kembali 5
+}
+
+fungsi isi_folder_build_native(b: *u8) -> i64 {
+    # "build/native"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 0
+    kembali 12
+}
+
+fungsi isi_folder_uji(b: *u8) -> i64 {
+    # "build/native/uji"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 47
+    *(b + 13) = 117
+    *(b + 14) = 106
+    *(b + 15) = 105
+    *(b + 16) = 0
+    kembali 16
+}
+
+fungsi isi_awalan_sumber(b: *u8) -> i64 {
+    # "tests/native/"
+    *(b + 0) = 116
+    *(b + 1) = 101
+    *(b + 2) = 115
+    *(b + 3) = 116
+    *(b + 4) = 115
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 47
+    *(b + 13) = 0
+    kembali 13
+}
+
+fungsi isi_awalan_keluaran(b: *u8) -> i64 {
+    # "build/native/uji/"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 47
+    *(b + 13) = 117
+    *(b + 14) = 106
+    *(b + 15) = 105
+    *(b + 16) = 47
+    *(b + 17) = 0
+    kembali 17
+}
+
+fungsi isi_akhiran_sumber(b: *u8) -> i64 {
+    # ".svr"
+    *(b + 0) = 46
+    *(b + 1) = 115
+    *(b + 2) = 118
+    *(b + 3) = 114
+    *(b + 4) = 0
+    kembali 4
+}
+
+fungsi isi_akhiran_gen2(b: *u8) -> i64 {
+    # "-gen2"
+    *(b + 0) = 45
+    *(b + 1) = 103
+    *(b + 2) = 101
+    *(b + 3) = 110
+    *(b + 4) = 50
+    *(b + 5) = 0
+    kembali 5
+}
+
+fungsi isi_akhiran_gen3(b: *u8) -> i64 {
+    # "-gen3"
+    *(b + 0) = 45
+    *(b + 1) = 103
+    *(b + 2) = 101
+    *(b + 3) = 110
+    *(b + 4) = 51
+    *(b + 5) = 0
+    kembali 5
+}
+
+fungsi isi_akhiran_svarac(b: *u8) -> i64 {
+    # "/svarac"
+    *(b + 0) = 47
+    *(b + 1) = 115
+    *(b + 2) = 118
+    *(b + 3) = 97
+    *(b + 4) = 114
+    *(b + 5) = 97
+    *(b + 6) = 99
+    *(b + 7) = 0
+    kembali 7
+}
+
+fungsi isi_mode_bangun(b: *u8) -> i64 {
+    # "bangun"
+    *(b + 0) = 98
+    *(b + 1) = 97
+    *(b + 2) = 110
+    *(b + 3) = 103
+    *(b + 4) = 117
+    *(b + 5) = 110
+    *(b + 6) = 0
+    kembali 6
+}
+
+fungsi isi_mode_uji(b: *u8) -> i64 {
+    # "uji"
+    *(b + 0) = 117
+    *(b + 1) = 106
+    *(b + 2) = 105
+    *(b + 3) = 0
+    kembali 3
+}
+
+fungsi isi_mode_pasang(b: *u8) -> i64 {
+    # "pasang"
+    *(b + 0) = 112
+    *(b + 1) = 97
+    *(b + 2) = 115
+    *(b + 3) = 97
+    *(b + 4) = 110
+    *(b + 5) = 103
+    *(b + 6) = 0
+    kembali 6
+}
+
+fungsi isi_mode_hapus(b: *u8) -> i64 {
+    # "hapus"
+    *(b + 0) = 104
+    *(b + 1) = 97
+    *(b + 2) = 112
+    *(b + 3) = 117
+    *(b + 4) = 115
+    *(b + 5) = 0
+    kembali 5
+}
+
+fungsi isi_hash_seed(b: *u8) -> i64 {
+    # "531962150066d554e50ca8dc5dbcb94f5f403d7787a1c8588ebf4fafa25a652c"
+    *(b + 0) = 53
+    *(b + 1) = 51
+    *(b + 2) = 49
+    *(b + 3) = 57
+    *(b + 4) = 54
+    *(b + 5) = 50
+    *(b + 6) = 49
+    *(b + 7) = 53
+    *(b + 8) = 48
+    *(b + 9) = 48
+    *(b + 10) = 54
+    *(b + 11) = 54
+    *(b + 12) = 100
+    *(b + 13) = 53
+    *(b + 14) = 53
+    *(b + 15) = 52
+    *(b + 16) = 101
+    *(b + 17) = 53
+    *(b + 18) = 48
+    *(b + 19) = 99
+    *(b + 20) = 97
+    *(b + 21) = 56
+    *(b + 22) = 100
+    *(b + 23) = 99
+    *(b + 24) = 53
+    *(b + 25) = 100
+    *(b + 26) = 98
+    *(b + 27) = 99
+    *(b + 28) = 98
+    *(b + 29) = 57
+    *(b + 30) = 52
+    *(b + 31) = 102
+    *(b + 32) = 53
+    *(b + 33) = 102
+    *(b + 34) = 52
+    *(b + 35) = 48
+    *(b + 36) = 51
+    *(b + 37) = 100
+    *(b + 38) = 55
+    *(b + 39) = 55
+    *(b + 40) = 56
+    *(b + 41) = 55
+    *(b + 42) = 97
+    *(b + 43) = 49
+    *(b + 44) = 99
+    *(b + 45) = 56
+    *(b + 46) = 53
+    *(b + 47) = 56
+    *(b + 48) = 56
+    *(b + 49) = 101
+    *(b + 50) = 98
+    *(b + 51) = 102
+    *(b + 52) = 52
+    *(b + 53) = 102
+    *(b + 54) = 97
+    *(b + 55) = 102
+    *(b + 56) = 97
+    *(b + 57) = 50
+    *(b + 58) = 53
+    *(b + 59) = 97
+    *(b + 60) = 54
+    *(b + 61) = 53
+    *(b + 62) = 50
+    *(b + 63) = 99
+    *(b + 64) = 0
+    kembali 64
+}
+
+fungsi isi_pesan_ok(b: *u8) -> i64 {
+    # "OK: "
+    *(b + 0) = 79
+    *(b + 1) = 75
+    *(b + 2) = 58
+    *(b + 3) = 32
+    *(b + 4) = 0
+    kembali 4
+}
+
+fungsi isi_pesan_gagal(b: *u8) -> i64 {
+    # "GAGAL: "
+    *(b + 0) = 71
+    *(b + 1) = 65
+    *(b + 2) = 71
+    *(b + 3) = 65
+    *(b + 4) = 76
+    *(b + 5) = 58
+    *(b + 6) = 32
+    *(b + 7) = 0
+    kembali 7
+}
+
+fungsi isi_pesan_bangun_ok(b: *u8) -> i64 {
+    # "OK: gen2 dan gen3 identik; bootstrap deterministik.\n"
+    *(b + 0) = 79
+    *(b + 1) = 75
+    *(b + 2) = 58
+    *(b + 3) = 32
+    *(b + 4) = 103
+    *(b + 5) = 101
+    *(b + 6) = 110
+    *(b + 7) = 50
+    *(b + 8) = 32
+    *(b + 9) = 100
+    *(b + 10) = 97
+    *(b + 11) = 110
+    *(b + 12) = 32
+    *(b + 13) = 103
+    *(b + 14) = 101
+    *(b + 15) = 110
+    *(b + 16) = 51
+    *(b + 17) = 32
+    *(b + 18) = 105
+    *(b + 19) = 100
+    *(b + 20) = 101
+    *(b + 21) = 110
+    *(b + 22) = 116
+    *(b + 23) = 105
+    *(b + 24) = 107
+    *(b + 25) = 59
+    *(b + 26) = 32
+    *(b + 27) = 98
+    *(b + 28) = 111
+    *(b + 29) = 111
+    *(b + 30) = 116
+    *(b + 31) = 115
+    *(b + 32) = 116
+    *(b + 33) = 114
+    *(b + 34) = 97
+    *(b + 35) = 112
+    *(b + 36) = 32
+    *(b + 37) = 100
+    *(b + 38) = 101
+    *(b + 39) = 116
+    *(b + 40) = 101
+    *(b + 41) = 114
+    *(b + 42) = 109
+    *(b + 43) = 105
+    *(b + 44) = 110
+    *(b + 45) = 105
+    *(b + 46) = 115
+    *(b + 47) = 116
+    *(b + 48) = 105
+    *(b + 49) = 107
+    *(b + 50) = 46
+    *(b + 51) = 10
+    *(b + 52) = 0
+    kembali 52
+}
+
+fungsi isi_pesan_hash_salah(b: *u8) -> i64 {
+    # "GAGAL: hash seed/svarac tidak cocok dengan catatan.\n"
+    *(b + 0) = 71
+    *(b + 1) = 65
+    *(b + 2) = 71
+    *(b + 3) = 65
+    *(b + 4) = 76
+    *(b + 5) = 58
+    *(b + 6) = 32
+    *(b + 7) = 104
+    *(b + 8) = 97
+    *(b + 9) = 115
+    *(b + 10) = 104
+    *(b + 11) = 32
+    *(b + 12) = 115
+    *(b + 13) = 101
+    *(b + 14) = 101
+    *(b + 15) = 100
+    *(b + 16) = 47
+    *(b + 17) = 115
+    *(b + 18) = 118
+    *(b + 19) = 97
+    *(b + 20) = 114
+    *(b + 21) = 97
+    *(b + 22) = 99
+    *(b + 23) = 32
+    *(b + 24) = 116
+    *(b + 25) = 105
+    *(b + 26) = 100
+    *(b + 27) = 97
+    *(b + 28) = 107
+    *(b + 29) = 32
+    *(b + 30) = 99
+    *(b + 31) = 111
+    *(b + 32) = 99
+    *(b + 33) = 111
+    *(b + 34) = 107
+    *(b + 35) = 32
+    *(b + 36) = 100
+    *(b + 37) = 101
+    *(b + 38) = 110
+    *(b + 39) = 103
+    *(b + 40) = 97
+    *(b + 41) = 110
+    *(b + 42) = 32
+    *(b + 43) = 99
+    *(b + 44) = 97
+    *(b + 45) = 116
+    *(b + 46) = 97
+    *(b + 47) = 116
+    *(b + 48) = 97
+    *(b + 49) = 110
+    *(b + 50) = 46
+    *(b + 51) = 10
+    *(b + 52) = 0
+    kembali 52
+}
+
+fungsi isi_pesan_gen2_tiada(b: *u8) -> i64 {
+    # "GAGAL: gen2 tidak ditemukan; jalankan mode bangun dahulu.\n"
+    *(b + 0) = 71
+    *(b + 1) = 65
+    *(b + 2) = 71
+    *(b + 3) = 65
+    *(b + 4) = 76
+    *(b + 5) = 58
+    *(b + 6) = 32
+    *(b + 7) = 103
+    *(b + 8) = 101
+    *(b + 9) = 110
+    *(b + 10) = 50
+    *(b + 11) = 32
+    *(b + 12) = 116
+    *(b + 13) = 105
+    *(b + 14) = 100
+    *(b + 15) = 97
+    *(b + 16) = 107
+    *(b + 17) = 32
+    *(b + 18) = 100
+    *(b + 19) = 105
+    *(b + 20) = 116
+    *(b + 21) = 101
+    *(b + 22) = 109
+    *(b + 23) = 117
+    *(b + 24) = 107
+    *(b + 25) = 97
+    *(b + 26) = 110
+    *(b + 27) = 59
+    *(b + 28) = 32
+    *(b + 29) = 106
+    *(b + 30) = 97
+    *(b + 31) = 108
+    *(b + 32) = 97
+    *(b + 33) = 110
+    *(b + 34) = 107
+    *(b + 35) = 97
+    *(b + 36) = 110
+    *(b + 37) = 32
+    *(b + 38) = 109
+    *(b + 39) = 111
+    *(b + 40) = 100
+    *(b + 41) = 101
+    *(b + 42) = 32
+    *(b + 43) = 98
+    *(b + 44) = 97
+    *(b + 45) = 110
+    *(b + 46) = 103
+    *(b + 47) = 117
+    *(b + 48) = 110
+    *(b + 49) = 32
+    *(b + 50) = 100
+    *(b + 51) = 97
+    *(b + 52) = 104
+    *(b + 53) = 117
+    *(b + 54) = 108
+    *(b + 55) = 117
+    *(b + 56) = 46
+    *(b + 57) = 10
+    *(b + 58) = 0
+    kembali 58
+}
+
+fungsi isi_pesan_pasang_ok(b: *u8) -> i64 {
+    # "OK: svarac terpasang di "
+    *(b + 0) = 79
+    *(b + 1) = 75
+    *(b + 2) = 58
+    *(b + 3) = 32
+    *(b + 4) = 115
+    *(b + 5) = 118
+    *(b + 6) = 97
+    *(b + 7) = 114
+    *(b + 8) = 97
+    *(b + 9) = 99
+    *(b + 10) = 32
+    *(b + 11) = 116
+    *(b + 12) = 101
+    *(b + 13) = 114
+    *(b + 14) = 112
+    *(b + 15) = 97
+    *(b + 16) = 115
+    *(b + 17) = 97
+    *(b + 18) = 110
+    *(b + 19) = 103
+    *(b + 20) = 32
+    *(b + 21) = 100
+    *(b + 22) = 105
+    *(b + 23) = 32
+    *(b + 24) = 0
+    kembali 24
+}
+
+fungsi isi_pesan_hapus_ok(b: *u8) -> i64 {
+    # "OK: svarac dihapus dari "
+    *(b + 0) = 79
+    *(b + 1) = 75
+    *(b + 2) = 58
+    *(b + 3) = 32
+    *(b + 4) = 115
+    *(b + 5) = 118
+    *(b + 6) = 97
+    *(b + 7) = 114
+    *(b + 8) = 97
+    *(b + 9) = 99
+    *(b + 10) = 32
+    *(b + 11) = 100
+    *(b + 12) = 105
+    *(b + 13) = 104
+    *(b + 14) = 97
+    *(b + 15) = 112
+    *(b + 16) = 117
+    *(b + 17) = 115
+    *(b + 18) = 32
+    *(b + 19) = 100
+    *(b + 20) = 97
+    *(b + 21) = 114
+    *(b + 22) = 105
+    *(b + 23) = 32
+    *(b + 24) = 0
+    kembali 24
+}
+
+fungsi isi_pesan_hapus_gagal(b: *u8) -> i64 {
+    # "GAGAL: berkas tujuan tidak bisa dihapus.\n"
+    *(b + 0) = 71
+    *(b + 1) = 65
+    *(b + 2) = 71
+    *(b + 3) = 65
+    *(b + 4) = 76
+    *(b + 5) = 58
+    *(b + 6) = 32
+    *(b + 7) = 98
+    *(b + 8) = 101
+    *(b + 9) = 114
+    *(b + 10) = 107
+    *(b + 11) = 97
+    *(b + 12) = 115
+    *(b + 13) = 32
+    *(b + 14) = 116
+    *(b + 15) = 117
+    *(b + 16) = 106
+    *(b + 17) = 117
+    *(b + 18) = 97
+    *(b + 19) = 110
+    *(b + 20) = 32
+    *(b + 21) = 116
+    *(b + 22) = 105
+    *(b + 23) = 100
+    *(b + 24) = 97
+    *(b + 25) = 107
+    *(b + 26) = 32
+    *(b + 27) = 98
+    *(b + 28) = 105
+    *(b + 29) = 115
+    *(b + 30) = 97
+    *(b + 31) = 32
+    *(b + 32) = 100
+    *(b + 33) = 105
+    *(b + 34) = 104
+    *(b + 35) = 97
+    *(b + 36) = 112
+    *(b + 37) = 117
+    *(b + 38) = 115
+    *(b + 39) = 46
+    *(b + 40) = 10
+    *(b + 41) = 0
+    kembali 41
+}
+
+fungsi isi_pesan_mode_salah(b: *u8) -> i64 {
+    # "GAGAL: mode tidak dikenal.\n"
+    *(b + 0) = 71
+    *(b + 1) = 65
+    *(b + 2) = 71
+    *(b + 3) = 65
+    *(b + 4) = 76
+    *(b + 5) = 58
+    *(b + 6) = 32
+    *(b + 7) = 109
+    *(b + 8) = 111
+    *(b + 9) = 100
+    *(b + 10) = 101
+    *(b + 11) = 32
+    *(b + 12) = 116
+    *(b + 13) = 105
+    *(b + 14) = 100
+    *(b + 15) = 97
+    *(b + 16) = 107
+    *(b + 17) = 32
+    *(b + 18) = 100
+    *(b + 19) = 105
+    *(b + 20) = 107
+    *(b + 21) = 101
+    *(b + 22) = 110
+    *(b + 23) = 97
+    *(b + 24) = 108
+    *(b + 25) = 46
+    *(b + 26) = 10
+    *(b + 27) = 0
+    kembali 27
+}
+
+fungsi isi_pesan_penggunaan(b: *u8) -> i64 {
+    # "Penggunaan: jalankan bangun|uji|pasang <folder>|hapus <folder>\n"
+    *(b + 0) = 80
+    *(b + 1) = 101
+    *(b + 2) = 110
+    *(b + 3) = 103
+    *(b + 4) = 103
+    *(b + 5) = 117
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 97
+    *(b + 9) = 110
+    *(b + 10) = 58
+    *(b + 11) = 32
+    *(b + 12) = 106
+    *(b + 13) = 97
+    *(b + 14) = 108
+    *(b + 15) = 97
+    *(b + 16) = 110
+    *(b + 17) = 107
+    *(b + 18) = 97
+    *(b + 19) = 110
+    *(b + 20) = 32
+    *(b + 21) = 98
+    *(b + 22) = 97
+    *(b + 23) = 110
+    *(b + 24) = 103
+    *(b + 25) = 117
+    *(b + 26) = 110
+    *(b + 27) = 124
+    *(b + 28) = 117
+    *(b + 29) = 106
+    *(b + 30) = 105
+    *(b + 31) = 124
+    *(b + 32) = 112
+    *(b + 33) = 97
+    *(b + 34) = 115
+    *(b + 35) = 97
+    *(b + 36) = 110
+    *(b + 37) = 103
+    *(b + 38) = 32
+    *(b + 39) = 60
+    *(b + 40) = 102
+    *(b + 41) = 111
+    *(b + 42) = 108
+    *(b + 43) = 100
+    *(b + 44) = 101
+    *(b + 45) = 114
+    *(b + 46) = 62
+    *(b + 47) = 124
+    *(b + 48) = 104
+    *(b + 49) = 97
+    *(b + 50) = 112
+    *(b + 51) = 117
+    *(b + 52) = 115
+    *(b + 53) = 32
+    *(b + 54) = 60
+    *(b + 55) = 102
+    *(b + 56) = 111
+    *(b + 57) = 108
+    *(b + 58) = 100
+    *(b + 59) = 101
+    *(b + 60) = 114
+    *(b + 61) = 62
+    *(b + 62) = 10
+    *(b + 63) = 0
+    kembali 63
+}
+
+fungsi isi_pesan_uji_awal(b: *u8) -> i64 {
+    # "Uji selesai: "
+    *(b + 0) = 85
+    *(b + 1) = 106
+    *(b + 2) = 105
+    *(b + 3) = 32
+    *(b + 4) = 115
+    *(b + 5) = 101
+    *(b + 6) = 108
+    *(b + 7) = 101
+    *(b + 8) = 115
+    *(b + 9) = 97
+    *(b + 10) = 105
+    *(b + 11) = 58
+    *(b + 12) = 32
+    *(b + 13) = 0
+    kembali 13
+}
+
+fungsi isi_nama_besar(b: *u8) -> i64 {
+    # "besar"
+    *(b + 0) = 98
+    *(b + 1) = 101
+    *(b + 2) = 115
+    *(b + 3) = 97
+    *(b + 4) = 114
+    *(b + 5) = 0
+    kembali 5
+}
+
+fungsi isi_nama_bit(b: *u8) -> i64 {
+    # "bit"
+    *(b + 0) = 98
+    *(b + 1) = 105
+    *(b + 2) = 116
+    *(b + 3) = 0
+    kembali 3
+}
+
+fungsi isi_nama_fib(b: *u8) -> i64 {
+    # "fib"
+    *(b + 0) = 102
+    *(b + 1) = 105
+    *(b + 2) = 98
+    *(b + 3) = 0
+    kembali 3
+}
+
+fungsi isi_nama_kembali(b: *u8) -> i64 {
+    # "kembali_penunjuk"
+    *(b + 0) = 107
+    *(b + 1) = 101
+    *(b + 2) = 109
+    *(b + 3) = 98
+    *(b + 4) = 97
+    *(b + 5) = 108
+    *(b + 6) = 105
+    *(b + 7) = 95
+    *(b + 8) = 112
+    *(b + 9) = 101
+    *(b + 10) = 110
+    *(b + 11) = 117
+    *(b + 12) = 110
+    *(b + 13) = 106
+    *(b + 14) = 117
+    *(b + 15) = 107
+    *(b + 16) = 0
+    kembali 16
+}
+
+fungsi isi_nama_lompat(b: *u8) -> i64 {
+    # "lompat"
+    *(b + 0) = 108
+    *(b + 1) = 111
+    *(b + 2) = 109
+    *(b + 3) = 112
+    *(b + 4) = 97
+    *(b + 5) = 116
+    *(b + 6) = 0
+    kembali 6
+}
+
+fungsi isi_nama_loop2(b: *u8) -> i64 {
+    # "loop2"
+    *(b + 0) = 108
+    *(b + 1) = 111
+    *(b + 2) = 111
+    *(b + 3) = 112
+    *(b + 4) = 50
+    *(b + 5) = 0
+    kembali 5
+}
+
+fungsi isi_nama_pendek(b: *u8) -> i64 {
+    # "pendek"
+    *(b + 0) = 112
+    *(b + 1) = 101
+    *(b + 2) = 110
+    *(b + 3) = 100
+    *(b + 4) = 101
+    *(b + 5) = 107
+    *(b + 6) = 0
+    kembali 6
+}
+
+fungsi isi_nama_tunjuk(b: *u8) -> i64 {
+    # "tunjuk"
+    *(b + 0) = 116
+    *(b + 1) = 117
+    *(b + 2) = 110
+    *(b + 3) = 106
+    *(b + 4) = 117
+    *(b + 5) = 107
+    *(b + 6) = 0
+    kembali 6
+}
+
+
+fungsi lapor_gagal(nama: *u8, pn: i64, tahap: i64) -> kosong {
+    variabel msg: *u8 = petakan(512)
+    variabel pos: i64 = isi_pesan_gagal(msg)
+    pos = salin(msg, pos, nama, pn)
+    *(msg + pos) = 32
+    *(msg + pos + 1) = 116
+    *(msg + pos + 2) = 97
+    *(msg + pos + 3) = 112
+    *(msg + pos + 4) = 97
+    *(msg + pos + 5) = 112
+    *(msg + pos + 6) = 32
+    pos = pos + 7
+    pos = tambah_angka(msg, pos, tahap)
+    *(msg + pos) = 10
+    tulis_semuanya(1, msg, pos + 1)
+}
+
+fungsi lapor_ok(nama: *u8, pn: i64, kode: i64) -> kosong {
+    variabel msg: *u8 = petakan(512)
+    variabel pos: i64 = isi_pesan_ok(msg)
+    pos = salin(msg, pos, nama, pn)
+    *(msg + pos) = 32
+    *(msg + pos + 1) = 107
+    *(msg + pos + 2) = 111
+    *(msg + pos + 3) = 100
+    *(msg + pos + 4) = 101
+    *(msg + pos + 5) = 32
+    pos = pos + 6
+    pos = tambah_angka(msg, pos, kode)
+    *(msg + pos) = 10
+    tulis_semuanya(1, msg, pos + 1)
+}
+
+fungsi uji_satu(nama: *u8, pn: i64, harap: i64) -> i64 {
+    variabel src: *u8 = petakan(512)
+    variabel out2: *u8 = petakan(512)
+    variabel out3: *u8 = petakan(512)
+    variabel pos: i64 = isi_awalan_sumber(src)
+    pos = salin(src, pos, nama, pn)
+    variabel ujung: *u8 = petakan(16)
+    isi_akhiran_sumber(ujung)
+    pos = salin(src, pos, ujung, 4)
+    *(src + pos) = 0
+    variabel aw2: *u8 = petakan(32)
+    isi_awalan_keluaran(aw2)
+    pos = salin(out2, 0, aw2, 17)
+    pos = salin(out2, pos, nama, pn)
+    variabel ak2: *u8 = petakan(16)
+    isi_akhiran_gen2(ak2)
+    pos = salin(out2, pos, ak2, 5)
+    *(out2 + pos) = 0
+    pos = salin(out3, 0, aw2, 17)
+    pos = salin(out3, pos, nama, pn)
+    variabel ak3: *u8 = petakan(16)
+    isi_akhiran_gen3(ak3)
+    pos = salin(out3, pos, ak3, 5)
+    *(out3 + pos) = 0
+    variabel g2: *u8 = petakan(64)
+    isi_jalur_gen2(g2)
+    variabel g3: *u8 = petakan(64)
+    isi_jalur_gen3(g3)
+    variabel dasho: *u8 = petakan(8)
+    isi_tanda_o(dasho)
+    variabel arrb: *u8 = petakan(128)
+    variabel arr: *i64 = ke_penunjuk(arrb)
+    argv4(arr, g2, src, dasho, out2)
+    variabel r: i64 = exec_tunggu(g2, arr)
+    jika r != 0 {
+        lapor_gagal(nama, pn, 31)
+        kembali 31
+    }
+    argv4(arr, g3, src, dasho, out3)
+    r = exec_tunggu(g3, arr)
+    jika r != 0 {
+        lapor_gagal(nama, pn, 32)
+        kembali 32
+    }
+    variabel ba: *u8 = petakan(1048576)
+    variabel bb: *u8 = petakan(1048576)
+    jika !sama_berkas(out2, out3, ba, bb, 1048575) {
+        lapor_gagal(nama, pn, 33)
+        kembali 33
+    }
+    argv1(arr, out2)
+    variabel k2: i64 = exec_tunggu(out2, arr)
+    argv1(arr, out3)
+    variabel k3: i64 = exec_tunggu(out3, arr)
+    jika k2 != harap {
+        lapor_gagal(nama, pn, 34)
+        kembali 34
+    }
+    jika k3 != harap {
+        lapor_gagal(nama, pn, 34)
+        kembali 34
+    }
+    lapor_ok(nama, pn, k2)
+    kembali 0
+}
+
+fungsi siap_gen() -> bool {
+    variabel g2: *u8 = petakan(64)
+    isi_jalur_gen2(g2)
+    variabel tmp: *u8 = petakan(64)
+    jika muat(g2, tmp, 63) < 0 { kembali salah }
+    kembali benar
+}
+
+fungsi uji() -> i64 {
+    jika !siap_gen() {
+        variabel msg0: *u8 = petakan(256)
+        variabel p0: i64 = isi_pesan_gen2_tiada(msg0)
+        tulis_semuanya(1, msg0, p0)
+        kembali 21
+    }
+    variabel fuji: *u8 = petakan(32)
+    isi_folder_uji(fuji)
+    mkdir_satu(fuji)
+    variabel gagal: i64 = 0
+    variabel nb: *u8 = petakan(64)
+    variabel pn: i64 = isi_nama_besar(nb)
+    jika uji_satu(nb, pn, 113) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_bit(nb)
+    jika uji_satu(nb, pn, 172) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_fib(nb)
+    jika uji_satu(nb, pn, 55) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_kembali(nb)
+    jika uji_satu(nb, pn, 9) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_lompat(nb)
+    jika uji_satu(nb, pn, 49) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_loop2(nb)
+    jika uji_satu(nb, pn, 36) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_pendek(nb)
+    jika uji_satu(nb, pn, 3) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_tunjuk(nb)
+    jika uji_satu(nb, pn, 71) != 0 { gagal = gagal + 1 }
+    variabel msg: *u8 = petakan(256)
+    variabel pos: i64 = isi_pesan_uji_awal(msg)
+    pos = tambah_angka(msg, pos, gagal)
+    *(msg + pos) = 32
+    *(msg + pos + 1) = 103
+    *(msg + pos + 2) = 97
+    *(msg + pos + 3) = 103
+    *(msg + pos + 4) = 97
+    *(msg + pos + 5) = 108
+    *(msg + pos + 6) = 46
+    *(msg + pos + 7) = 10
+    tulis_semuanya(1, msg, pos + 8)
+    jika gagal != 0 { kembali 1 }
+    kembali 0
+}
+
+fungsi bangun() -> i64 {
+    variabel seed: *u8 = petakan(64)
+    isi_jalur_seed(seed)
+    jika !sha256_cocok(seed) {
+        variabel mh: *u8 = petakan(256)
+        variabel ph: i64 = isi_pesan_hash_salah(mh)
+        tulis_semuanya(1, mh, ph)
+        kembali 11
+    }
+    variabel fb: *u8 = petakan(16)
+    isi_folder_build(fb)
+    mkdir_satu(fb)
+    variabel fbn: *u8 = petakan(32)
+    isi_folder_build_native(fbn)
+    mkdir_satu(fbn)
+    variabel sumber: *u8 = petakan(64)
+    isi_jalur_sumber(sumber)
+    variabel g2: *u8 = petakan(64)
+    isi_jalur_gen2(g2)
+    variabel g3: *u8 = petakan(64)
+    isi_jalur_gen3(g3)
+    variabel dasho: *u8 = petakan(8)
+    isi_tanda_o(dasho)
+    variabel arrb: *u8 = petakan(128)
+    variabel arr: *i64 = ke_penunjuk(arrb)
+    argv4(arr, seed, sumber, dasho, g2)
+    variabel r: i64 = exec_tunggu(seed, arr)
+    jika r != 0 { kembali 12 }
+    jika chmod755(g2) < 0 { kembali 13 }
+    argv4(arr, g2, sumber, dasho, g3)
+    r = exec_tunggu(g2, arr)
+    jika r != 0 { kembali 14 }
+    jika chmod755(g3) < 0 { kembali 15 }
+    variabel ba: *u8 = petakan(1048576)
+    variabel bb: *u8 = petakan(1048576)
+    jika !sama_berkas(g2, g3, ba, bb, 1048575) { kembali 16 }
+    variabel asrc: *u8 = petakan(64)
+    isi_jalur_alat_sumber(asrc)
+    variabel ag2: *u8 = petakan(64)
+    isi_jalur_alat_gen2(ag2)
+    variabel ag3: *u8 = petakan(64)
+    isi_jalur_alat_gen3(ag3)
+    argv4(arr, g2, asrc, dasho, ag2)
+    r = exec_tunggu(g2, arr)
+    jika r != 0 { kembali 17 }
+    argv4(arr, g3, asrc, dasho, ag3)
+    r = exec_tunggu(g3, arr)
+    jika r != 0 { kembali 18 }
+    jika !sama_berkas(ag2, ag3, ba, bb, 1048575) { kembali 19 }
+    variabel mok: *u8 = petakan(256)
+    variabel pok: i64 = isi_pesan_bangun_ok(mok)
+    tulis_semuanya(1, mok, pok)
+    kembali 0
+}
+
+fungsi buat_tujuan(folder: *u8, pf: i64) -> *u8 {
+    variabel dst: *u8 = petakan(1024)
+    variabel pos: i64 = salin(dst, 0, folder, pf)
+    variabel ak: *u8 = petakan(16)
+    isi_akhiran_svarac(ak)
+    pos = salin(dst, pos, ak, 8)
+    *(dst + pos) = 0
+    kembali dst
+}
+
+fungsi pasang(folder: *u8, pf: i64) -> i64 {
+    jika !siap_gen() {
+        variabel msg0: *u8 = petakan(256)
+        variabel p0: i64 = isi_pesan_gen2_tiada(msg0)
+        tulis_semuanya(1, msg0, p0)
+        kembali 41
+    }
+    mkdir_p(folder, pf)
+    variabel dst: *u8 = buat_tujuan(folder, pf)
+    variabel g2: *u8 = petakan(64)
+    isi_jalur_gen2(g2)
+    jika !salin_berkas(g2, dst) { kembali 42 }
+    jika chmod755(dst) < 0 { kembali 43 }
+    variabel msg: *u8 = petakan(1024)
+    variabel pos: i64 = isi_pesan_pasang_ok(msg)
+    pos = salin(msg, pos, folder, pf)
+    *(msg + pos) = 10
+    tulis_semuanya(1, msg, pos + 1)
+    kembali 0
+}
+
+fungsi hapus(folder: *u8, pf: i64) -> i64 {
+    variabel dst: *u8 = buat_tujuan(folder, pf)
+    variabel r: i64 = syscall(87, dst, 0, 0, 0, 0, 0)
+    jika r < 0 {
+        variabel msg: *u8 = petakan(256)
+        variabel p: i64 = isi_pesan_hapus_gagal(msg)
+        tulis_semuanya(1, msg, p)
+        kembali 44
+    }
+    variabel msg2: *u8 = petakan(1024)
+    variabel pos: i64 = isi_pesan_hapus_ok(msg2)
+    pos = salin(msg2, pos, folder, pf)
+    *(msg2 + pos) = 10
+    tulis_semuanya(1, msg2, pos + 1)
+    kembali 0
+}
+
+fungsi utama() -> i64 {
+    jika jumlah_argumen() < 2 {
+        variabel mu: *u8 = petakan(256)
+        variabel pu: i64 = isi_pesan_penggunaan(mu)
+        tulis_semuanya(1, mu, pu)
+        kembali 2
+    }
+    variabel mode: *u8 = argumen_mentah(1)
+    variabel pm: i64 = pjg_teks(mode)
+    variabel buf: *u8 = petakan(32)
+    variabel pb: i64 = isi_mode_bangun(buf)
+    jika sama_rentang(mode, pm, buf, pb) { kembali bangun() }
+    variabel pj: i64 = isi_mode_uji(buf)
+    jika sama_rentang(mode, pm, buf, pj) { kembali uji() }
+    variabel pp: i64 = isi_mode_pasang(buf)
+    jika sama_rentang(mode, pm, buf, pp) {
+        jika jumlah_argumen() < 3 { kembali 2 }
+        variabel folder: *u8 = argumen_mentah(2)
+        kembali pasang(folder, pjg_teks(folder))
+    }
+    variabel ph: i64 = isi_mode_hapus(buf)
+    jika sama_rentang(mode, pm, buf, ph) {
+        jika jumlah_argumen() < 3 { kembali 2 }
+        variabel folder2: *u8 = argumen_mentah(2)
+        kembali hapus(folder2, pjg_teks(folder2))
+    }
+    variabel ms: *u8 = petakan(256)
+    variabel ps: i64 = isi_pesan_mode_salah(ms)
+    tulis_semuanya(1, ms, ps)
+    kembali 2
+}
+
