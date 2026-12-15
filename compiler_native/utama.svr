@@ -1,0 +1,2032 @@
+# Kompiler Svara Core mandiri (F3).
+#
+# Program ini ditulis dengan subset Core yang juga dikompilasi oleh dirinya
+# sendiri: i64, u8, bool, pointer, struct, array tetap, fungsi, kontrol alur,
+# mmap, dan syscall Linux x86-64.
+#
+# Pemakaian:
+#   svarac <masuk.svr> -o <keluar>
+#
+# Tidak ada string literal dan tidak ada runtime Rust di dalam biner hasil.
+
+struct Token {
+    jenis: i64
+    mulai: i64
+    akhir: i64
+}
+
+struct Node {
+    jenis: i64
+    a: i64
+    b: i64
+    c: i64
+    d: i64
+    e: i64
+    f: i64
+}
+
+struct Tipe {
+    tag: i64
+    ukuran: i64
+    elemen: *Tipe
+    panjang: i64
+    nama: i64
+    panjang_nama: i64
+    bidang: *Bidang
+    jumlah_bidang: i64
+    ukuran_data: i64
+}
+
+struct Bidang {
+    nama: i64
+    panjang_nama: i64
+    tipe: *Tipe
+    offset: i64
+}
+
+struct Parameter {
+    nama: i64
+    panjang_nama: i64
+    tipe: *Tipe
+    offset: i64
+}
+
+struct Fungsi {
+    nama: i64
+    panjang_nama: i64
+    parameter: *Parameter
+    jumlah_parameter: i64
+    hasil: *Tipe
+    badan: i64
+    alamat: i64
+    token_badan: i64
+}
+
+struct Struktur {
+    tipe: *Tipe
+}
+
+struct Simbol {
+    nama: i64
+    panjang_nama: i64
+    tipe: *Tipe
+    offset: i64
+}
+
+struct Relok {
+    posisi: i64
+    target: i64
+}
+
+struct RelokData {
+    posisi: i64
+    target: i64
+}
+
+struct Konteks {
+    sumber: *u8
+    panjang_sumber: i64
+    token: *Token
+    jumlah_token: i64
+    pos: i64
+    node: *Node
+    jumlah_node: i64
+    daftar_fungsi: *Fungsi
+    jumlah_fungsi: i64
+    daftar_struktur: *Struktur
+    jumlah_struktur: i64
+    kode: *u8
+    panjang_kode: i64
+    kapasitas_kode: i64
+    relok: *Relok
+    jumlah_relok: i64
+    relok_data: *RelokData
+    jumlah_relok_data: i64
+    simbol: *Simbol
+    jumlah_simbol: i64
+    slot: i64
+    galat: i64
+    perulangan_mulai: *i64
+    perulangan_awal_break: *i64
+    jumlah_perulangan: i64
+    break_pos: *i64
+    jumlah_break: i64
+}
+
+# Jenis token.
+# 0 EOF, 1 identitas, 2 angka, 3 akhir baris, 4 titik koma,
+# 5 koma, 6 titik, 7 titik dua, 8 panah.
+# 10-15 tanda kurung/kurawal/siku.
+# 20-29 operator aritmetika dan perbandingan.
+# 30-47 operator bitwise, logika, dan gabungan.
+# 50-66 kata kunci.
+
+fungsi petakan(ukuran: i64) -> *u8 {
+    kembali ke_penunjuk(syscall(9, 0, ukuran, 3, 34, -1, 0))
+}
+
+fungsi muat8(p: *u8) -> i64 {
+    kembali ke_bilangan(*p)
+}
+
+fungsi simpan8(p: *u8, nilai: i64) -> kosong {
+    *p = nilai
+}
+
+fungsi hash_rentang(k: *Konteks, mulai: i64, akhir: i64) -> i64 {
+    variabel h: i64 = 2166136261
+    variabel i: i64 = mulai
+    selama i < akhir {
+        h = h ^ muat8(k.sumber + i)
+        h = (h * 16777619) & 4294967295
+        i = i + 1
+    }
+    kembali h
+}
+
+fungsi rentang_sama(k: *Konteks, a_mulai: i64, a_akhir: i64, b_mulai: i64, b_akhir: i64) -> bool {
+    jika a_akhir - a_mulai != b_akhir - b_mulai { kembali salah }
+    variabel i: i64 = 0
+    selama i < a_akhir - a_mulai {
+        jika muat8(k.sumber + a_mulai + i) != muat8(k.sumber + b_mulai + i) {
+            kembali salah
+        }
+        i = i + 1
+    }
+    kembali benar
+}
+
+fungsi nama_sama(k: *Konteks, nama: i64, panjang: i64, token: i64) -> bool {
+    kembali rentang_sama(k, nama, nama + panjang, (k.token + token).mulai, (k.token + token).akhir)
+}
+
+fungsi tambah_token(k: *Konteks, jenis: i64, mulai: i64, akhir: i64) -> kosong {
+    (k.token + k.jumlah_token).jenis = jenis
+    (k.token + k.jumlah_token).mulai = mulai
+    (k.token + k.jumlah_token).akhir = akhir
+    k.jumlah_token = k.jumlah_token + 1
+}
+
+fungsi huruf(c: i64) -> bool {
+    jika c >= 97 dan c <= 122 { kembali benar }
+    jika c >= 65 dan c <= 90 { kembali benar }
+    jika c == 95 { kembali benar }
+    kembali salah
+}
+
+fungsi angka(c: i64) -> bool {
+    kembali c >= 48 dan c <= 57
+}
+
+fungsi spasi(c: i64) -> bool {
+    kembali c == 32 atau c == 9 atau c == 13
+}
+
+fungsi jenis_kata(h: i64) -> i64 {
+    jika h == 2243038627 { kembali 50 }
+    jika h == 2462236192 { kembali 51 }
+    jika h == 508539955 { kembali 52 }
+    jika h == 2204363035 { kembali 53 }
+    jika h == 3140412732 { kembali 54 }
+    jika h == 2507516823 { kembali 55 }
+    jika h == 1148222040 { kembali 56 }
+    jika h == 2683968338 { kembali 57 }
+    jika h == 2899688118 { kembali 58 }
+    jika h == 63582755 { kembali 59 }
+    jika h == 616915535 { kembali 60 }
+    jika h == 1752488025 { kembali 61 }
+    jika h == 1738961734 { kembali 62 }
+    jika h == 131690206 { kembali 63 }
+    jika h == 3981389864 { kembali 64 }
+    jika h == 528019994 { kembali 65 }
+    jika h == 1874060866 { kembali 66 }
+    kembali 1
+}
+
+fungsi lekser(k: *Konteks) -> kosong {
+    variabel i: i64 = 0
+    k.jumlah_token = 0
+    selama i < k.panjang_sumber {
+        variabel c: i64 = muat8(k.sumber + i)
+        jika spasi(c) {
+            i = i + 1
+            lanjut
+        }
+        jika c == 10 {
+            tambah_token(k, 3, i, i + 1)
+            i = i + 1
+            lanjut
+        }
+        jika c == 35 {
+            selama i < k.panjang_sumber dan muat8(k.sumber + i) != 10 {
+                i = i + 1
+            }
+            lanjut
+        }
+        jika c == 47 dan i + 1 < k.panjang_sumber dan muat8(k.sumber + i + 1) == 47 {
+            selama i < k.panjang_sumber dan muat8(k.sumber + i) != 10 {
+                i = i + 1
+            }
+            lanjut
+        }
+        jika c == 47 dan i + 1 < k.panjang_sumber dan muat8(k.sumber + i + 1) == 42 {
+            i = i + 2
+            selama i + 1 < k.panjang_sumber {
+                jika muat8(k.sumber + i) == 42 dan muat8(k.sumber + i + 1) == 47 {
+                    i = i + 2
+                    hentikan
+                }
+                i = i + 1
+            }
+            lanjut
+        }
+        jika huruf(c) {
+            variabel mulai: i64 = i
+            selama i < k.panjang_sumber dan (huruf(muat8(k.sumber + i)) atau angka(muat8(k.sumber + i))) {
+                i = i + 1
+            }
+            tambah_token(k, jenis_kata(hash_rentang(k, mulai, i)), mulai, i)
+            lanjut
+        }
+        jika angka(c) {
+            variabel mulai: i64 = i
+            selama i < k.panjang_sumber dan angka(muat8(k.sumber + i)) {
+                i = i + 1
+            }
+            tambah_token(k, 2, mulai, i)
+            lanjut
+        }
+        variabel c2: i64 = 0
+        jika i + 1 < k.panjang_sumber { c2 = muat8(k.sumber + i + 1) }
+        jika c == 43 {
+            jika c2 == 61 { tambah_token(k, 42, i, i + 2)
+ i = i + 2 }
+            selainnya { tambah_token(k, 20, i, i + 1)
+ i = i + 1 }
+            lanjut
+        }
+        jika c == 45 {
+            jika c2 == 62 { tambah_token(k, 8, i, i + 2)
+ i = i + 2 }
+            selainnya {
+                jika c2 == 61 { tambah_token(k, 43, i, i + 2)
+ i = i + 2 }
+                selainnya { tambah_token(k, 21, i, i + 1)
+ i = i + 1 }
+            }
+            lanjut
+        }
+        jika c == 42 {
+            jika c2 == 42 { tambah_token(k, 25, i, i + 2)
+ i = i + 2 }
+            selainnya {
+                jika c2 == 61 { tambah_token(k, 44, i, i + 2)
+ i = i + 2 }
+                selainnya { tambah_token(k, 22, i, i + 1)
+ i = i + 1 }
+            }
+            lanjut
+        }
+        jika c == 47 {
+            jika c2 == 61 { tambah_token(k, 45, i, i + 2)
+ i = i + 2 }
+            selainnya { tambah_token(k, 23, i, i + 1)
+ i = i + 1 }
+            lanjut
+        }
+        jika c == 37 {
+            jika c2 == 61 { tambah_token(k, 46, i, i + 2)
+ i = i + 2 }
+            selainnya { tambah_token(k, 24, i, i + 1)
+ i = i + 1 }
+            lanjut
+        }
+        jika c == 61 {
+            jika c2 == 61 { tambah_token(k, 27, i, i + 2)
+ i = i + 2 }
+            selainnya { tambah_token(k, 26, i, i + 1)
+ i = i + 1 }
+            lanjut
+        }
+        jika c == 33 {
+            jika c2 == 61 { tambah_token(k, 28, i, i + 2)
+ i = i + 2 }
+            selainnya { tambah_token(k, 41, i, i + 1)
+ i = i + 1 }
+            lanjut
+        }
+        jika c == 60 {
+            jika c2 == 61 { tambah_token(k, 31, i, i + 2)
+ i = i + 2 }
+            selainnya {
+                jika c2 == 60 { tambah_token(k, 37, i, i + 2)
+ i = i + 2 }
+                selainnya { tambah_token(k, 29, i, i + 1)
+ i = i + 1 }
+            }
+            lanjut
+        }
+        jika c == 62 {
+            jika c2 == 61 { tambah_token(k, 32, i, i + 2)
+ i = i + 2 }
+            selainnya {
+                jika c2 == 62 { tambah_token(k, 38, i, i + 2)
+ i = i + 2 }
+                selainnya { tambah_token(k, 30, i, i + 1)
+ i = i + 1 }
+            }
+            lanjut
+        }
+        jika c == 38 {
+            jika c2 == 38 { tambah_token(k, 39, i, i + 2)
+ i = i + 2 }
+            selainnya { tambah_token(k, 33, i, i + 1)
+ i = i + 1 }
+            lanjut
+        }
+        jika c == 124 {
+            jika c2 == 124 { tambah_token(k, 40, i, i + 2)
+ i = i + 2 }
+            selainnya { tambah_token(k, 34, i, i + 1)
+ i = i + 1 }
+            lanjut
+        }
+        jika c == 94 { tambah_token(k, 35, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 126 { tambah_token(k, 36, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 40 { tambah_token(k, 10, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 41 { tambah_token(k, 11, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 123 { tambah_token(k, 12, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 125 { tambah_token(k, 13, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 91 { tambah_token(k, 14, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 93 { tambah_token(k, 15, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 44 { tambah_token(k, 5, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 46 { tambah_token(k, 6, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 58 { tambah_token(k, 7, i, i + 1)
+ i = i + 1
+ lanjut }
+        jika c == 59 { tambah_token(k, 4, i, i + 1)
+ i = i + 1
+ lanjut }
+        k.galat = 10
+        kembali
+    }
+    tambah_token(k, 0, i, i)
+}
+
+fungsi intip(k: *Konteks) -> i64 {
+    jika k.pos >= k.jumlah_token { kembali 0 }
+    kembali (k.token + k.pos).jenis
+}
+
+fungsi maju(k: *Konteks) -> i64 {
+    variabel jenis: i64 = intip(k)
+    k.pos = k.pos + 1
+    kembali jenis
+}
+
+fungsi terima(k: *Konteks, jenis: i64) -> bool {
+    jika intip(k) == jenis {
+        k.pos = k.pos + 1
+        kembali benar
+    }
+    kembali salah
+}
+
+fungsi lewati_baris(k: *Konteks) -> kosong {
+    selama intip(k) == 3 { k.pos = k.pos + 1 }
+}
+
+fungsi akhir_pernyataan(k: *Konteks) -> kosong {
+    lewati_baris(k)
+    jika intip(k) == 4 { k.pos = k.pos + 1 }
+    lewati_baris(k)
+}
+
+fungsi node_baru(k: *Konteks, jenis: i64) -> i64 {
+    variabel i: i64 = k.jumlah_node
+    k.jumlah_node = k.jumlah_node + 1
+    (k.node + i).jenis = jenis
+    (k.node + i).a = 0
+    (k.node + i).b = 0
+    (k.node + i).c = 0
+    (k.node + i).d = 0
+    (k.node + i).e = 0
+    (k.node + i).f = 0
+    kembali i
+}
+
+fungsi nilai_angka(k: *Konteks, token: i64) -> i64 {
+    variabel i: i64 = (k.token + token).mulai
+    variabel akhir: i64 = (k.token + token).akhir
+    variabel nilai: i64 = 0
+    selama i < akhir {
+        nilai = nilai * 10 + (muat8(k.sumber + i) - 48)
+        i = i + 1
+    }
+    kembali nilai
+}
+
+fungsi buat_tipe(k: *Konteks, tag: i64, ukuran: i64, elemen: *Tipe, panjang: i64) -> *Tipe {
+    variabel t: *Tipe = ke_penunjuk(syscall(9, 0, 72, 3, 34, -1, 0))
+    t.tag = tag
+    t.ukuran = ukuran
+    t.elemen = elemen
+    t.panjang = panjang
+    t.nama = 0
+    t.panjang_nama = 0
+    t.bidang = ke_penunjuk(syscall(9, 0, 2048, 3, 34, -1, 0))
+    t.jumlah_bidang = 0
+    t.ukuran_data = ukuran
+    kembali t
+}
+
+fungsi tipe_i64(k: *Konteks) -> *Tipe { kembali buat_tipe(k, 1, 8, ke_penunjuk(0), 0) }
+fungsi tipe_u8(k: *Konteks) -> *Tipe { kembali buat_tipe(k, 2, 1, ke_penunjuk(0), 0) }
+fungsi tipe_bool(k: *Konteks) -> *Tipe { kembali buat_tipe(k, 3, 1, ke_penunjuk(0), 0) }
+fungsi tipe_kosong(k: *Konteks) -> *Tipe { kembali buat_tipe(k, 8, 0, ke_penunjuk(0), 0) }
+fungsi tipe_penunjuk(k: *Konteks, elemen: *Tipe) -> *Tipe { kembali buat_tipe(k, 5, 8, elemen, 0) }
+fungsi tipe_array(k: *Konteks, elemen: *Tipe, panjang: i64) -> *Tipe {
+    variabel t: *Tipe = buat_tipe(k, 6, 8, elemen, panjang)
+    t.ukuran_data = panjang * ukuran_nilai(elemen)
+    kembali t
+}
+
+fungsi ukuran_nilai(t: *Tipe) -> i64 {
+    jika t.tag == 2 atau t.tag == 3 { kembali 1 }
+    jika t.tag == 8 { kembali 0 }
+    kembali 8
+}
+
+fungsi ukuran_data(t: *Tipe) -> i64 {
+    jika t.tag == 6 { kembali t.panjang * ukuran_nilai(t.elemen) }
+    jika t.tag == 7 { kembali t.ukuran_data }
+    kembali ukuran_nilai(t)
+}
+
+fungsi cari_struktur(k: *Konteks, mulai: i64, akhir: i64) -> *Tipe {
+    variabel i: i64 = 0
+    selama i < k.jumlah_struktur {
+        variabel t: *Tipe = (k.daftar_struktur + i).tipe
+        jika rentang_sama(k, mulai, akhir, t.nama, t.nama + t.panjang_nama) {
+            kembali t
+        }
+        i = i + 1
+    }
+    kembali ke_penunjuk(0)
+}
+
+fungsi urai_tipe(k: *Konteks) -> *Tipe {
+    jika terima(k, 63) { kembali tipe_kosong(k) }
+    jika terima(k, 22) {
+        kembali tipe_penunjuk(k, urai_tipe(k))
+    }
+    jika terima(k, 14) {
+        variabel panjang: i64 = 1
+        jika intip(k) == 2 { panjang = nilai_angka(k, k.pos)
+ k.pos = k.pos + 1 }
+        jika !terima(k, 15) { k.galat = 20
+ kembali ke_penunjuk(0) }
+        kembali tipe_array(k, urai_tipe(k), panjang)
+    }
+    jika intip(k) != 1 { k.galat = 21
+ kembali ke_penunjuk(0) }
+    variabel token: i64 = k.pos
+    k.pos = k.pos + 1
+    variabel h: i64 = hash_rentang(k, (k.token + token).mulai, (k.token + token).akhir)
+    jika h == 3332055654 { kembali tipe_i64(k) }
+    jika h == 188920568 { kembali tipe_u8(k) }
+    jika h == 3365180733 { kembali tipe_bool(k) }
+    jika h == 131690206 { kembali tipe_kosong(k) }
+    variabel t: *Tipe = cari_struktur(k, (k.token + token).mulai, (k.token + token).akhir)
+    jika t != ke_penunjuk(0) dan t.tag == 7 { kembali t }
+    # Referensi maju: catat nama struct sebagai placeholder. Saat deklarasi
+    # `struct` yang sebenarnya diurai, tipe yang sama akan diisi bidangnya.
+    t = buat_tipe(k, 7, 8, ke_penunjuk(0), 0)
+    t.nama = (k.token + token).mulai
+    t.panjang_nama = (k.token + token).akhir - (k.token + token).mulai
+    (k.daftar_struktur + k.jumlah_struktur).tipe = t
+    k.jumlah_struktur = k.jumlah_struktur + 1
+    kembali t
+}
+
+fungsi urai_struktur(k: *Konteks) -> kosong {
+    jika !terima(k, 51) { k.galat = 23
+ kembali }
+    jika intip(k) != 1 { k.galat = 24
+ kembali }
+    variabel mulai: i64 = (k.token + k.pos).mulai
+    variabel akhir: i64 = (k.token + k.pos).akhir
+    k.pos = k.pos + 1
+    variabel t: *Tipe = cari_struktur(k, mulai, akhir)
+    jika t == ke_penunjuk(0) atau t.tag != 7 {
+        t = buat_tipe(k, 7, 8, ke_penunjuk(0), 0)
+        t.nama = mulai
+        t.panjang_nama = akhir - mulai
+        (k.daftar_struktur + k.jumlah_struktur).tipe = t
+        k.jumlah_struktur = k.jumlah_struktur + 1
+    }
+    t.jumlah_bidang = 0
+    lewati_baris(k)
+    jika !terima(k, 12) { k.galat = 25
+ kembali }
+    lewati_baris(k)
+    selama intip(k) != 13 dan intip(k) != 0 dan k.galat == 0 {
+        jika intip(k) != 1 { k.galat = 26
+ kembali }
+        variabel b: *Bidang = t.bidang + t.jumlah_bidang
+        b.nama = (k.token + k.pos).mulai
+        b.panjang_nama = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+        k.pos = k.pos + 1
+        jika !terima(k, 7) { k.galat = 27
+ kembali }
+        b.tipe = urai_tipe(k)
+        jika k.galat != 0 { kembali }
+        b.offset = 8 * t.jumlah_bidang
+        t.jumlah_bidang = t.jumlah_bidang + 1
+        akhir_pernyataan(k)
+    }
+    jika !terima(k, 13) { k.galat = 28
+ kembali }
+    t.ukuran_data = 8 * t.jumlah_bidang
+    t.ukuran = t.ukuran_data
+}
+
+fungsi urai_ekspresi(k: *Konteks) -> i64 {
+    kembali urai_atau(k)
+}
+
+fungsi urai_atau(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_dan(k)
+    selama intip(k) == 40 atau intip(k) == 65 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_dan(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_dan(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_bit_atau(k)
+    selama intip(k) == 39 atau intip(k) == 64 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_bit_atau(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_bit_atau(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_bit_xor(k)
+    selama intip(k) == 34 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_bit_xor(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_bit_xor(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_bit_dan(k)
+    selama intip(k) == 35 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_bit_dan(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_bit_dan(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_sama(k)
+    selama intip(k) == 33 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_sama(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_sama(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_banding(k)
+    selama intip(k) == 27 atau intip(k) == 28 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_banding(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_banding(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_geser(k)
+    selama intip(k) == 29 atau intip(k) == 30 atau intip(k) == 31 atau intip(k) == 32 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_geser(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_geser(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_tambah(k)
+    selama intip(k) == 37 atau intip(k) == 38 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_tambah(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_tambah(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_kali(k)
+    selama intip(k) == 20 atau intip(k) == 21 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_kali(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_kali(k: *Konteks) -> i64 {
+    variabel kiri: i64 = urai_uner(k)
+    selama intip(k) == 22 atau intip(k) == 23 atau intip(k) == 24 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_uner(k)
+        variabel n: i64 = node_baru(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = kiri
+        (k.node + n).c = kanan
+        kiri = n
+    }
+    kembali kiri
+}
+
+fungsi urai_uner(k: *Konteks) -> i64 {
+    jika intip(k) == 21 atau intip(k) == 36 atau intip(k) == 41 atau intip(k) == 66 atau intip(k) == 33 atau intip(k) == 22 {
+        variabel op: i64 = maju(k)
+        variabel isi: i64 = urai_uner(k)
+        variabel n: i64 = node_baru(k, 33)
+        (k.node + n).a = op
+        (k.node + n).b = isi
+        kembali n
+    }
+    kembali urai_postfix(k)
+}
+
+fungsi urai_argumen(k: *Konteks) -> i64 {
+    variabel kepala: i64 = 0
+    variabel ekor: i64 = 0
+    lewati_baris(k)
+    jika intip(k) == 11 { kembali 0 }
+    selama benar {
+        variabel ekspresi: i64 = urai_ekspresi(k)
+        variabel sel: i64 = node_baru(k, 12)
+        (k.node + sel).a = ekspresi
+        (k.node + sel).b = 0
+        jika kepala == 0 { kepala = sel } selainnya { (k.node + ekor).b = sel }
+        ekor = sel
+        lewati_baris(k)
+        jika !terima(k, 5) { hentikan }
+        lewati_baris(k)
+    }
+    kembali kepala
+}
+
+fungsi urai_postfix(k: *Konteks) -> i64 {
+    variabel n: i64 = urai_primary(k)
+    selama benar {
+        jika terima(k, 10) {
+            variabel args: i64 = urai_argumen(k)
+            jika !terima(k, 11) { k.galat = 30
+ kembali 0 }
+            variabel nama: i64 = 0
+            variabel panjang: i64 = 0
+            jika (k.node + n).jenis == 31 {
+                nama = (k.token + (k.node + n).a).mulai
+                panjang = (k.token + (k.node + n).a).akhir - (k.token + (k.node + n).a).mulai
+            }
+            variabel call: i64 = node_baru(k, 34)
+            (k.node + call).a = nama
+            (k.node + call).b = panjang
+            (k.node + call).c = args
+            n = call
+            lanjut
+        }
+        jika terima(k, 6) {
+            jika intip(k) != 1 { k.galat = 31
+ kembali 0 }
+            variabel nama: i64 = (k.token + k.pos).mulai
+            variabel panjang: i64 = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+            k.pos = k.pos + 1
+            variabel f: i64 = node_baru(k, 36)
+            (k.node + f).a = n
+            (k.node + f).b = nama
+            (k.node + f).c = panjang
+            n = f
+            lanjut
+        }
+        jika terima(k, 14) {
+            variabel indeks: i64 = urai_ekspresi(k)
+            jika !terima(k, 15) { k.galat = 32
+ kembali 0 }
+            variabel f: i64 = node_baru(k, 35)
+            (k.node + f).a = n
+            (k.node + f).b = indeks
+            n = f
+            lanjut
+        }
+        hentikan
+    }
+    kembali n
+}
+
+fungsi urai_primary(k: *Konteks) -> i64 {
+    jika intip(k) == 2 {
+        variabel token: i64 = k.pos
+        k.pos = k.pos + 1
+        variabel n: i64 = node_baru(k, 30)
+        (k.node + n).a = nilai_angka(k, token)
+        kembali n
+    }
+    jika intip(k) == 1 {
+        variabel token: i64 = k.pos
+        k.pos = k.pos + 1
+        variabel n: i64 = node_baru(k, 31)
+        (k.node + n).a = token
+        kembali n
+    }
+    jika terima(k, 61) {
+        variabel n: i64 = node_baru(k, 41)
+        (k.node + n).a = 1
+        kembali n
+    }
+    jika terima(k, 62) {
+        variabel n: i64 = node_baru(k, 41)
+        (k.node + n).a = 0
+        kembali n
+    }
+    jika terima(k, 63) {
+        kembali node_baru(k, 42)
+    }
+    jika terima(k, 10) {
+        variabel n: i64 = urai_ekspresi(k)
+        jika !terima(k, 11) { k.galat = 33
+ kembali 0 }
+        kembali n
+    }
+    jika terima(k, 14) {
+        variabel isi: i64 = urai_argumen(k)
+        jika !terima(k, 15) { k.galat = 34
+ kembali 0 }
+        variabel n: i64 = node_baru(k, 40)
+        (k.node + n).a = isi
+        kembali n
+    }
+    k.galat = 35
+    kembali 0
+}
+
+fungsi urai_pernyataan(k: *Konteks) -> i64 {
+    jika intip(k) == 52 atau intip(k) == 53 {
+        variabel jenis: i64 = maju(k)
+        jika intip(k) != 1 { k.galat = 40
+ kembali 0 }
+        variabel nama: i64 = (k.token + k.pos).mulai
+        variabel panjang: i64 = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+        k.pos = k.pos + 1
+        variabel tipe: *Tipe = ke_penunjuk(0)
+        jika terima(k, 7) { tipe = urai_tipe(k) }
+        variabel nilai: i64 = 0
+        jika terima(k, 26) { nilai = urai_ekspresi(k) }
+        variabel n: i64 = node_baru(k, jenis - 49)
+        (k.node + n).a = nama
+        (k.node + n).b = panjang
+        (k.node + n).c = ke_bilangan(tipe)
+        (k.node + n).d = nilai
+        kembali n
+    }
+    jika intip(k) == 58 {
+        k.pos = k.pos + 1
+        variabel n: i64 = node_baru(k, 9)
+        jika intip(k) != 3 dan intip(k) != 13 dan intip(k) != 0 {
+            (k.node + n).a = urai_ekspresi(k)
+        }
+        kembali n
+    }
+    jika intip(k) == 54 {
+        k.pos = k.pos + 1
+        variabel kondisi: i64 = urai_ekspresi(k)
+        lewati_baris(k)
+        variabel blok: i64 = urai_blok(k)
+        variabel n: i64 = node_baru(k, 6)
+        (k.node + n).a = kondisi
+        (k.node + n).b = blok
+        (k.node + n).c = 0
+        lewati_baris(k)
+        jika intip(k) == 55 {
+            k.pos = k.pos + 1
+            lewati_baris(k)
+            jika intip(k) == 54 {
+                variabel isi_if: i64 = urai_pernyataan(k)
+                variabel rantai: i64 = node_baru(k, 12)
+                (k.node + rantai).a = isi_if
+                (k.node + rantai).b = 0
+                variabel blok2: i64 = node_baru(k, 11)
+                (k.node + blok2).a = rantai
+                (k.node + n).c = blok2
+            } selainnya {
+                (k.node + n).c = urai_blok(k)
+            }
+        }
+        kembali n
+    }
+    jika intip(k) == 56 {
+        k.pos = k.pos + 1
+        variabel kondisi: i64 = urai_ekspresi(k)
+        lewati_baris(k)
+        variabel n: i64 = node_baru(k, 7)
+        (k.node + n).a = kondisi
+        (k.node + n).b = urai_blok(k)
+        kembali n
+    }
+    jika intip(k) == 57 {
+        k.pos = k.pos + 1
+        variabel n: i64 = node_baru(k, 8)
+        (k.node + n).a = 0
+        (k.node + n).b = 0
+        (k.node + n).c = 0
+        (k.node + n).d = urai_blok(k)
+        kembali n
+    }
+    jika intip(k) == 59 { k.pos = k.pos + 1
+ kembali node_baru(k, 17) }
+    jika intip(k) == 60 { k.pos = k.pos + 1
+ kembali node_baru(k, 18) }
+    variabel kiri: i64 = urai_ekspresi(k)
+    jika intip(k) == 26 atau intip(k) == 42 atau intip(k) == 43 atau intip(k) == 44 atau intip(k) == 45 atau intip(k) == 46 {
+        variabel op: i64 = maju(k)
+        variabel kanan: i64 = urai_ekspresi(k)
+        variabel n: i64 = node_baru(k, 5)
+        (k.node + n).a = kiri
+        (k.node + n).b = op
+        (k.node + n).c = kanan
+        kembali n
+    }
+    variabel n: i64 = node_baru(k, 10)
+    (k.node + n).a = kiri
+    kembali n
+}
+
+fungsi urai_blok(k: *Konteks) -> i64 {
+    jika !terima(k, 12) { k.galat = 41
+ kembali 0 }
+    variabel kepala: i64 = 0
+    variabel ekor: i64 = 0
+    lewati_baris(k)
+    selama intip(k) != 13 dan intip(k) != 0 dan k.galat == 0 {
+        variabel pernyataan: i64 = urai_pernyataan(k)
+        variabel sel: i64 = node_baru(k, 12)
+        (k.node + sel).a = pernyataan
+        (k.node + sel).b = 0
+        jika kepala == 0 { kepala = sel } selainnya { (k.node + ekor).b = sel }
+        ekor = sel
+        akhir_pernyataan(k)
+    }
+    jika !terima(k, 13) { k.galat = 42
+ kembali 0 }
+    variabel blok: i64 = node_baru(k, 11)
+    (k.node + blok).a = kepala
+    kembali blok
+}
+
+fungsi urai_fungsi(k: *Konteks) -> kosong {
+    jika !terima(k, 50) { k.galat = 43
+ kembali }
+    jika intip(k) != 1 { k.galat = 44
+ kembali }
+    variabel f: *Fungsi = k.daftar_fungsi + k.jumlah_fungsi
+    f.nama = (k.token + k.pos).mulai
+    f.panjang_nama = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+    k.pos = k.pos + 1
+    f.parameter = ke_penunjuk(syscall(9, 0, 6 * 32, 3, 34, -1, 0))
+    f.jumlah_parameter = 0
+    f.hasil = tipe_kosong(k)
+    f.badan = 0
+    f.alamat = 0
+    f.token_badan = 0
+    k.jumlah_fungsi = k.jumlah_fungsi + 1
+    jika !terima(k, 10) { k.galat = 45
+ kembali }
+    lewati_baris(k)
+    selama intip(k) != 11 dan intip(k) != 0 {
+        jika intip(k) != 1 { k.galat = 46
+ kembali }
+        variabel p: *Parameter = f.parameter + f.jumlah_parameter
+        p.nama = (k.token + k.pos).mulai
+        p.panjang_nama = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+        p.offset = 0
+        k.pos = k.pos + 1
+        jika !terima(k, 7) { k.galat = 47
+ kembali }
+        p.tipe = urai_tipe(k)
+        jika k.galat != 0 { kembali }
+        f.jumlah_parameter = f.jumlah_parameter + 1
+        lewati_baris(k)
+        jika !terima(k, 5) { hentikan }
+        lewati_baris(k)
+    }
+    jika !terima(k, 11) { k.galat = 48
+ kembali }
+    variabel i: i64 = 0
+    selama i < f.jumlah_parameter {
+        variabel p: *Parameter = f.parameter + i
+        p.offset = 16 + 8 * (f.jumlah_parameter - 1 - i)
+        i = i + 1
+    }
+    lewati_baris(k)
+    jika intip(k) == 8 {
+        k.pos = k.pos + 1
+        f.hasil = urai_tipe(k)
+        jika k.galat != 0 { kembali }
+    }
+    lewati_baris(k)
+    f.token_badan = k.pos
+    jika intip(k) != 12 { k.galat = 49
+ kembali }
+    variabel kedalaman: i64 = 0
+    selama k.pos < k.jumlah_token {
+        jika intip(k) == 12 { kedalaman = kedalaman + 1 }
+        jika intip(k) == 13 {
+            kedalaman = kedalaman - 1
+            jika kedalaman == 0 {
+                k.pos = k.pos + 1
+                kembali
+            }
+        }
+        k.pos = k.pos + 1
+    }
+    k.galat = 50
+}
+
+fungsi urai_program(k: *Konteks) -> kosong {
+    k.pos = 0
+    lewati_baris(k)
+    selama intip(k) != 0 dan k.galat == 0 {
+        jika intip(k) == 51 {
+            urai_struktur(k)
+        } selainnya jika intip(k) == 50 {
+            urai_fungsi(k)
+        } selainnya {
+            k.galat = 51
+            kembali
+        }
+        lewati_baris(k)
+    }
+    variabel i: i64 = 0
+    selama i < k.jumlah_fungsi dan k.galat == 0 {
+        variabel f: *Fungsi = k.daftar_fungsi + i
+        k.pos = f.token_badan
+        f.badan = urai_blok(k)
+        i = i + 1
+    }
+}
+
+fungsi cari_fungsi(k: *Konteks, nama: i64, panjang: i64) -> i64 {
+    variabel i: i64 = 0
+    selama i < k.jumlah_fungsi {
+        variabel f: *Fungsi = k.daftar_fungsi + i
+        jika rentang_sama(k, nama, nama + panjang, f.nama, f.nama + f.panjang_nama) {
+            kembali i
+        }
+        i = i + 1
+    }
+    kembali -1
+}
+
+fungsi cari_simbol(k: *Konteks, nama: i64, panjang: i64) -> i64 {
+    variabel i: i64 = k.jumlah_simbol - 1
+    selama i >= 0 {
+        variabel s: *Simbol = k.simbol + i
+        jika rentang_sama(k, nama, nama + panjang, s.nama, s.nama + s.panjang_nama) {
+            kembali i
+        }
+        i = i - 1
+    }
+    kembali -1
+}
+
+fungsi tipe_sama(a: *Tipe, b: *Tipe) -> bool {
+    jika a.tag != b.tag { kembali salah }
+    jika a.tag == 5 { kembali tipe_sama(a.elemen, b.elemen) }
+    jika a.tag == 6 { kembali a.panjang == b.panjang dan tipe_sama(a.elemen, b.elemen) }
+    jika a.tag == 7 { kembali a == b }
+    kembali benar
+}
+
+fungsi tipe_ekspresi(k: *Konteks, n: i64) -> *Tipe {
+    variabel jenis: i64 = (k.node + n).jenis
+    jika jenis == 30 { kembali tipe_i64(k) }
+    jika jenis == 41 { kembali tipe_bool(k) }
+    jika jenis == 42 { kembali tipe_kosong(k) }
+    jika jenis == 31 {
+        variabel i: i64 = cari_simbol(k, (k.token + (k.node + n).a).mulai, (k.token + (k.node + n).a).akhir - (k.token + (k.node + n).a).mulai)
+        jika i >= 0 { kembali (k.simbol + i).tipe }
+        k.galat = 60
+        kembali tipe_kosong(k)
+    }
+    jika jenis == 34 {
+        variabel nama: i64 = (k.node + n).a
+        variabel panjang: i64 = (k.node + n).b
+        variabel h: i64 = hash_rentang(k, nama, nama + panjang)
+        jika h == 524894808 { kembali tipe_penunjuk(k, tipe_i64(k)) }
+        jika h == 1060092950 { kembali tipe_penunjuk(k, tipe_u8(k)) }
+        jika h == 780763580 atau h == 3709988574 atau h == 4057121178 {
+            kembali tipe_i64(k)
+        }
+        variabel f: i64 = cari_fungsi(k, nama, panjang)
+        jika f >= 0 { kembali (k.daftar_fungsi + f).hasil }
+        kembali tipe_i64(k)
+    }
+    jika jenis == 33 {
+        variabel op: i64 = (k.node + n).a
+        jika op == 33 { kembali tipe_penunjuk(k, tipe_ekspresi(k, (k.node + n).b)) }
+        jika op == 22 { kembali tipe_ekspresi(k, (k.node + n).b).elemen }
+        jika op == 41 atau op == 66 { kembali tipe_bool(k) }
+        kembali tipe_i64(k)
+    }
+    jika jenis == 32 {
+        variabel op: i64 = (k.node + n).a
+        jika op == 27 atau op == 28 atau op == 29 atau op == 30 atau op == 31 atau op == 32 atau op == 39 atau op == 40 atau op == 64 atau op == 65 {
+            kembali tipe_bool(k)
+        }
+        variabel kiri: *Tipe = tipe_ekspresi(k, (k.node + n).b)
+        variabel kanan: *Tipe = tipe_ekspresi(k, (k.node + n).c)
+        jika kiri.tag == 5 dan kanan.tag != 5 { kembali kiri }
+        jika kanan.tag == 5 dan kiri.tag != 5 { kembali kanan }
+        kembali kiri
+    }
+    jika jenis == 36 {
+        variabel objek: *Tipe = tipe_ekspresi(k, (k.node + n).a)
+        variabel t: *Tipe = objek
+        jika objek.tag == 5 { t = objek.elemen }
+        variabel i: i64 = 0
+        selama i < t.jumlah_bidang {
+            variabel b: *Bidang = t.bidang + i
+            jika rentang_sama(k, b.nama, b.nama + b.panjang_nama, (k.node + n).b, (k.node + n).b + (k.node + n).c) {
+                kembali b.tipe
+            }
+            i = i + 1
+        }
+        k.galat = 61
+        kembali tipe_i64(k)
+    }
+    jika jenis == 35 {
+        variabel objek: *Tipe = tipe_ekspresi(k, (k.node + n).a)
+        jika objek.tag == 6 { kembali objek.elemen }
+        jika objek.tag == 5 { kembali objek.elemen }
+        k.galat = 62
+        kembali tipe_i64(k)
+    }
+    kembali tipe_i64(k)
+}
+
+fungsi emit8(k: *Konteks, nilai: i64) -> kosong {
+    *(k.kode + k.panjang_kode) = nilai
+    k.panjang_kode = k.panjang_kode + 1
+}
+
+fungsi emit16(k: *Konteks, nilai: i64) -> kosong {
+    emit8(k, nilai & 255)
+    emit8(k, (nilai >> 8) & 255)
+}
+
+fungsi emit32(k: *Konteks, nilai: i64) -> kosong {
+    emit8(k, nilai & 255)
+    emit8(k, (nilai >> 8) & 255)
+    emit8(k, (nilai >> 16) & 255)
+    emit8(k, (nilai >> 24) & 255)
+}
+
+fungsi emit64(k: *Konteks, nilai: i64) -> kosong {
+    emit32(k, nilai)
+    emit32(k, nilai >> 32)
+}
+
+fungsi patch32(k: *Konteks, posisi: i64, nilai: i64) -> kosong {
+    *(k.kode + posisi) = nilai & 255
+    *(k.kode + posisi + 1) = (nilai >> 8) & 255
+    *(k.kode + posisi + 2) = (nilai >> 16) & 255
+    *(k.kode + posisi + 3) = (nilai >> 24) & 255
+}
+
+fungsi mov_rax_imm(k: *Konteks, nilai: i64) -> kosong {
+    emit8(k, 72)
+    emit8(k, 184)
+    emit64(k, nilai)
+}
+
+fungsi mov_rax_rbp(k: *Konteks, offset: i64) -> kosong {
+    emit8(k, 72)
+    emit8(k, 139)
+    emit8(k, 133)
+    emit32(k, offset)
+}
+
+fungsi mov_rbp_rax(k: *Konteks, offset: i64) -> kosong {
+    emit8(k, 72)
+    emit8(k, 137)
+    emit8(k, 133)
+    emit32(k, offset)
+}
+
+fungsi lea_rax_rbp(k: *Konteks, offset: i64) -> kosong {
+    emit8(k, 72)
+    emit8(k, 141)
+    emit8(k, 133)
+    emit32(k, offset)
+}
+
+fungsi push_rax(k: *Konteks) -> kosong { emit8(k, 80) }
+fungsi pop_rax(k: *Konteks) -> kosong { emit8(k, 88) }
+fungsi pop_rcx(k: *Konteks) -> kosong { emit8(k, 89) }
+fungsi pop_rdx(k: *Konteks) -> kosong { emit8(k, 90) }
+fungsi pop_rsi(k: *Konteks) -> kosong { emit8(k, 94) }
+fungsi pop_rdi(k: *Konteks) -> kosong { emit8(k, 95) }
+fungsi pop_r8(k: *Konteks) -> kosong { emit8(k, 65)
+ emit8(k, 88) }
+fungsi pop_r9(k: *Konteks) -> kosong { emit8(k, 65)
+ emit8(k, 89) }
+fungsi pop_r10(k: *Konteks) -> kosong { emit8(k, 65)
+ emit8(k, 90) }
+
+fungsi add_rax_rcx(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 1)
+ emit8(k, 200) }
+fungsi sub_rax_rcx(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 41)
+ emit8(k, 200) }
+fungsi sub_rcx_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 41)
+ emit8(k, 193) }
+fungsi mov_rcx_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 137)
+ emit8(k, 200) }
+fungsi imul_rax_rcx(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 15)
+ emit8(k, 175)
+ emit8(k, 193) }
+fungsi cmp_rcx_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 57)
+ emit8(k, 193) }
+fungsi test_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 133)
+ emit8(k, 192) }
+fungsi xor_rax_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 49)
+ emit8(k, 192) }
+fungsi neg_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 247)
+ emit8(k, 216) }
+fungsi not_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 247)
+ emit8(k, 208) }
+fungsi and_rax_rcx(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 33)
+ emit8(k, 200) }
+fungsi or_rax_rcx(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 9)
+ emit8(k, 200) }
+fungsi xor_rax_rcx(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 49)
+ emit8(k, 200) }
+fungsi shl_rax_cl(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 211)
+ emit8(k, 224) }
+fungsi sar_rax_cl(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 211)
+ emit8(k, 248) }
+fungsi idiv_rcx(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 153)
+ emit8(k, 72)
+ emit8(k, 247)
+ emit8(k, 249) }
+fungsi syscall_instr(k: *Konteks) -> kosong { emit8(k, 15)
+ emit8(k, 5) }
+fungsi ret_instr(k: *Konteks) -> kosong { emit8(k, 195) }
+fungsi leave_instr(k: *Konteks) -> kosong { emit8(k, 201) }
+fungsi push_rbp(k: *Konteks) -> kosong { emit8(k, 85) }
+fungsi pop_rbp(k: *Konteks) -> kosong { emit8(k, 93) }
+fungsi mov_rbp_rsp(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 137)
+ emit8(k, 229) }
+fungsi sub_rsp_imm(k: *Konteks, nilai: i64) -> kosong { emit8(k, 72)
+ emit8(k, 129)
+ emit8(k, 236)
+ emit32(k, nilai) }
+fungsi add_rsp_imm(k: *Konteks, nilai: i64) -> kosong { emit8(k, 72)
+ emit8(k, 129)
+ emit8(k, 196)
+ emit32(k, nilai) }
+fungsi mov_rax_ptr_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 139)
+ emit8(k, 0) }
+fungsi mov_ptr_rcx_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 137)
+ emit8(k, 1) }
+fungsi mov_ptr_rcx_al(k: *Konteks) -> kosong { emit8(k, 136)
+ emit8(k, 1) }
+fungsi mov_rax_rcx(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 137)
+ emit8(k, 193) }
+fungsi mov_rax_rdx(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 137)
+ emit8(k, 208) }
+
+fungsi setcc_al(k: *Konteks, kode: i64) -> kosong {
+    emit8(k, 15)
+    emit8(k, 144 + kode)
+    emit8(k, 192)
+}
+
+fungsi movzx_al_rax(k: *Konteks) -> kosong { emit8(k, 72)
+ emit8(k, 15)
+ emit8(k, 182)
+ emit8(k, 192) }
+
+fungsi jmp_placeholder(k: *Konteks) -> i64 {
+    emit8(k, 233)
+    variabel pos: i64 = k.panjang_kode
+    emit32(k, 0)
+    kembali pos
+}
+
+fungsi jcc_placeholder(k: *Konteks, kode: i64) -> i64 {
+    emit8(k, 15)
+    emit8(k, 128 + kode)
+    variabel pos: i64 = k.panjang_kode
+    emit32(k, 0)
+    kembali pos
+}
+
+fungsi patch_lompat(k: *Konteks, posisi: i64, target: i64) -> kosong {
+    patch32(k, posisi, target - (posisi + 4))
+}
+
+fungsi call_placeholder(k: *Konteks, target: i64) -> kosong {
+    emit8(k, 232)
+    variabel pos: i64 = k.panjang_kode
+    emit32(k, 0)
+    (k.relok + k.jumlah_relok).posisi = pos
+    (k.relok + k.jumlah_relok).target = target
+    k.jumlah_relok = k.jumlah_relok + 1
+}
+
+fungsi data_placeholder(k: *Konteks, target: i64) -> kosong {
+    emit8(k, 72)
+    emit8(k, 139)
+    emit8(k, 5)
+    variabel pos: i64 = k.panjang_kode
+    emit32(k, 0)
+    (k.relok_data + k.jumlah_relok_data).posisi = pos
+    (k.relok_data + k.jumlah_relok_data).target = target
+    k.jumlah_relok_data = k.jumlah_relok_data + 1
+}
+
+fungsi simpan_nilai(k: *Konteks, t: *Tipe, alamat_reg: i64) -> kosong {
+    jika t.tag == 2 atau t.tag == 3 {
+        mov_ptr_rcx_al(k)
+    } selainnya {
+        mov_ptr_rcx_rax(k)
+    }
+}
+
+fungsi kompilasi_alamat(k: *Konteks, n: i64) -> *Tipe {
+    variabel jenis: i64 = (k.node + n).jenis
+    jika jenis == 31 {
+        variabel i: i64 = cari_simbol(k, (k.token + (k.node + n).a).mulai, (k.token + (k.node + n).a).akhir - (k.token + (k.node + n).a).mulai)
+        jika i < 0 { k.galat = 70
+ kembali tipe_i64(k) }
+        variabel s: *Simbol = k.simbol + i
+        lea_rax_rbp(k, s.offset)
+        kembali s.tipe
+    }
+    jika jenis == 36 {
+        variabel objek_tipe: *Tipe = kompilasi_ekspresi(k, (k.node + n).a, ke_penunjuk(0))
+        variabel t: *Tipe = objek_tipe
+        jika objek_tipe.tag == 5 { t = objek_tipe.elemen }
+        variabel i: i64 = 0
+        variabel offset: i64 = 0
+        variabel ketemu: bool = salah
+        selama i < t.jumlah_bidang {
+            variabel b: *Bidang = t.bidang + i
+            jika rentang_sama(k, b.nama, b.nama + b.panjang_nama, (k.node + n).b, (k.node + n).b + (k.node + n).c) {
+                offset = b.offset
+                ketemu = benar
+                hentikan
+            }
+            i = i + 1
+        }
+        jika !ketemu { k.galat = 71
+ kembali tipe_i64(k) }
+        variabel tipe_bidang: *Tipe = (t.bidang + i).tipe
+        jika offset != 0 {
+            emit8(k, 72)
+            emit8(k, 5)
+            emit32(k, offset)
+        }
+        kembali tipe_bidang
+    }
+    jika jenis == 35 {
+        variabel objek_tipe: *Tipe = kompilasi_ekspresi(k, (k.node + n).a, ke_penunjuk(0))
+        variabel elemen: *Tipe = objek_tipe
+        jika objek_tipe.tag == 5 { elemen = objek_tipe.elemen }
+        jika elemen.tag != 6 { k.galat = 72
+ kembali tipe_i64(k) }
+        push_rax(k)
+        variabel indeks_tipe: *Tipe = kompilasi_ekspresi(k, (k.node + n).b, tipe_i64(k))
+        variabel ukuran: i64 = ukuran_nilai(elemen.elemen)
+        jika ukuran != 1 {
+            emit8(k, 72)
+            emit8(k, 105)
+            emit8(k, 192)
+            emit32(k, ukuran)
+        }
+        pop_rcx(k)
+        add_rax_rcx(k)
+        kembali elemen.elemen
+    }
+    jika jenis == 33 dan (k.node + n).a == 22 {
+        variabel t: *Tipe = kompilasi_ekspresi(k, (k.node + n).b, ke_penunjuk(0))
+        jika t.tag == 5 { kembali t.elemen }
+        k.galat = 74
+        kembali tipe_i64(k)
+    }
+    k.galat = 73
+    kembali tipe_i64(k)
+}
+
+fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
+    variabel jenis: i64 = (k.node + n).jenis
+    jika jenis == 30 {
+        mov_rax_imm(k, (k.node + n).a)
+        kembali tipe_i64(k)
+    }
+    jika jenis == 41 {
+        mov_rax_imm(k, (k.node + n).a)
+        kembali tipe_bool(k)
+    }
+    jika jenis == 42 {
+        xor_rax_rax(k)
+        kembali tipe_kosong(k)
+    }
+    jika jenis == 31 {
+        variabel t: *Tipe = kompilasi_alamat(k, n)
+        jika t.tag == 2 atau t.tag == 3 {
+            emit8(k, 15)
+            emit8(k, 182)
+            emit8(k, 0)
+        } selainnya {
+            mov_rax_ptr_rax(k)
+        }
+        kembali t
+    }
+    jika jenis == 36 atau jenis == 35 {
+        variabel t: *Tipe = kompilasi_alamat(k, n)
+        jika t.tag == 2 atau t.tag == 3 {
+            emit8(k, 15)
+            emit8(k, 182)
+            emit8(k, 0)
+        } selainnya {
+            mov_rax_ptr_rax(k)
+        }
+        kembali t
+    }
+    jika jenis == 33 {
+        variabel op: i64 = (k.node + n).a
+        jika op == 22 {
+            variabel t: *Tipe = kompilasi_ekspresi(k, (k.node + n).b, harapan)
+            jika t.tag == 5 {
+                jika t.elemen.tag == 2 atau t.elemen.tag == 3 {
+                    emit8(k, 15)
+                    emit8(k, 182)
+                    emit8(k, 0)
+                } selainnya {
+                    mov_rax_ptr_rax(k)
+                }
+                kembali t.elemen
+            }
+            k.galat = 74
+            kembali tipe_i64(k)
+        }
+        variabel t: *Tipe = kompilasi_ekspresi(k, (k.node + n).b, harapan)
+        jika op == 21 {
+            neg_rax(k)
+            kembali tipe_i64(k)
+        }
+        jika op == 36 {
+            not_rax(k)
+            kembali tipe_i64(k)
+        }
+        jika op == 41 atau op == 66 {
+            test_rax(k)
+            setcc_al(k, 4)
+            movzx_al_rax(k)
+            kembali tipe_bool(k)
+        }
+        jika op == 33 {
+            kembali tipe_penunjuk(k, t)
+        }
+        k.galat = 75
+        kembali tipe_i64(k)
+    }
+    jika jenis == 32 {
+        variabel op: i64 = (k.node + n).a
+        jika op == 64 {
+            kompilasi_ekspresi(k, (k.node + n).b, tipe_bool(k))
+            test_rax(k)
+            variabel l_salah1: i64 = jcc_placeholder(k, 4)
+            kompilasi_ekspresi(k, (k.node + n).c, tipe_bool(k))
+            test_rax(k)
+            variabel l_salah2: i64 = jcc_placeholder(k, 4)
+            mov_rax_imm(k, 1)
+            variabel l_akhir_dan: i64 = jmp_placeholder(k)
+            patch_lompat(k, l_salah1, k.panjang_kode)
+            patch_lompat(k, l_salah2, k.panjang_kode)
+            xor_rax_rax(k)
+            patch_lompat(k, l_akhir_dan, k.panjang_kode)
+            kembali tipe_bool(k)
+        }
+        jika op == 65 {
+            kompilasi_ekspresi(k, (k.node + n).b, tipe_bool(k))
+            test_rax(k)
+            variabel l_benar1: i64 = jcc_placeholder(k, 5)
+            kompilasi_ekspresi(k, (k.node + n).c, tipe_bool(k))
+            test_rax(k)
+            variabel l_benar2: i64 = jcc_placeholder(k, 5)
+            xor_rax_rax(k)
+            variabel l_akhir_atau: i64 = jmp_placeholder(k)
+            patch_lompat(k, l_benar1, k.panjang_kode)
+            patch_lompat(k, l_benar2, k.panjang_kode)
+            mov_rax_imm(k, 1)
+            patch_lompat(k, l_akhir_atau, k.panjang_kode)
+            kembali tipe_bool(k)
+        }
+        variabel kiri: *Tipe = kompilasi_ekspresi(k, (k.node + n).b, ke_penunjuk(0))
+        push_rax(k)
+        variabel kanan: *Tipe = kompilasi_ekspresi(k, (k.node + n).c, ke_penunjuk(0))
+        jika op == 20 {
+            pop_rcx(k)
+            jika kiri.tag == 5 {
+                jika kanan.tag != 5 {
+                    jika ukuran_data(kiri.elemen) != 1 {
+                        emit8(k, 72)
+                        emit8(k, 105)
+                        emit8(k, 192)
+                        emit32(k, ukuran_data(kiri.elemen))
+                    }
+                }
+                add_rax_rcx(k)
+                kembali kiri
+            }
+            jika kanan.tag == 5 {
+                jika ukuran_data(kanan.elemen) != 1 {
+                    emit8(k, 72)
+                    emit8(k, 105)
+                    emit8(k, 201)
+                    emit32(k, ukuran_data(kanan.elemen))
+                }
+                add_rax_rcx(k)
+                kembali kanan
+            }
+            add_rax_rcx(k)
+            kembali kiri
+        }
+        jika op == 21 {
+            pop_rcx(k)
+            jika kiri.tag == 5 {
+                jika kanan.tag == 5 {
+                    sub_rcx_rax(k)
+                    mov_rcx_rax(k)
+                    jika ukuran_data(kiri.elemen) != 1 {
+                        push_rax(k)
+                        mov_rax_imm(k, ukuran_data(kiri.elemen))
+                        mov_rax_rcx(k)
+                        pop_rax(k)
+                        idiv_rcx(k)
+                    }
+                    kembali tipe_i64(k)
+                }
+                jika ukuran_data(kiri.elemen) != 1 {
+                    emit8(k, 72)
+                    emit8(k, 105)
+                    emit8(k, 192)
+                    emit32(k, ukuran_data(kiri.elemen))
+                }
+                sub_rcx_rax(k)
+                mov_rcx_rax(k)
+                kembali kiri
+            }
+            sub_rcx_rax(k)
+            mov_rcx_rax(k)
+            kembali tipe_i64(k)
+        }
+        jika op == 22 {
+            pop_rcx(k)
+            imul_rax_rcx(k)
+            kembali tipe_i64(k)
+        }
+        jika op == 23 atau op == 24 {
+            mov_rax_rcx(k)
+            pop_rax(k)
+            idiv_rcx(k)
+            jika op == 24 { mov_rax_rdx(k) }
+            kembali tipe_i64(k)
+        }
+        jika op == 33 {
+            pop_rcx(k)
+            and_rax_rcx(k)
+            kembali tipe_i64(k)
+        }
+        jika op == 34 {
+            pop_rcx(k)
+            or_rax_rcx(k)
+            kembali tipe_i64(k)
+        }
+        jika op == 35 {
+            pop_rcx(k)
+            xor_rax_rcx(k)
+            kembali tipe_i64(k)
+        }
+        jika op == 37 atau op == 38 {
+            mov_rax_rcx(k)
+            pop_rax(k)
+            jika op == 37 { shl_rax_cl(k) } selainnya { sar_rax_cl(k) }
+            kembali tipe_i64(k)
+        }
+        pop_rcx(k)
+        cmp_rcx_rax(k)
+        jika op == 27 { setcc_al(k, 4) }
+        jika op == 28 { setcc_al(k, 5) }
+        jika op == 29 { setcc_al(k, 12) }
+        jika op == 30 { setcc_al(k, 15) }
+        jika op == 31 { setcc_al(k, 14) }
+        jika op == 32 { setcc_al(k, 13) }
+        jika op == 39 atau op == 64 {
+            and_rax_rcx(k)
+            kembali tipe_bool(k)
+        }
+        jika op == 40 atau op == 65 {
+            or_rax_rcx(k)
+            kembali tipe_bool(k)
+        }
+        movzx_al_rax(k)
+        kembali tipe_bool(k)
+    }
+    jika jenis == 34 {
+        variabel nama: i64 = (k.node + n).a
+        variabel panjang: i64 = (k.node + n).b
+        variabel args: i64 = (k.node + n).c
+        variabel h: i64 = hash_rentang(k, nama, nama + panjang)
+        variabel arg0: i64 = 0
+        jika args != 0 { arg0 = (k.node + args).a }
+        jika h == 524894808 {
+            jika args == 0 { k.galat = 81
+ kembali tipe_i64(k) }
+            kompilasi_ekspresi(k, arg0, ke_penunjuk(0))
+            kembali tipe_penunjuk(k, tipe_i64(k))
+        }
+        jika h == 780763580 {
+            jika args == 0 { k.galat = 82
+ kembali tipe_i64(k) }
+            kompilasi_ekspresi(k, arg0, ke_penunjuk(0))
+            kembali tipe_i64(k)
+        }
+        jika h == 3709988574 {
+            jika args != 0 { k.galat = 83
+ kembali tipe_i64(k) }
+            data_placeholder(k, 0)
+            kembali tipe_i64(k)
+        }
+        jika h == 1060092950 {
+            jika args == 0 { k.galat = 84
+ kembali tipe_i64(k) }
+            kompilasi_ekspresi(k, arg0, tipe_i64(k))
+            mov_rax_rcx(k)
+            data_placeholder(k, 1)
+            emit8(k, 72)
+            emit8(k, 139)
+            emit8(k, 4)
+            emit8(k, 200)
+            kembali tipe_penunjuk(k, tipe_u8(k))
+        }
+        jika h == 4057121178 {
+            variabel jumlah: i64 = 0
+            variabel p: i64 = args
+            selama p != 0 { jumlah = jumlah + 1
+ p = (k.node + p).b }
+            jika jumlah != 7 { k.galat = 85
+ kembali tipe_i64(k) }
+            variabel i: i64 = 0
+            variabel q: i64 = args
+            selama q != 0 {
+                kompilasi_ekspresi(k, (k.node + q).a, tipe_i64(k))
+                push_rax(k)
+                i = i + 1
+                q = (k.node + q).b
+            }
+            pop_r9(k)
+            pop_r8(k)
+            pop_r10(k)
+            pop_rdx(k)
+            pop_rsi(k)
+            pop_rdi(k)
+            pop_rax(k)
+            syscall_instr(k)
+            kembali tipe_i64(k)
+        }
+        variabel f: i64 = cari_fungsi(k, nama, panjang)
+        jika f < 0 { k.galat = 76
+ kembali tipe_i64(k) }
+        variabel fn: *Fungsi = k.daftar_fungsi + f
+        variabel i: i64 = 0
+        variabel q: i64 = args
+        selama q != 0 {
+            kompilasi_ekspresi(k, (k.node + q).a, (fn.parameter + i).tipe)
+            push_rax(k)
+            i = i + 1
+            q = (k.node + q).b
+        }
+        call_placeholder(k, f)
+        jika fn.jumlah_parameter > 0 { add_rsp_imm(k, fn.jumlah_parameter * 8) }
+        kembali fn.hasil
+    }
+    k.galat = 77
+    kembali tipe_i64(k)
+}
+
+fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
+    variabel jenis: i64 = (k.node + n).jenis
+    jika jenis == 3 atau jenis == 4 {
+        variabel t: *Tipe = ke_penunjuk((k.node + n).c)
+        variabel nilai: i64 = (k.node + n).d
+        jika t.tag == 0 { t = tipe_ekspresi(k, nilai) }
+        kompilasi_ekspresi(k, nilai, t)
+        variabel offset: i64 = -8 * (k.slot + 1)
+        k.slot = k.slot + 1
+        mov_rbp_rax(k, offset)
+        variabel s: *Simbol = k.simbol + k.jumlah_simbol
+        s.nama = (k.node + n).a
+        s.panjang_nama = (k.node + n).b
+        s.tipe = t
+        s.offset = offset
+        k.jumlah_simbol = k.jumlah_simbol + 1
+        kembali
+    }
+    jika jenis == 5 {
+        variabel t: *Tipe = kompilasi_alamat(k, (k.node + n).a)
+        push_rax(k)
+        kompilasi_ekspresi(k, (k.node + n).c, t)
+        pop_rcx(k)
+        simpan_nilai(k, t, 0)
+        kembali
+    }
+    jika jenis == 6 {
+        kompilasi_ekspresi(k, (k.node + n).a, tipe_bool(k))
+        test_rax(k)
+        variabel l_selain: i64 = jcc_placeholder(k, 4)
+        kompilasi_blok(k, (k.node + n).b)
+        variabel l_akhir: i64 = jmp_placeholder(k)
+        patch_lompat(k, l_selain, k.panjang_kode)
+        jika (k.node + n).c != 0 { kompilasi_blok(k, (k.node + n).c) }
+        patch_lompat(k, l_akhir, k.panjang_kode)
+        kembali
+    }
+    jika jenis == 7 {
+        variabel l_mulai: i64 = k.panjang_kode
+        variabel d: i64 = k.jumlah_perulangan
+        *(k.perulangan_mulai + d) = l_mulai
+        *(k.perulangan_awal_break + d) = k.jumlah_break
+        k.jumlah_perulangan = d + 1
+        kompilasi_ekspresi(k, (k.node + n).a, tipe_bool(k))
+        test_rax(k)
+        variabel l_akhir: i64 = jcc_placeholder(k, 4)
+        kompilasi_blok(k, (k.node + n).b)
+        variabel l_ulang: i64 = jmp_placeholder(k)
+        patch_lompat(k, l_ulang, l_mulai)
+        patch_lompat(k, l_akhir, k.panjang_kode)
+        variabel awal_break: i64 = *(k.perulangan_awal_break + d)
+        variabel b: i64 = awal_break
+        selama b < k.jumlah_break {
+            patch_lompat(k, *(k.break_pos + b), k.panjang_kode)
+            b = b + 1
+        }
+        k.jumlah_break = awal_break
+        k.jumlah_perulangan = d
+        kembali
+    }
+    jika jenis == 8 {
+        kompilasi_blok(k, (k.node + n).d)
+        kembali
+    }
+    jika jenis == 9 {
+        jika (k.node + n).a != 0 {
+            kompilasi_ekspresi(k, (k.node + n).a, ke_penunjuk(0))
+        } selainnya {
+            xor_rax_rax(k)
+        }
+        variabel l: i64 = jmp_placeholder(k)
+        (k.relok_data + k.jumlah_relok_data).posisi = l
+        (k.relok_data + k.jumlah_relok_data).target = 1000
+        k.jumlah_relok_data = k.jumlah_relok_data + 1
+        kembali
+    }
+    jika jenis == 10 {
+        kompilasi_ekspresi(k, (k.node + n).a, ke_penunjuk(0))
+        kembali
+    }
+    jika jenis == 12 {
+        variabel p: i64 = (k.node + n).a
+        selama p != 0 {
+            kompilasi_pernyataan(k, (k.node + p).a)
+            p = (k.node + p).b
+        }
+        kembali
+    }
+    jika jenis == 17 {
+        jika k.jumlah_perulangan == 0 { k.galat = 79
+ kembali }
+        variabel pos: i64 = jmp_placeholder(k)
+        *(k.break_pos + k.jumlah_break) = pos
+        k.jumlah_break = k.jumlah_break + 1
+        kembali
+    }
+    jika jenis == 18 {
+        jika k.jumlah_perulangan == 0 { k.galat = 80
+ kembali }
+        variabel pos: i64 = jmp_placeholder(k)
+        patch_lompat(k, pos, *(k.perulangan_mulai + k.jumlah_perulangan - 1))
+        kembali
+    }
+    k.galat = 78
+}
+
+fungsi kompilasi_blok(k: *Konteks, n: i64) -> kosong {
+    variabel simpan: i64 = k.jumlah_simbol
+    variabel p: i64 = (k.node + n).a
+    selama p != 0 {
+        kompilasi_pernyataan(k, (k.node + p).a)
+        p = (k.node + p).b
+    }
+    k.jumlah_simbol = simpan
+}
+
+fungsi kompilasi_fungsi(k: *Konteks, i: i64) -> kosong {
+    variabel f: *Fungsi = k.daftar_fungsi + i
+    f.alamat = k.panjang_kode
+    push_rbp(k)
+    mov_rbp_rsp(k)
+    sub_rsp_imm(k, 4096)
+    k.jumlah_simbol = 0
+    k.slot = 0
+    variabel p: i64 = 0
+    selama p < f.jumlah_parameter {
+        variabel parameter: *Parameter = f.parameter + p
+        variabel s: *Simbol = k.simbol + k.jumlah_simbol
+        s.nama = parameter.nama
+        s.panjang_nama = parameter.panjang_nama
+        s.tipe = parameter.tipe
+        s.offset = parameter.offset
+        k.jumlah_simbol = k.jumlah_simbol + 1
+        p = p + 1
+    }
+    variabel mulai_kembali: i64 = k.jumlah_relok_data
+    kompilasi_blok(k, f.badan)
+    xor_rax_rax(k)
+    variabel label_kembali: i64 = k.panjang_kode
+    variabel r: i64 = mulai_kembali
+    selama r < k.jumlah_relok_data {
+        patch_lompat(k, (k.relok_data + r).posisi, label_kembali)
+        r = r + 1
+    }
+    leave_instr(k)
+    ret_instr(k)
+}
+
+fungsi tulis8(buf: *u8, posisi: i64, nilai: i64) -> kosong { *(buf + posisi) = nilai & 255 }
+fungsi tulis16(buf: *u8, posisi: i64, nilai: i64) -> kosong {
+    tulis8(buf, posisi, nilai)
+    tulis8(buf, posisi + 1, nilai >> 8)
+}
+fungsi tulis32(buf: *u8, posisi: i64, nilai: i64) -> kosong {
+    tulis16(buf, posisi, nilai)
+    tulis16(buf, posisi + 2, nilai >> 16)
+}
+fungsi tulis64(buf: *u8, posisi: i64, nilai: i64) -> kosong {
+    tulis32(buf, posisi, nilai)
+    tulis32(buf, posisi + 4, nilai >> 32)
+}
+
+fungsi tulis_elf(k: *Konteks, keluar: *u8) -> i64 {
+    variabel kode_padat: i64 = (k.panjang_kode + 7) & 4294967288
+    variabel total: i64 = 128 + kode_padat + 16
+    variabel berkas: *u8 = petakan(total)
+    variabel i: i64 = 0
+    selama i < k.panjang_kode {
+        *(berkas + 128 + i) = *(k.kode + i)
+        i = i + 1
+    }
+    tulis8(berkas, 0, 127)
+    tulis8(berkas, 1, 69)
+    tulis8(berkas, 2, 76)
+    tulis8(berkas, 3, 70)
+    tulis8(berkas, 4, 2)
+    tulis8(berkas, 5, 1)
+    tulis8(berkas, 6, 1)
+    tulis16(berkas, 16, 2)
+    tulis16(berkas, 18, 62)
+    tulis32(berkas, 20, 1)
+    tulis64(berkas, 24, 4194432)
+    tulis64(berkas, 32, 64)
+    tulis16(berkas, 52, 64)
+    tulis16(berkas, 54, 56)
+    tulis16(berkas, 56, 1)
+    tulis32(berkas, 64, 1)
+    tulis32(berkas, 68, 7)
+    tulis64(berkas, 72, 0)
+    tulis64(berkas, 80, 4194304)
+    tulis64(berkas, 88, 4194304)
+    tulis64(berkas, 96, total)
+    tulis64(berkas, 104, total)
+    tulis64(berkas, 112, 4096)
+    variabel fd: i64 = syscall(2, keluar, 577, 493, 0, 0, 0)
+    jika fd < 0 { kembali 3 }
+    syscall(1, fd, berkas, total, 0, 0, 0)
+    syscall(3, fd, 0, 0, 0, 0, 0)
+    syscall(90, keluar, 493, 0, 0, 0, 0)
+    kembali 0
+}
+
+fungsi utama() -> i64 {
+    jika jumlah_argumen() < 4 { kembali 2 }
+    variabel masuk: *u8 = argumen_mentah(1)
+    variabel keluar: *u8 = argumen_mentah(3)
+    variabel fd: i64 = syscall(2, masuk, 0, 0, 0, 0, 0)
+    jika fd < 0 { kembali 3 }
+    variabel ukuran: i64 = 1048576
+    variabel sumber: *u8 = petakan(ukuran)
+    variabel panjang: i64 = syscall(0, fd, sumber, ukuran, 0, 0, 0)
+    syscall(3, fd, 0, 0, 0, 0, 0)
+    jika panjang <= 0 { kembali 4 }
+    variabel k: *Konteks = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
+    k.sumber = sumber
+    k.panjang_sumber = panjang
+    k.token = ke_penunjuk(syscall(9, 0, panjang * 2 * 24 + 24576, 3, 34, -1, 0))
+    k.jumlah_token = 0
+    k.pos = 0
+    k.node = ke_penunjuk(syscall(9, 0, panjang * 2 * 56 + 57344, 3, 34, -1, 0))
+    k.jumlah_node = 0
+    k.daftar_fungsi = ke_penunjuk(syscall(9, 0, panjang * 64 + 65536, 3, 34, -1, 0))
+    k.jumlah_fungsi = 0
+    k.daftar_struktur = ke_penunjuk(syscall(9, 0, panjang * 8 + 4096, 3, 34, -1, 0))
+    k.jumlah_struktur = 0
+    k.kode = petakan(panjang * 64 + 1048576)
+    k.panjang_kode = 0
+    k.kapasitas_kode = panjang * 64 + 1048576
+    k.relok = ke_penunjuk(syscall(9, 0, panjang * 16 + 4096, 3, 34, -1, 0))
+    k.jumlah_relok = 0
+    k.relok_data = ke_penunjuk(syscall(9, 0, panjang * 8 + 65536, 3, 34, -1, 0))
+    k.jumlah_relok_data = 0
+    k.simbol = ke_penunjuk(syscall(9, 0, panjang * 32 + 65536, 3, 34, -1, 0))
+    k.jumlah_simbol = 0
+    k.slot = 0
+    k.galat = 0
+    k.perulangan_mulai = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
+    k.perulangan_awal_break = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
+    k.jumlah_perulangan = 0
+    k.break_pos = ke_penunjuk(syscall(9, 0, panjang * 8 + 65536, 3, 34, -1, 0))
+    k.jumlah_break = 0
+    lekser(k)
+    jika k.galat != 0 { kembali 10 }
+    urai_program(k)
+    jika k.galat != 0 { kembali 11 }
+    # cari utama lewat hash nama
+    variabel fi: i64 = -1
+    variabel i: i64 = 0
+    selama i < k.jumlah_fungsi {
+        variabel f: *Fungsi = k.daftar_fungsi + i
+        variabel hh: i64 = hash_rentang(k, f.nama, f.nama + f.panjang_nama)
+        jika hh == 257493021 {
+            fi = i
+            hentikan
+        }
+        i = i + 1
+    }
+    jika fi < 0 { kembali 12 }
+    # _start
+    emit8(k, 72)
+    emit8(k, 139)
+    emit8(k, 4)
+    emit8(k, 36)
+    emit8(k, 72)
+    emit8(k, 137)
+    emit8(k, 5)
+    (k.relok_data + k.jumlah_relok_data).posisi = k.panjang_kode
+    (k.relok_data + k.jumlah_relok_data).target = 0
+    k.jumlah_relok_data = k.jumlah_relok_data + 1
+    emit32(k, 0)
+    emit8(k, 72)
+    emit8(k, 141)
+    emit8(k, 68)
+    emit8(k, 36)
+    emit8(k, 8)
+    emit8(k, 72)
+    emit8(k, 137)
+    emit8(k, 5)
+    (k.relok_data + k.jumlah_relok_data).posisi = k.panjang_kode
+    (k.relok_data + k.jumlah_relok_data).target = 1
+    k.jumlah_relok_data = k.jumlah_relok_data + 1
+    emit32(k, 0)
+    call_placeholder(k, fi)
+    mov_rax_rcx(k)
+    emit8(k, 72)
+    emit8(k, 137)
+    emit8(k, 207)
+    mov_rax_imm(k, 60)
+    syscall_instr(k)
+    i = 0
+    selama i < k.jumlah_fungsi {
+        kompilasi_fungsi(k, i)
+        i = i + 1
+    }
+    i = 0
+    selama i < k.jumlah_relok {
+        variabel r: *Relok = k.relok + i
+        variabel f: *Fungsi = k.daftar_fungsi + r.target
+        patch32(k, r.posisi, f.alamat - (r.posisi + 4))
+        i = i + 1
+    }
+    variabel kode_padat: i64 = (k.panjang_kode + 7) & 4294967288
+    i = 0
+    selama i < k.jumlah_relok_data {
+        variabel r: *RelokData = k.relok_data + i
+        jika r.target < 1000 {
+            patch32(k, r.posisi, kode_padat + r.target * 8 - (r.posisi + 4))
+        }
+        i = i + 1
+    }
+    kembali tulis_elf(k, keluar)
+}
