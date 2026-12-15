@@ -955,3 +955,44 @@ fn biner_natif_adalah_elf64_tanpa_interpreter_dinamis() {
         "biner tidak boleh menautkan interpreter dinamis"
     );
 }
+
+#[test]
+fn biner_natif_membaca_argumen_dan_chmod() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let proyek = Proyek::baru("argumen-chmod");
+    let target = proyek.folder.join("target.txt");
+    fs::write(&target, "x").expect("gagal menulis berkas target");
+
+    let sumber = "fungsi utama() -> i64 {\n\
+         jika jumlah_argumen() < 2 { kembali 2 }\n\
+         variabel jalur = argumen_mentah(1)\n\
+         variabel fd = buka(jalur, 0, 0)\n\
+         jika fd < 0 { kembali 3 }\n\
+         tutup(fd)\n\
+         kembali chmod(jalur, 493)\n\
+     }\n";
+    let (kompilasi, biner) = proyek.kompilasi(sumber);
+    assert!(
+        kompilasi.status.success(),
+        "kompilasi gagal: {}",
+        teks(&kompilasi.stderr)
+    );
+
+    let hasil = Command::new(&biner)
+        .arg(&target)
+        .output()
+        .expect("gagal menjalankan biner");
+    assert!(
+        hasil.status.success(),
+        "kode keluar {:?}",
+        hasil.status.code()
+    );
+
+    let mode = fs::metadata(&target)
+        .expect("gagal membaca metadata target")
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o755);
+}

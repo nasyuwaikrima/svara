@@ -1829,6 +1829,66 @@ impl Penghasil {
             return self.kompilasi_cetak(argumen, konteks, keluaran);
         }
 
+        if nama == "jumlah_argumen" {
+            if !argumen.is_empty() {
+                return Err(galat("'jumlah_argumen' tidak menerima argumen"));
+            }
+            let _ = writeln!(keluaran, "  mov __svara_argc(%rip), %rax");
+            return Ok(Tipe::Bilangan);
+        }
+
+        if nama == "argumen_mentah" {
+            if argumen.len() != 1 {
+                return Err(galat("'argumen_mentah' membutuhkan 1 argumen indeks"));
+            }
+            let tipe = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            if !matches!(tipe, Tipe::Bilangan | Tipe::U8) {
+                return Err(galat(format!(
+                    "indeks 'argumen_mentah' harus bilangan, ditemukan {}",
+                    tipe.nama()
+                )));
+            }
+            let kosong = self.label_baru("argv_kosong");
+            let selesai = self.label_baru("argv_selesai");
+            let _ = writeln!(keluaran, "  mov __svara_argc(%rip), %rcx");
+            let _ = writeln!(keluaran, "  cmp %rcx, %rax");
+            let _ = writeln!(keluaran, "  jae {}", kosong);
+            let _ = writeln!(keluaran, "  mov __svara_argv(%rip), %rcx");
+            let _ = writeln!(keluaran, "  mov (%rcx,%rax,8), %rax");
+            let _ = writeln!(keluaran, "  jmp {}", selesai);
+            let _ = writeln!(keluaran, "{}:", kosong);
+            let _ = writeln!(keluaran, "  xor %rax, %rax");
+            let _ = writeln!(keluaran, "{}:", selesai);
+            return Ok(Tipe::Penunjuk(Box::new(Tipe::U8)));
+        }
+
+        if nama == "chmod" {
+            if argumen.len() != 2 {
+                return Err(galat("'chmod' membutuhkan 2 argumen (jalur, mode)"));
+            }
+            let tipe_jalur = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            if !matches!(tipe_jalur, Tipe::Penunjuk(_)) {
+                return Err(galat(format!(
+                    "jalur 'chmod' harus pointer, ditemukan {}",
+                    tipe_jalur.nama()
+                )));
+            }
+            self.dorong(konteks, keluaran);
+            let tipe_mode = self.kompilasi_ekspresi(&argumen[1], konteks, keluaran)?;
+            if !matches!(tipe_mode, Tipe::Bilangan | Tipe::U8) {
+                return Err(galat(format!(
+                    "mode 'chmod' harus bilangan, ditemukan {}",
+                    tipe_mode.nama()
+                )));
+            }
+            let _ = writeln!(keluaran, "  mov %rax, %rsi");
+            let _ = writeln!(keluaran, "  pop %rdi");
+            konteks.tumpukan -= 1;
+            let _ = writeln!(keluaran, "  mov $90, %rax");
+            let _ = writeln!(keluaran, "  syscall");
+            return Ok(Tipe::Bilangan);
+        }
+
         if nama == "alok" {
             if argumen.len() != 1 {
                 return Err(galat("'alok' membutuhkan 1 argumen ukuran"));
@@ -2854,6 +2914,10 @@ impl Penghasil {
 
         let _ = writeln!(self.teks, ".global _start");
         let _ = writeln!(self.teks, "_start:");
+        let _ = writeln!(self.teks, "  mov (%rsp), %rax");
+        let _ = writeln!(self.teks, "  mov %rax, __svara_argc(%rip)");
+        let _ = writeln!(self.teks, "  lea 8(%rsp), %rax");
+        let _ = writeln!(self.teks, "  mov %rax, __svara_argv(%rip)");
         if self.ada_utama && !self.global_urut.is_empty() {
             let _ = writeln!(self.teks, "  call __svara_init_global");
         }
@@ -2864,10 +2928,12 @@ impl Penghasil {
     }
 
     fn emit_global(&mut self) {
-        if self.global_urut.is_empty() {
-            return;
-        }
         let _ = writeln!(self.bss, "  .section .bss");
+        let _ = writeln!(self.bss, "  .align 8");
+        let _ = writeln!(self.bss, "__svara_argc:");
+        let _ = writeln!(self.bss, "  .zero 8");
+        let _ = writeln!(self.bss, "__svara_argv:");
+        let _ = writeln!(self.bss, "  .zero 8");
         for nama in &self.global_urut {
             let global = self
                 .global

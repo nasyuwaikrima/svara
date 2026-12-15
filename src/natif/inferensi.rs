@@ -999,7 +999,10 @@ fn tipe_ekspresi(
             "berkas_baca" => Some(Tipe::Teks),
             "berkas_tulis" | "berkas_tambah" | "berkas_ada" => Some(Tipe::Logika),
             "alok" | "mmap" => Some(Tipe::Penunjuk(Box::new(Tipe::U8))),
-            "syscall" | "baca" | "tulis" | "buka" | "tutup" => Some(Tipe::Bilangan),
+            "argumen_mentah" => Some(Tipe::Penunjuk(Box::new(Tipe::U8))),
+            "syscall" | "baca" | "tulis" | "buka" | "tutup" | "chmod" | "jumlah_argumen" => {
+                Some(Tipe::Bilangan)
+            }
             _ => kembali.get(nama).cloned().flatten(),
         },
         Ekspresi::Kondisional {
