@@ -374,7 +374,8 @@ pub(super) fn inferensi(program: &[Pernyataan]) -> Result<HasilInferensi, Galat>
             nama,
             &mut berubah,
         )?;
-        if hasil_kembali.ada_kembali && hasil_kembali.tipe.is_none() {
+        let ada_anotasi = kembali.get(*nama).cloned().flatten().is_some();
+        if hasil_kembali.ada_kembali && hasil_kembali.tipe.is_none() && !ada_anotasi {
             return Err(galat(format!(
                 "tidak dapat menyimpulkan tipe kembali fungsi '{}'; periksa ekspresi 'kembali'",
                 nama
@@ -705,7 +706,10 @@ fn analisis_blok(
                     hasil.catat(tipe, nama_fungsi)?;
                 }
             }
-            Pernyataan::Kembali(None) => hasil.catat(Tipe::Bilangan, nama_fungsi)?,
+            // `kembali` tanpa nilai tidak membawa tipe apa pun. Fungsi dengan
+            // anotasi `kosong` boleh memakainya; fungsi bertipe lain tetap
+            // diperiksa di backend.
+            Pernyataan::Kembali(None) => hasil.ada_kembali = true,
             _ => {}
         }
     }
@@ -999,10 +1003,9 @@ fn tipe_ekspresi(
             "berkas_baca" => Some(Tipe::Teks),
             "berkas_tulis" | "berkas_tambah" | "berkas_ada" => Some(Tipe::Logika),
             "alok" | "mmap" => Some(Tipe::Penunjuk(Box::new(Tipe::U8))),
-            "argumen_mentah" => Some(Tipe::Penunjuk(Box::new(Tipe::U8))),
-            "syscall" | "baca" | "tulis" | "buka" | "tutup" | "chmod" | "jumlah_argumen" => {
-                Some(Tipe::Bilangan)
-            }
+            "argumen_mentah" | "ke_penunjuk" => Some(Tipe::Penunjuk(Box::new(Tipe::U8))),
+            "syscall" | "baca" | "tulis" | "buka" | "tutup" | "chmod" | "jumlah_argumen"
+            | "ke_bilangan" => Some(Tipe::Bilangan),
             _ => kembali.get(nama).cloned().flatten(),
         },
         Ekspresi::Kondisional {

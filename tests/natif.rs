@@ -996,3 +996,29 @@ fn biner_natif_membaca_argumen_dan_chmod() {
         & 0o777;
     assert_eq!(mode, 0o755);
 }
+
+#[test]
+fn biner_natif_mendukung_kembali_kosong_dan_kontrol_perulangan() {
+    let sumber = "\
+struct P { x: i64 y: i64 }\n\
+fungsi isi(p: *P) -> kosong {\n\
+    p.x = 1\n\
+    kembali\n\
+}\n\
+fungsi utama() -> i64 {\n\
+    variabel p: *P = mmap(0, 16, 3, 34, -1, 0)\n\
+    isi(p)\n\
+    variabel i: i64 = 0\n\
+    variabel total: i64 = 0\n\
+    selama i < 10 {\n\
+        i = i + 1\n\
+        jika i == 3 { lanjut }\n\
+        jika i == 7 { hentikan }\n\
+        total = total + i\n\
+    }\n\
+    kembali total + p.x\n\
+}\n";
+
+    let hasil = jalankan_natif("f3-kosong-perulangan", sumber);
+    assert_eq!(hasil.status.code(), Some(19));
+}

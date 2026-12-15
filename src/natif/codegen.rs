@@ -951,13 +951,15 @@ impl Penghasil {
                         }
                     }
                     None => {
-                        if konteks.tipe_kembali != Tipe::Bilangan {
+                        if !matches!(konteks.tipe_kembali, Tipe::Bilangan | Tipe::Kosong) {
                             return Err(galat(format!(
                                 "fungsi bertipe {} harus mengembalikan nilai",
                                 konteks.tipe_kembali.nama()
                             )));
                         }
-                        let _ = writeln!(keluaran, "  mov $0, %rax");
+                        if konteks.tipe_kembali == Tipe::Bilangan {
+                            let _ = writeln!(keluaran, "  mov $0, %rax");
+                        }
                     }
                 }
                 let _ = writeln!(keluaran, "  jmp {}", konteks.label_kembali);
@@ -1834,6 +1836,37 @@ impl Penghasil {
                 return Err(galat("'jumlah_argumen' tidak menerima argumen"));
             }
             let _ = writeln!(keluaran, "  mov __svara_argc(%rip), %rax");
+            return Ok(Tipe::Bilangan);
+        }
+
+        if nama == "ke_penunjuk" {
+            if argumen.len() != 1 {
+                return Err(galat("'ke_penunjuk' membutuhkan 1 argumen"));
+            }
+            let tipe = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            if !matches!(tipe, Tipe::Bilangan | Tipe::Penunjuk(_)) {
+                return Err(galat(format!(
+                    "'ke_penunjuk' membutuhkan bilangan atau pointer, ditemukan {}",
+                    tipe.nama()
+                )));
+            }
+            return Ok(Tipe::Penunjuk(Box::new(Tipe::U8)));
+        }
+
+        if nama == "ke_bilangan" {
+            if argumen.len() != 1 {
+                return Err(galat("'ke_bilangan' membutuhkan 1 argumen"));
+            }
+            let tipe = self.kompilasi_ekspresi(&argumen[0], konteks, keluaran)?;
+            if !matches!(
+                tipe,
+                Tipe::Bilangan | Tipe::U8 | Tipe::Penunjuk(_) | Tipe::Array(_, _)
+            ) {
+                return Err(galat(format!(
+                    "'ke_bilangan' membutuhkan bilangan atau pointer, ditemukan {}",
+                    tipe.nama()
+                )));
+            }
             return Ok(Tipe::Bilangan);
         }
 
