@@ -125,7 +125,7 @@ struct Konteks {
 # 10-15 tanda kurung/kurawal/siku.
 # 20-29 operator aritmetika dan perbandingan.
 # 30-47 operator bitwise, logika, dan gabungan.
-# 50-66 kata kunci, 67 literal teks.
+# 50-66 kata kunci, 67 literal teks, 68 literal karakter.
 
 fungsi petakan(ukuran: i64) -> *u8 {
     kembali ke_penunjuk(syscall(9, 0, ukuran, 3, 34, -1, 0))
@@ -280,10 +280,80 @@ fungsi lekser(k: *Konteks) -> kosong {
             tambah_token(k, jenis_kata(hash_rentang(k, mulai, i)), mulai, i)
             lanjut
         }
+        jika c == 39 {
+            variabel mulai: i64 = i
+            i = i + 1
+            variabel tertutup: bool = salah
+            selama i < k.panjang_sumber {
+                variabel d: i64 = muat8(k.sumber + i)
+                jika d == 10 { hentikan }
+                jika d == 92 {
+                    i = i + 2
+                    lanjut
+                }
+                jika d == 39 {
+                    tertutup = benar
+                    hentikan
+                }
+                i = i + 1
+            }
+            jika !tertutup atau i == mulai + 1 {
+                k.galat = 56
+                k.galat_pos = mulai
+                kembali
+            }
+            i = i + 1
+            tambah_token(k, 68, mulai, i)
+            lanjut
+        }
         jika angka(c) {
             variabel mulai: i64 = i
-            selama i < k.panjang_sumber dan angka(muat8(k.sumber + i)) {
-                i = i + 1
+            variabel basis2: bool = salah
+            variabel berawalan: bool = salah
+            jika c == 48 dan i + 1 < k.panjang_sumber {
+                variabel pfx: i64 = muat8(k.sumber + i + 1)
+                jika pfx == 120 atau pfx == 88 atau pfx == 98 atau pfx == 66 {
+                    berawalan = benar
+                    jika pfx == 98 atau pfx == 66 { basis2 = benar }
+                    i = i + 2
+                    variabel jum: i64 = 0
+                    selama i < k.panjang_sumber {
+                        variabel d: i64 = muat8(k.sumber + i)
+                        jika d == 95 {
+                            i = i + 1
+                            lanjut
+                        }
+                        jika basis2 {
+                            jika d == 48 atau d == 49 {
+                                jum = jum + 1
+                                i = i + 1
+                                lanjut
+                            }
+                            hentikan
+                        }
+                        jika nilai_digit_hex(d) >= 0 {
+                            jum = jum + 1
+                            i = i + 1
+                            lanjut
+                        }
+                        hentikan
+                    }
+                    jika jum == 0 {
+                        k.galat = 55
+                        k.galat_pos = i
+                        kembali
+                    }
+                }
+            }
+            jika !berawalan {
+                selama i < k.panjang_sumber dan (angka(muat8(k.sumber + i)) atau muat8(k.sumber + i) == 95) {
+                    i = i + 1
+                }
+            }
+            jika i < k.panjang_sumber dan (huruf(muat8(k.sumber + i)) atau angka(muat8(k.sumber + i))) {
+                k.galat = 55
+                k.galat_pos = i
+                kembali
             }
             tambah_token(k, 2, mulai, i)
             lanjut
@@ -472,8 +542,41 @@ fungsi nilai_angka(k: *Konteks, token: i64) -> i64 {
     variabel i: i64 = (k.token + token).mulai
     variabel akhir: i64 = (k.token + token).akhir
     variabel nilai: i64 = 0
+    jika akhir - i >= 2 dan muat8(k.sumber + i) == 48 {
+        variabel pfx: i64 = muat8(k.sumber + i + 1)
+        jika pfx == 120 atau pfx == 88 {
+            i = i + 2
+            selama i < akhir {
+                variabel d: i64 = muat8(k.sumber + i)
+                jika d != 95 {
+                    variabel v: i64 = nilai_digit_hex(d)
+                    jika v < 0 { k.galat = 54
+ kembali 0 }
+                    nilai = nilai * 16 + v
+                }
+                i = i + 1
+            }
+            kembali nilai
+        }
+        jika pfx == 98 atau pfx == 66 {
+            i = i + 2
+            selama i < akhir {
+                variabel d2: i64 = muat8(k.sumber + i)
+                jika d2 != 95 {
+                    jika d2 != 48 dan d2 != 49 { k.galat = 54
+ kembali 0 }
+                    nilai = nilai * 2 + (d2 - 48)
+                }
+                i = i + 1
+            }
+            kembali nilai
+        }
+    }
     selama i < akhir {
-        nilai = nilai * 10 + (muat8(k.sumber + i) - 48)
+        variabel d3: i64 = muat8(k.sumber + i)
+        jika d3 != 95 {
+            nilai = nilai * 10 + (d3 - 48)
+        }
         i = i + 1
     }
     kembali nilai
@@ -883,6 +986,51 @@ fungsi urai_primary(k: *Konteks) -> i64 {
         variabel n: i64 = node_baru(k, 43)
         (k.node + n).a = awal
         (k.node + n).b = k.panjang_teks - awal - 1
+        kembali n
+    }
+    jika intip(k) == 68 {
+        variabel token: i64 = k.pos
+        k.pos = k.pos + 1
+        variabel mulai: i64 = (k.token + token).mulai + 1
+        variabel akhir: i64 = (k.token + token).akhir - 1
+        variabel i: i64 = mulai
+        variabel nilai: i64 = muat8(k.sumber + i)
+        jika nilai == 92 {
+            i = i + 1
+            variabel e: i64 = muat8(k.sumber + i)
+            variabel sah: bool = benar
+            jika e == 110 { nilai = 10 }
+            jika e == 116 { nilai = 9 }
+            jika e == 114 { nilai = 13 }
+            jika e == 48 { nilai = 0 }
+            jika e == 34 { nilai = 34 }
+            jika e == 92 { nilai = 92 }
+            jika e == 39 { nilai = 39 }
+            jika e == 120 {
+                jika i + 2 >= akhir {
+                    sah = salah
+                } selainnya {
+                    variabel h1: i64 = nilai_digit_hex(muat8(k.sumber + i + 1))
+                    variabel h2: i64 = nilai_digit_hex(muat8(k.sumber + i + 2))
+                    jika h1 < 0 atau h2 < 0 {
+                        sah = salah
+                    } selainnya {
+                        nilai = h1 * 16 + h2
+                        i = i + 2
+                    }
+                }
+            }
+            jika e != 110 dan e != 116 dan e != 114 dan e != 48 dan e != 34 dan e != 92 dan e != 39 dan e != 120 { sah = salah }
+            jika !sah { k.galat = 57
+ kembali 0 }
+        }
+        jika nilai > 127 { k.galat = 57
+ kembali 0 }
+        i = i + 1
+        jika i != akhir { k.galat = 57
+ kembali 0 }
+        variabel n: i64 = node_baru(k, 30)
+        (k.node + n).a = nilai
         kembali n
     }
     jika intip(k) == 2 {

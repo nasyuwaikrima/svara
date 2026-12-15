@@ -1,0 +1,11 @@
+fungsi utama() -> i64 {
+    jika 'a' != 97 { kembali 1 }
+    jika '\'' != 39 { kembali 2 }
+    jika '\\' != 92 { kembali 3 }
+    jika '\n' != 10 { kembali 4 }
+    jika 0xFF != 255 { kembali 5 }
+    jika 0X10 != 16 { kembali 6 }
+    jika 0b1111 != 15 { kembali 7 }
+    jika 1_2_3 != 123 { kembali 8 }
+    kembali ('a' + '\n' + '\'' + '\\' + 0x1F + 0X10 + 0b1010 + 1_000_000) % 251
+}
