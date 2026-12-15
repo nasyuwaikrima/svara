@@ -2148,17 +2148,311 @@ fungsi lapor_galat_posisi(k: *Konteks, kode: i64, pos: i64) -> kosong {
     tulis_semuanya(2, msg, pos2)
 }
 
+fungsi isi_penggunaan(b: *u8) -> i64 {
+    # "Penggunaan: svarac <masuk.svr> -o <keluar>\n"
+    *(b + 0) = 80
+    *(b + 1) = 101
+    *(b + 2) = 110
+    *(b + 3) = 103
+    *(b + 4) = 103
+    *(b + 5) = 117
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 97
+    *(b + 9) = 110
+    *(b + 10) = 58
+    *(b + 11) = 32
+    *(b + 12) = 115
+    *(b + 13) = 118
+    *(b + 14) = 97
+    *(b + 15) = 114
+    *(b + 16) = 97
+    *(b + 17) = 99
+    *(b + 18) = 32
+    *(b + 19) = 60
+    *(b + 20) = 109
+    *(b + 21) = 97
+    *(b + 22) = 115
+    *(b + 23) = 117
+    *(b + 24) = 107
+    *(b + 25) = 46
+    *(b + 26) = 115
+    *(b + 27) = 118
+    *(b + 28) = 114
+    *(b + 29) = 62
+    *(b + 30) = 32
+    *(b + 31) = 45
+    *(b + 32) = 111
+    *(b + 33) = 32
+    *(b + 34) = 60
+    *(b + 35) = 107
+    *(b + 36) = 101
+    *(b + 37) = 108
+    *(b + 38) = 117
+    *(b + 39) = 97
+    *(b + 40) = 114
+    *(b + 41) = 62
+    *(b + 42) = 10
+    *(b + 43) = 0
+    kembali 43
+}
+
+fungsi isi_bantuan(b: *u8) -> i64 {
+    # "--help"
+    *(b + 0) = 45
+    *(b + 1) = 45
+    *(b + 2) = 104
+    *(b + 3) = 101
+    *(b + 4) = 108
+    *(b + 5) = 112
+    *(b + 6) = 0
+    kembali 6
+}
+
+fungsi isi_tanda_h(b: *u8) -> i64 {
+    # "-h"
+    *(b + 0) = 45
+    *(b + 1) = 104
+    *(b + 2) = 0
+    kembali 2
+}
+
+fungsi isi_tanda_o(b: *u8) -> i64 {
+    # "-o"
+    *(b + 0) = 45
+    *(b + 1) = 111
+    *(b + 2) = 0
+    kembali 2
+}
+
+fungsi isi_flag_versi(b: *u8) -> i64 {
+    # "--version"
+    *(b + 0) = 45
+    *(b + 1) = 45
+    *(b + 2) = 118
+    *(b + 3) = 101
+    *(b + 4) = 114
+    *(b + 5) = 115
+    *(b + 6) = 105
+    *(b + 7) = 111
+    *(b + 8) = 110
+    *(b + 9) = 0
+    kembali 9
+}
+
+fungsi isi_versi_teks(b: *u8) -> i64 {
+    # "svarac 0.7.0\n"
+    *(b + 0) = 115
+    *(b + 1) = 118
+    *(b + 2) = 97
+    *(b + 3) = 114
+    *(b + 4) = 97
+    *(b + 5) = 99
+    *(b + 6) = 32
+    *(b + 7) = 48
+    *(b + 8) = 46
+    *(b + 9) = 55
+    *(b + 10) = 46
+    *(b + 11) = 48
+    *(b + 12) = 10
+    *(b + 13) = 0
+    kembali 13
+}
+
+fungsi isi_galat_buka(b: *u8) -> i64 {
+    # "GAGAL: berkas masuk tidak bisa dibuka.\n"
+    *(b + 0) = 71
+    *(b + 1) = 65
+    *(b + 2) = 71
+    *(b + 3) = 65
+    *(b + 4) = 76
+    *(b + 5) = 58
+    *(b + 6) = 32
+    *(b + 7) = 98
+    *(b + 8) = 101
+    *(b + 9) = 114
+    *(b + 10) = 107
+    *(b + 11) = 97
+    *(b + 12) = 115
+    *(b + 13) = 32
+    *(b + 14) = 109
+    *(b + 15) = 97
+    *(b + 16) = 115
+    *(b + 17) = 117
+    *(b + 18) = 107
+    *(b + 19) = 32
+    *(b + 20) = 116
+    *(b + 21) = 105
+    *(b + 22) = 100
+    *(b + 23) = 97
+    *(b + 24) = 107
+    *(b + 25) = 32
+    *(b + 26) = 98
+    *(b + 27) = 105
+    *(b + 28) = 115
+    *(b + 29) = 97
+    *(b + 30) = 32
+    *(b + 31) = 100
+    *(b + 32) = 105
+    *(b + 33) = 98
+    *(b + 34) = 117
+    *(b + 35) = 107
+    *(b + 36) = 97
+    *(b + 37) = 46
+    *(b + 38) = 10
+    *(b + 39) = 0
+    kembali 39
+}
+
+fungsi isi_galat_kosong(b: *u8) -> i64 {
+    # "GAGAL: berkas masuk kosong.\n"
+    *(b + 0) = 71
+    *(b + 1) = 65
+    *(b + 2) = 71
+    *(b + 3) = 65
+    *(b + 4) = 76
+    *(b + 5) = 58
+    *(b + 6) = 32
+    *(b + 7) = 98
+    *(b + 8) = 101
+    *(b + 9) = 114
+    *(b + 10) = 107
+    *(b + 11) = 97
+    *(b + 12) = 115
+    *(b + 13) = 32
+    *(b + 14) = 109
+    *(b + 15) = 97
+    *(b + 16) = 115
+    *(b + 17) = 117
+    *(b + 18) = 107
+    *(b + 19) = 32
+    *(b + 20) = 107
+    *(b + 21) = 111
+    *(b + 22) = 115
+    *(b + 23) = 111
+    *(b + 24) = 110
+    *(b + 25) = 103
+    *(b + 26) = 46
+    *(b + 27) = 10
+    *(b + 28) = 0
+    kembali 28
+}
+
+fungsi isi_galat_besar(b: *u8) -> i64 {
+    # "GAGAL: berkas masuk terlalu besar.\n"
+    *(b + 0) = 71
+    *(b + 1) = 65
+    *(b + 2) = 71
+    *(b + 3) = 65
+    *(b + 4) = 76
+    *(b + 5) = 58
+    *(b + 6) = 32
+    *(b + 7) = 98
+    *(b + 8) = 101
+    *(b + 9) = 114
+    *(b + 10) = 107
+    *(b + 11) = 97
+    *(b + 12) = 115
+    *(b + 13) = 32
+    *(b + 14) = 109
+    *(b + 15) = 97
+    *(b + 16) = 115
+    *(b + 17) = 117
+    *(b + 18) = 107
+    *(b + 19) = 32
+    *(b + 20) = 116
+    *(b + 21) = 101
+    *(b + 22) = 114
+    *(b + 23) = 108
+    *(b + 24) = 97
+    *(b + 25) = 108
+    *(b + 26) = 117
+    *(b + 27) = 32
+    *(b + 28) = 98
+    *(b + 29) = 101
+    *(b + 30) = 115
+    *(b + 31) = 97
+    *(b + 32) = 114
+    *(b + 33) = 46
+    *(b + 34) = 10
+    *(b + 35) = 0
+    kembali 35
+}
+
+fungsi cetak_penggunaan(fd: i64) -> kosong {
+    variabel msg: *u8 = petakan(128)
+    variabel pj: i64 = isi_penggunaan(msg)
+    tulis_semuanya(fd, msg, pj)
+}
+
 fungsi utama() -> i64 {
-    jika jumlah_argumen() < 4 { kembali 2 }
+    variabel argc: i64 = jumlah_argumen()
+    jika argc == 2 {
+        variabel a1: *u8 = argumen_mentah(1)
+        variabel tmp: *u8 = petakan(32)
+        isi_bantuan(tmp)
+        jika sama_teks(a1, tmp) {
+            cetak_penggunaan(1)
+            kembali 0
+        }
+        isi_tanda_h(tmp)
+        jika sama_teks(a1, tmp) {
+            cetak_penggunaan(1)
+            kembali 0
+        }
+        isi_flag_versi(tmp)
+        jika sama_teks(a1, tmp) {
+            variabel pjv: i64 = isi_versi_teks(tmp)
+            tulis_semuanya(1, tmp, pjv)
+            kembali 0
+        }
+    }
+    jika argc != 4 {
+        cetak_penggunaan(2)
+        kembali 2
+    }
     variabel masuk: *u8 = argumen_mentah(1)
     variabel keluar: *u8 = argumen_mentah(3)
+    variabel flag: *u8 = argumen_mentah(2)
+    variabel tandao: *u8 = petakan(16)
+    isi_tanda_o(tandao)
+    jika !sama_teks(flag, tandao) {
+        cetak_penggunaan(2)
+        kembali 2
+    }
     variabel fd: i64 = syscall(2, masuk, 0, 0, 0, 0, 0)
-    jika fd < 0 { kembali 3 }
+    jika fd < 0 {
+        variabel mg: *u8 = petakan(128)
+        variabel pg: i64 = isi_galat_buka(mg)
+        tulis_semuanya(2, mg, pg)
+        kembali 3
+    }
     variabel ukuran: i64 = 1048576
     variabel sumber: *u8 = petakan(ukuran)
-    variabel panjang: i64 = syscall(0, fd, sumber, ukuran, 0, 0, 0)
+    variabel panjang: i64 = 0
+    selama panjang < ukuran {
+        variabel n: i64 = syscall(0, fd, sumber + panjang, ukuran - panjang, 0, 0, 0)
+        jika n <= 0 { hentikan }
+        panjang = panjang + n
+    }
+    jika panjang >= ukuran {
+        variabel sisa: *u8 = petakan(16)
+        variabel lebih: i64 = syscall(0, fd, sisa, 1, 0, 0, 0)
+        jika lebih > 0 {
+            syscall(3, fd, 0, 0, 0, 0, 0)
+            variabel mb: *u8 = petakan(128)
+            variabel pb: i64 = isi_galat_besar(mb)
+            tulis_semuanya(2, mb, pb)
+            kembali 4
+        }
+    }
     syscall(3, fd, 0, 0, 0, 0, 0)
-    jika panjang <= 0 { kembali 4 }
+    jika panjang <= 0 {
+        variabel mk: *u8 = petakan(128)
+        variabel pk: i64 = isi_galat_kosong(mk)
+        tulis_semuanya(2, mk, pk)
+        kembali 4
+    }
     variabel k: *Konteks = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
     k.sumber = sumber
     k.panjang_sumber = panjang
