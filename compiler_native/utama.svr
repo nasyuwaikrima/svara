@@ -7,7 +7,8 @@
 # Pemakaian:
 #   svarac <masuk.svr> -o <keluar>
 #
-# Tidak ada string literal dan tidak ada runtime Rust di dalam biner hasil.
+# Literal teks adalah *u8 terminasi-nol di kolam data biner hasil.
+# Tidak ada runtime Rust di dalam biner hasil.
 
 struct Token {
     jenis: i64
@@ -107,6 +108,10 @@ struct Konteks {
     slot: i64
     galat: i64
     galat_pos: i64
+    teks: *u8
+    panjang_teks: i64
+    relok_teks: *Relok
+    jumlah_relok_teks: i64
     perulangan_mulai: *i64
     perulangan_awal_break: *i64
     jumlah_perulangan: i64
@@ -120,7 +125,7 @@ struct Konteks {
 # 10-15 tanda kurung/kurawal/siku.
 # 20-29 operator aritmetika dan perbandingan.
 # 30-47 operator bitwise, logika, dan gabungan.
-# 50-66 kata kunci.
+# 50-66 kata kunci, 67 literal teks.
 
 fungsi petakan(ukuran: i64) -> *u8 {
     kembali ke_penunjuk(syscall(9, 0, ukuran, 3, 34, -1, 0))
@@ -239,6 +244,32 @@ fungsi lekser(k: *Konteks) -> kosong {
                 }
                 i = i + 1
             }
+            lanjut
+        }
+        jika c == 34 {
+            variabel mulai: i64 = i
+            i = i + 1
+            variabel tertutup: bool = salah
+            selama i < k.panjang_sumber {
+                variabel d: i64 = muat8(k.sumber + i)
+                jika d == 10 { hentikan }
+                jika d == 92 {
+                    i = i + 2
+                    lanjut
+                }
+                jika d == 34 {
+                    tertutup = benar
+                    hentikan
+                }
+                i = i + 1
+            }
+            jika !tertutup {
+                k.galat = 52
+                k.galat_pos = mulai
+                kembali
+            }
+            i = i + 1
+            tambah_token(k, 67, mulai, i)
             lanjut
         }
         jika huruf(c) {
@@ -796,7 +827,64 @@ fungsi urai_postfix(k: *Konteks) -> i64 {
     kembali n
 }
 
+fungsi nilai_digit_hex(c: i64) -> i64 {
+    jika c >= 48 dan c <= 57 { kembali c - 48 }
+    jika c >= 97 dan c <= 102 { kembali c - 87 }
+    jika c >= 65 dan c <= 70 { kembali c - 55 }
+    kembali -1
+}
+
 fungsi urai_primary(k: *Konteks) -> i64 {
+    jika intip(k) == 67 {
+        variabel token: i64 = k.pos
+        k.pos = k.pos + 1
+        variabel mulai: i64 = (k.token + token).mulai + 1
+        variabel akhir: i64 = (k.token + token).akhir - 1
+        variabel awal: i64 = k.panjang_teks
+        variabel i: i64 = mulai
+        selama i < akhir {
+            variabel d: i64 = muat8(k.sumber + i)
+            variabel nilai: i64 = d
+            jika d == 92 {
+                i = i + 1
+                variabel e: i64 = muat8(k.sumber + i)
+                variabel sah: bool = benar
+                jika e == 110 { nilai = 10 }
+                jika e == 116 { nilai = 9 }
+                jika e == 114 { nilai = 13 }
+                jika e == 48 { nilai = 0 }
+                jika e == 34 { nilai = 34 }
+                jika e == 92 { nilai = 92 }
+                jika e == 39 { nilai = 39 }
+                jika e == 120 {
+                    jika i + 2 >= akhir {
+                        sah = salah
+                    } selainnya {
+                        variabel h1: i64 = nilai_digit_hex(muat8(k.sumber + i + 1))
+                        variabel h2: i64 = nilai_digit_hex(muat8(k.sumber + i + 2))
+                        jika h1 < 0 atau h2 < 0 {
+                            sah = salah
+                        } selainnya {
+                            nilai = h1 * 16 + h2
+                            i = i + 2
+                        }
+                    }
+                }
+                jika e != 110 dan e != 116 dan e != 114 dan e != 48 dan e != 34 dan e != 92 dan e != 39 dan e != 120 { sah = salah }
+                jika !sah { k.galat = 53
+ kembali 0 }
+            }
+            *(k.teks + k.panjang_teks) = nilai
+            k.panjang_teks = k.panjang_teks + 1
+            i = i + 1
+        }
+        *(k.teks + k.panjang_teks) = 0
+        k.panjang_teks = k.panjang_teks + 1
+        variabel n: i64 = node_baru(k, 43)
+        (k.node + n).a = awal
+        (k.node + n).b = k.panjang_teks - awal - 1
+        kembali n
+    }
     jika intip(k) == 2 {
         variabel token: i64 = k.pos
         k.pos = k.pos + 1
@@ -948,8 +1036,10 @@ fungsi urai_blok(k: *Konteks) -> i64 {
         ekor = sel
         akhir_pernyataan(k)
     }
-    jika !terima(k, 13) { k.galat = 42
- kembali 0 }
+    jika !terima(k, 13) {
+        jika k.galat == 0 { k.galat = 42 }
+        kembali 0
+    }
     variabel blok: i64 = node_baru(k, 11)
     (k.node + blok).a = kepala
     kembali blok
@@ -1082,6 +1172,7 @@ fungsi tipe_sama(a: *Tipe, b: *Tipe) -> bool {
 fungsi tipe_ekspresi(k: *Konteks, n: i64) -> *Tipe {
     variabel jenis: i64 = (k.node + n).jenis
     jika jenis == 30 { kembali tipe_i64(k) }
+    jika jenis == 43 { kembali tipe_penunjuk(k, tipe_u8(k)) }
     jika jenis == 41 { kembali tipe_bool(k) }
     jika jenis == 42 { kembali tipe_kosong(k) }
     jika jenis == 31 {
@@ -1437,6 +1528,17 @@ fungsi kompilasi_alamat(k: *Konteks, n: i64) -> *Tipe {
 
 fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
     variabel jenis: i64 = (k.node + n).jenis
+    jika jenis == 43 {
+        emit8(k, 72)
+        emit8(k, 141)
+        emit8(k, 5)
+        variabel pos: i64 = k.panjang_kode
+        emit32(k, 0)
+        (k.relok_teks + k.jumlah_relok_teks).posisi = pos
+        (k.relok_teks + k.jumlah_relok_teks).target = (k.node + n).a
+        k.jumlah_relok_teks = k.jumlah_relok_teks + 1
+        kembali tipe_penunjuk(k, tipe_u8(k))
+    }
     jika jenis == 30 {
         mov_rax_imm(k, (k.node + n).a)
         kembali tipe_i64(k)
@@ -1739,7 +1841,7 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
     jika jenis == 3 atau jenis == 4 {
         variabel t: *Tipe = ke_penunjuk((k.node + n).c)
         variabel nilai: i64 = (k.node + n).d
-        jika t.tag == 0 { t = tipe_ekspresi(k, nilai) }
+        jika (k.node + n).c == 0 { t = tipe_ekspresi(k, nilai) }
         kompilasi_ekspresi(k, nilai, t)
         jika k.slot >= 512 { k.galat = 87
  kembali }
@@ -1956,11 +2058,16 @@ fungsi tulis64(buf: *u8, posisi: i64, nilai: i64) -> kosong {
 
 fungsi tulis_elf(k: *Konteks, keluar: *u8) -> i64 {
     variabel kode_padat: i64 = (k.panjang_kode + 7) & 4294967288
-    variabel total: i64 = 128 + kode_padat + 16
+    variabel total: i64 = 128 + kode_padat + 16 + k.panjang_teks
     variabel berkas: *u8 = petakan(total)
     variabel i: i64 = 0
     selama i < k.panjang_kode {
         *(berkas + 128 + i) = *(k.kode + i)
+        i = i + 1
+    }
+    i = 0
+    selama i < k.panjang_teks {
+        *(berkas + 128 + kode_padat + 16 + i) = *(k.teks + i)
         i = i + 1
     }
     tulis8(berkas, 0, 127)
@@ -2477,6 +2584,10 @@ fungsi utama() -> i64 {
     k.slot = 0
     k.galat = 0
     k.galat_pos = 0
+    k.teks = petakan(panjang + 4096)
+    k.panjang_teks = 0
+    k.relok_teks = ke_penunjuk(syscall(9, 0, panjang * 16 + 4096, 3, 34, -1, 0))
+    k.jumlah_relok_teks = 0
     k.perulangan_mulai = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
     k.perulangan_awal_break = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
     k.jumlah_perulangan = 0
@@ -2561,6 +2672,12 @@ fungsi utama() -> i64 {
         jika r.target < 1000 {
             patch32(k, r.posisi, kode_padat + r.target * 8 - (r.posisi + 4))
         }
+        i = i + 1
+    }
+    i = 0
+    selama i < k.jumlah_relok_teks {
+        variabel rt: *Relok = k.relok_teks + i
+        patch32(k, rt.posisi, kode_padat + 16 + rt.target - (rt.posisi + 4))
         i = i + 1
     }
     kembali tulis_elf(k, keluar)

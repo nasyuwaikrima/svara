@@ -1371,6 +1371,24 @@ fungsi isi_nama_compound(b: *u8) -> i64 {
     kembali 8
 }
 
+fungsi isi_nama_teks(b: *u8) -> i64 {
+    # "teks_literal"
+    *(b + 0) = 116
+    *(b + 1) = 101
+    *(b + 2) = 107
+    *(b + 3) = 115
+    *(b + 4) = 95
+    *(b + 5) = 108
+    *(b + 6) = 105
+    *(b + 7) = 116
+    *(b + 8) = 101
+    *(b + 9) = 114
+    *(b + 10) = 97
+    *(b + 11) = 108
+    *(b + 12) = 0
+    kembali 12
+}
+
 fungsi isi_nama_indeks(b: *u8) -> i64 {
     # "indeks_penunjuk"
     *(b + 0) = 105
@@ -1532,6 +1550,8 @@ fungsi uji() -> i64 {
     jika uji_satu(nb, pn, 41) != 0 { gagal = gagal + 1 }
     pn = isi_nama_indeks(nb)
     jika uji_satu(nb, pn, 121) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_teks(nb)
+    jika uji_satu(nb, pn, 143) != 0 { gagal = gagal + 1 }
     variabel msg: *u8 = petakan(256)
     variabel pos: i64 = isi_pesan_uji_awal(msg)
     pos = tambah_angka(msg, pos, gagal)
