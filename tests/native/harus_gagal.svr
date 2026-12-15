@@ -1,0 +1,3 @@
+fungsi utama() -> i64 {
+    kembali fungsi_tidak_ada(41) + 1
+}

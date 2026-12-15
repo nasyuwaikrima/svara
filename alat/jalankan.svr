@@ -1470,6 +1470,23 @@ fungsi isi_nama_array(b: *u8) -> i64 {
     kembali 13
 }
 
+fungsi isi_nama_harus_gagal(b: *u8) -> i64 {
+    # "harus_gagal"
+    *(b + 0) = 104
+    *(b + 1) = 97
+    *(b + 2) = 114
+    *(b + 3) = 117
+    *(b + 4) = 115
+    *(b + 5) = 95
+    *(b + 6) = 103
+    *(b + 7) = 97
+    *(b + 8) = 103
+    *(b + 9) = 97
+    *(b + 10) = 108
+    *(b + 11) = 0
+    kembali 11
+}
+
 fungsi isi_nama_indeks(b: *u8) -> i64 {
     # "indeks_penunjuk"
     *(b + 0) = 105
@@ -1591,6 +1608,48 @@ fungsi uji_satu(nama: *u8, pn: i64, harap: i64) -> i64 {
     kembali 0
 }
 
+# Uji negatif: kompilasi harus gagal pada gen2 dan gen3 (kode bukan 0).
+fungsi uji_gagal_satu(nama: *u8, pn: i64) -> i64 {
+    variabel src: *u8 = petakan(512)
+    variabel out: *u8 = petakan(512)
+    variabel pos: i64 = isi_awalan_sumber(src)
+    pos = salin(src, pos, nama, pn)
+    variabel ujung: *u8 = petakan(16)
+    isi_akhiran_sumber(ujung)
+    pos = salin(src, pos, ujung, 4)
+    *(src + pos) = 0
+    variabel aw: *u8 = petakan(32)
+    isi_awalan_keluaran(aw)
+    pos = salin(out, 0, aw, 17)
+    pos = salin(out, pos, nama, pn)
+    variabel ak: *u8 = petakan(16)
+    isi_akhiran_gen2(ak)
+    pos = salin(out, pos, ak, 5)
+    *(out + pos) = 0
+    variabel g2: *u8 = petakan(64)
+    isi_jalur_gen2(g2)
+    variabel g3: *u8 = petakan(64)
+    isi_jalur_gen3(g3)
+    variabel dasho: *u8 = petakan(8)
+    isi_tanda_o(dasho)
+    variabel arrb: *u8 = petakan(128)
+    variabel arr: *i64 = ke_penunjuk(arrb)
+    argv4(arr, g2, src, dasho, out)
+    variabel r: i64 = exec_tunggu(g2, arr)
+    jika r == 0 {
+        lapor_gagal(nama, pn, 41)
+        kembali 41
+    }
+    argv4(arr, g3, src, dasho, out)
+    r = exec_tunggu(g3, arr)
+    jika r == 0 {
+        lapor_gagal(nama, pn, 42)
+        kembali 42
+    }
+    lapor_ok(nama, pn, r)
+    kembali 0
+}
+
 fungsi siap_gen() -> bool {
     variabel g2: *u8 = petakan(64)
     isi_jalur_gen2(g2)
@@ -1645,6 +1704,8 @@ fungsi uji() -> i64 {
     jika uji_satu(nb, pn, 0) != 0 { gagal = gagal + 1 }
     pn = isi_nama_array(nb)
     jika uji_satu(nb, pn, 83) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_harus_gagal(nb)
+    jika uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
     variabel msg: *u8 = petakan(256)
     variabel pos: i64 = isi_pesan_uji_awal(msg)
     pos = tambah_angka(msg, pos, gagal)
