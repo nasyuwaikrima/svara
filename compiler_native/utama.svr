@@ -114,9 +114,12 @@ struct Konteks {
     jumlah_relok_teks: i64
     perulangan_mulai: *i64
     perulangan_awal_break: *i64
+    perulangan_awal_lanjut: *i64
     jumlah_perulangan: i64
     break_pos: *i64
     jumlah_break: i64
+    lanjut_pos: *i64
+    jumlah_lanjut: i64
 }
 
 # Jenis token.
@@ -1147,6 +1150,18 @@ fungsi urai_pernyataan(k: *Konteks) -> i64 {
         (k.node + n).a = 0
         (k.node + n).b = 0
         (k.node + n).c = 0
+        lewati_baris(k)
+        jika intip(k) != 4 { (k.node + n).a = urai_pernyataan(k) }
+        jika !terima(k, 4) { k.galat = 44
+ kembali 0 }
+        lewati_baris(k)
+        jika intip(k) != 4 { (k.node + n).b = urai_ekspresi(k) }
+        lewati_baris(k)
+        jika !terima(k, 4) { k.galat = 44
+ kembali 0 }
+        lewati_baris(k)
+        jika intip(k) != 12 { (k.node + n).c = urai_pernyataan(k) }
+        lewati_baris(k)
         (k.node + n).d = urai_blok(k)
         kembali n
     }
@@ -2084,6 +2099,7 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
         variabel d: i64 = k.jumlah_perulangan
         *(k.perulangan_mulai + d) = l_mulai
         *(k.perulangan_awal_break + d) = k.jumlah_break
+        *(k.perulangan_awal_lanjut + d) = k.jumlah_lanjut
         k.jumlah_perulangan = d + 1
         kompilasi_ekspresi(k, (k.node + n).a, tipe_bool(k))
         test_rax(k)
@@ -2098,12 +2114,54 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
             patch_lompat(k, *(k.break_pos + b), k.panjang_kode)
             b = b + 1
         }
+        variabel awal_lanjut: i64 = *(k.perulangan_awal_lanjut + d)
+        variabel bl: i64 = awal_lanjut
+        selama bl < k.jumlah_lanjut {
+            patch_lompat(k, *(k.lanjut_pos + bl), l_mulai)
+            bl = bl + 1
+        }
         k.jumlah_break = awal_break
+        k.jumlah_lanjut = awal_lanjut
         k.jumlah_perulangan = d
         kembali
     }
     jika jenis == 8 {
+        variabel simpan_simbol: i64 = k.jumlah_simbol
+        jika (k.node + n).a != 0 { kompilasi_pernyataan(k, (k.node + n).a) }
+        variabel l_mulai: i64 = k.panjang_kode
+        variabel d: i64 = k.jumlah_perulangan
+        *(k.perulangan_mulai + d) = l_mulai
+        *(k.perulangan_awal_break + d) = k.jumlah_break
+        *(k.perulangan_awal_lanjut + d) = k.jumlah_lanjut
+        k.jumlah_perulangan = d + 1
+        variabel l_keluar: i64 = 0
+        jika (k.node + n).b != 0 {
+            kompilasi_ekspresi(k, (k.node + n).b, tipe_bool(k))
+            test_rax(k)
+            l_keluar = jcc_placeholder(k, 4)
+        }
         kompilasi_blok(k, (k.node + n).d)
+        variabel l_lanjut: i64 = k.panjang_kode
+        jika (k.node + n).c != 0 { kompilasi_pernyataan(k, (k.node + n).c) }
+        variabel l_ulang: i64 = jmp_placeholder(k)
+        patch_lompat(k, l_ulang, l_mulai)
+        jika (k.node + n).b != 0 { patch_lompat(k, l_keluar, k.panjang_kode) }
+        variabel awal_break: i64 = *(k.perulangan_awal_break + d)
+        variabel bb: i64 = awal_break
+        selama bb < k.jumlah_break {
+            patch_lompat(k, *(k.break_pos + bb), k.panjang_kode)
+            bb = bb + 1
+        }
+        variabel awal_lanjut: i64 = *(k.perulangan_awal_lanjut + d)
+        variabel bl: i64 = awal_lanjut
+        selama bl < k.jumlah_lanjut {
+            patch_lompat(k, *(k.lanjut_pos + bl), l_lanjut)
+            bl = bl + 1
+        }
+        k.jumlah_break = awal_break
+        k.jumlah_lanjut = awal_lanjut
+        k.jumlah_perulangan = d
+        k.jumlah_simbol = simpan_simbol
         kembali
     }
     jika jenis == 9 {
@@ -2142,7 +2200,8 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
         jika k.jumlah_perulangan == 0 { k.galat = 80
  kembali }
         variabel pos: i64 = jmp_placeholder(k)
-        patch_lompat(k, pos, *(k.perulangan_mulai + k.jumlah_perulangan - 1))
+        *(k.lanjut_pos + k.jumlah_lanjut) = pos
+        k.jumlah_lanjut = k.jumlah_lanjut + 1
         kembali
     }
     k.galat = 78
@@ -2738,9 +2797,12 @@ fungsi utama() -> i64 {
     k.jumlah_relok_teks = 0
     k.perulangan_mulai = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
     k.perulangan_awal_break = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
+    k.perulangan_awal_lanjut = ke_penunjuk(syscall(9, 0, 512, 3, 34, -1, 0))
     k.jumlah_perulangan = 0
     k.break_pos = ke_penunjuk(syscall(9, 0, panjang * 8 + 65536, 3, 34, -1, 0))
     k.jumlah_break = 0
+    k.lanjut_pos = ke_penunjuk(syscall(9, 0, panjang * 8 + 65536, 3, 34, -1, 0))
+    k.jumlah_lanjut = 0
     lekser(k)
     jika k.galat != 0 {
         lapor_galat_posisi(k, k.galat, k.galat_pos)
