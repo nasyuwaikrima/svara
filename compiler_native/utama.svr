@@ -1353,6 +1353,11 @@ fungsi tipe_ekspresi(k: *Konteks, n: i64) -> *Tipe {
         jika h == 780763580 atau h == 3709988574 atau h == 4057121178 {
             kembali tipe_i64(k)
         }
+        jika h == 1639197460 atau h == 3925423390 atau h == 1161258208 atau h == 1205154399 {
+            kembali tipe_i64(k)
+        }
+        jika h == 2444860497 { kembali tipe_kosong(k) }
+        jika h == 776417966 { kembali tipe_penunjuk(k, tipe_u8(k)) }
         variabel f: i64 = cari_fungsi(k, nama, panjang)
         jika f >= 0 { kembali (k.daftar_fungsi + f).hasil }
         kembali tipe_i64(k)
@@ -1689,6 +1694,30 @@ fungsi kompilasi_alamat(k: *Konteks, n: i64) -> *Tipe {
     kembali tipe_i64(k)
 }
 
+fungsi kompilasi_syscall3(k: *Konteks, args: i64, nomor: i64) -> kosong {
+    variabel jum: i64 = 0
+    variabel q: i64 = args
+    selama q != 0 {
+        jum = jum + 1
+        q = (k.node + q).b
+    }
+    jika jum != 3 {
+        k.galat = 88
+        kembali
+    }
+    q = args
+    selama q != 0 {
+        kompilasi_ekspresi(k, (k.node + q).a, ke_penunjuk(0))
+        push_rax(k)
+        q = (k.node + q).b
+    }
+    pop_rdx(k)
+    pop_rsi(k)
+    pop_rdi(k)
+    mov_rax_imm(k, nomor)
+    syscall_instr(k)
+}
+
 fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
     variabel jenis: i64 = (k.node + n).jenis
     jika jenis == 43 {
@@ -1978,6 +2007,66 @@ fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
             pop_rax(k)
             syscall_instr(k)
             kembali tipe_i64(k)
+        }
+        jika h == 3925423390 {
+            kompilasi_syscall3(k, args, 1)
+            kembali tipe_i64(k)
+        }
+        jika h == 1639197460 {
+            kompilasi_syscall3(k, args, 0)
+            kembali tipe_i64(k)
+        }
+        jika h == 1161258208 {
+            kompilasi_syscall3(k, args, 2)
+            kembali tipe_i64(k)
+        }
+        jika h == 1205154399 {
+            jika args == 0 { k.galat = 88
+ kembali tipe_i64(k) }
+            kompilasi_ekspresi(k, arg0, ke_penunjuk(0))
+            emit8(k, 72)
+            emit8(k, 137)
+            emit8(k, 199)
+            mov_rax_imm(k, 3)
+            syscall_instr(k)
+            kembali tipe_i64(k)
+        }
+        jika h == 2444860497 {
+            jika args == 0 { k.galat = 88
+ kembali tipe_kosong(k) }
+            kompilasi_ekspresi(k, arg0, ke_penunjuk(0))
+            emit8(k, 72)
+            emit8(k, 137)
+            emit8(k, 199)
+            mov_rax_imm(k, 60)
+            syscall_instr(k)
+            kembali tipe_kosong(k)
+        }
+        jika h == 776417966 {
+            jika args == 0 { k.galat = 88
+ kembali tipe_penunjuk(k, tipe_u8(k)) }
+            kompilasi_ekspresi(k, arg0, tipe_i64(k))
+            emit8(k, 72)
+            emit8(k, 137)
+            emit8(k, 198)
+            emit8(k, 49)
+            emit8(k, 255)
+            emit8(k, 186)
+            emit32(k, 3)
+            emit8(k, 73)
+            emit8(k, 199)
+            emit8(k, 194)
+            emit32(k, 34)
+            emit8(k, 73)
+            emit8(k, 199)
+            emit8(k, 192)
+            emit32(k, -1)
+            emit8(k, 69)
+            emit8(k, 49)
+            emit8(k, 201)
+            mov_rax_imm(k, 9)
+            syscall_instr(k)
+            kembali tipe_penunjuk(k, tipe_u8(k))
         }
         variabel f: i64 = cari_fungsi(k, nama, panjang)
         jika f < 0 { k.galat = 76

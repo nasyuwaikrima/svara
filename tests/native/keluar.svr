@@ -1,0 +1,4 @@
+fungsi utama() -> i64 {
+    keluar(7)
+    kembali 99
+}
