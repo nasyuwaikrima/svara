@@ -112,6 +112,16 @@ struct Konteks {
     panjang_teks: i64
     relok_teks: *Relok
     jumlah_relok_teks: i64
+    arena: *u8
+    arena_pos: i64
+    arena_kap: i64
+    cache_i64: *Tipe
+    cache_u8: *Tipe
+    cache_bool: *Tipe
+    cache_kosong: *Tipe
+    cache_penunjuk_elem: *i64
+    cache_penunjuk_tipe: *i64
+    jumlah_cache_penunjuk: i64
     perulangan_mulai: *i64
     perulangan_awal_break: *i64
     perulangan_awal_lanjut: *i64
@@ -593,25 +603,71 @@ fungsi nilai_angka(k: *Konteks, token: i64) -> i64 {
     kembali nilai
 }
 
+# Arena bump untuk objek tipe kompilator: satu mmap per potongan 1 MiB
+# menggantikan satu mmap per tipe. Potongan lama tetap terpetakan.
+fungsi alok_arena(k: *Konteks, ukuran: i64) -> *u8 {
+    variabel perlu: i64 = (ukuran + 7) / 8 * 8
+    jika k.arena_pos + perlu > k.arena_kap {
+        variabel kap_baru: i64 = 1048576
+        jika perlu > kap_baru { kap_baru = perlu }
+        k.arena = petakan(kap_baru)
+        k.arena_pos = 0
+        k.arena_kap = kap_baru
+    }
+    variabel hasil: *u8 = k.arena + k.arena_pos
+    k.arena_pos = k.arena_pos + perlu
+    kembali hasil
+}
+
 fungsi buat_tipe(k: *Konteks, tag: i64, ukuran: i64, elemen: *Tipe, panjang: i64) -> *Tipe {
-    variabel t: *Tipe = ke_penunjuk(syscall(9, 0, 72, 3, 34, -1, 0))
+    variabel t: *Tipe = ke_penunjuk(alok_arena(k, 72))
     t.tag = tag
     t.ukuran = ukuran
     t.elemen = elemen
     t.panjang = panjang
     t.nama = 0
     t.panjang_nama = 0
-    t.bidang = ke_penunjuk(syscall(9, 0, 2048, 3, 34, -1, 0))
+    t.bidang = ke_penunjuk(0)
+    jika tag == 7 { t.bidang = ke_penunjuk(alok_arena(k, 8192)) }
     t.jumlah_bidang = 0
     t.ukuran_data = ukuran
     kembali t
 }
 
-fungsi tipe_i64(k: *Konteks) -> *Tipe { kembali buat_tipe(k, 1, 8, ke_penunjuk(0), 0) }
-fungsi tipe_u8(k: *Konteks) -> *Tipe { kembali buat_tipe(k, 2, 1, ke_penunjuk(0), 0) }
-fungsi tipe_bool(k: *Konteks) -> *Tipe { kembali buat_tipe(k, 3, 1, ke_penunjuk(0), 0) }
-fungsi tipe_kosong(k: *Konteks) -> *Tipe { kembali buat_tipe(k, 8, 0, ke_penunjuk(0), 0) }
-fungsi tipe_penunjuk(k: *Konteks, elemen: *Tipe) -> *Tipe { kembali buat_tipe(k, 5, 8, elemen, 0) }
+# Tipe primitif adalah singleton per kompilasi: tidak pernah dimutasi
+# setelah dibuat (hanya tipe struct dan array yang diisi sesudahnya).
+fungsi tipe_i64(k: *Konteks) -> *Tipe {
+    jika k.cache_i64 == ke_penunjuk(0) { k.cache_i64 = buat_tipe(k, 1, 8, ke_penunjuk(0), 0) }
+    kembali k.cache_i64
+}
+fungsi tipe_u8(k: *Konteks) -> *Tipe {
+    jika k.cache_u8 == ke_penunjuk(0) { k.cache_u8 = buat_tipe(k, 2, 1, ke_penunjuk(0), 0) }
+    kembali k.cache_u8
+}
+fungsi tipe_bool(k: *Konteks) -> *Tipe {
+    jika k.cache_bool == ke_penunjuk(0) { k.cache_bool = buat_tipe(k, 3, 1, ke_penunjuk(0), 0) }
+    kembali k.cache_bool
+}
+fungsi tipe_kosong(k: *Konteks) -> *Tipe {
+    jika k.cache_kosong == ke_penunjuk(0) { k.cache_kosong = buat_tipe(k, 8, 0, ke_penunjuk(0), 0) }
+    kembali k.cache_kosong
+}
+fungsi tipe_penunjuk(k: *Konteks, elemen: *Tipe) -> *Tipe {
+    variabel i: i64 = 0
+    selama i < k.jumlah_cache_penunjuk {
+        jika ke_penunjuk(*(k.cache_penunjuk_elem + i)) == elemen {
+            kembali ke_penunjuk(*(k.cache_penunjuk_tipe + i))
+        }
+        i = i + 1
+    }
+    variabel t: *Tipe = buat_tipe(k, 5, 8, elemen, 0)
+    jika k.jumlah_cache_penunjuk < 128 {
+        *(k.cache_penunjuk_elem + k.jumlah_cache_penunjuk) = ke_bilangan(elemen)
+        *(k.cache_penunjuk_tipe + k.jumlah_cache_penunjuk) = ke_bilangan(t)
+        k.jumlah_cache_penunjuk = k.jumlah_cache_penunjuk + 1
+    }
+    kembali t
+}
 fungsi tipe_array(k: *Konteks, elemen: *Tipe, panjang: i64) -> *Tipe {
     variabel t: *Tipe = buat_tipe(k, 6, 8, elemen, panjang)
     t.ukuran_data = panjang * ukuran_nilai(elemen)
@@ -699,6 +755,8 @@ fungsi urai_struktur(k: *Konteks) -> kosong {
     lewati_baris(k)
     selama intip(k) != 13 dan intip(k) != 0 dan k.galat == 0 {
         jika intip(k) != 1 { k.galat = 26
+ kembali }
+        jika t.jumlah_bidang >= 256 { k.galat = 92
  kembali }
         variabel b: *Bidang = t.bidang + t.jumlah_bidang
         b.nama = (k.token + k.pos).mulai
@@ -1225,7 +1283,7 @@ fungsi urai_fungsi(k: *Konteks) -> kosong {
     f.nama = (k.token + k.pos).mulai
     f.panjang_nama = (k.token + k.pos).akhir - (k.token + k.pos).mulai
     k.pos = k.pos + 1
-    f.parameter = ke_penunjuk(syscall(9, 0, k.panjang_sumber * 8 + 65536, 3, 34, -1, 0))
+    f.parameter = ke_penunjuk(alok_arena(k, 8192))
     f.jumlah_parameter = 0
     f.hasil = tipe_kosong(k)
     f.badan = 0
@@ -1237,6 +1295,8 @@ fungsi urai_fungsi(k: *Konteks) -> kosong {
     lewati_baris(k)
     selama intip(k) != 11 dan intip(k) != 0 {
         jika intip(k) != 1 { k.galat = 46
+ kembali }
+        jika f.jumlah_parameter >= 256 { k.galat = 91
  kembali }
         variabel p: *Parameter = f.parameter + f.jumlah_parameter
         p.nama = (k.token + k.pos).mulai
@@ -3140,6 +3200,16 @@ fungsi utama() -> i64 {
     k.slot = 0
     k.galat = 0
     k.galat_pos = 0
+    k.arena = ke_penunjuk(0)
+    k.arena_pos = 0
+    k.arena_kap = 0
+    k.cache_i64 = ke_penunjuk(0)
+    k.cache_u8 = ke_penunjuk(0)
+    k.cache_bool = ke_penunjuk(0)
+    k.cache_kosong = ke_penunjuk(0)
+    k.cache_penunjuk_elem = ke_penunjuk(petakan(1024))
+    k.cache_penunjuk_tipe = ke_penunjuk(petakan(1024))
+    k.jumlah_cache_penunjuk = 0
     k.teks = petakan(panjang + 4096)
     k.panjang_teks = 0
     k.relok_teks = ke_penunjuk(syscall(9, 0, panjang * 16 + 4096, 3, 34, -1, 0))
