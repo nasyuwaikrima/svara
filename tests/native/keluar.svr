@@ -1,4 +1,4 @@
-fungsi utama() -> i64 {
+fn main() -> i64 {
     keluar(7)
-    kembali 99
+    return 99
 }

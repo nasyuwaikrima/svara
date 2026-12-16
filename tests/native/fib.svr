@@ -1,5 +1,5 @@
-fungsi fib(n: i64) -> i64 {
-    jika n < 2 { kembali n }
-    kembali fib(n - 1) + fib(n - 2)
+fn fib(n: i64) -> i64 {
+    if n < 2 { return n }
+    return fib(n - 1) + fib(n - 2)
 }
-fungsi utama() -> i64 { kembali fib(10) }
+fn main() -> i64 { return fib(10) }

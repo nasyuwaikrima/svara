@@ -1,0 +1,7 @@
+fn main() -> i64 {
+    let mut x: i64 = 1
+    let mut p: *mut i64 = &x
+    let q: *const i64 = p
+    *q = 2
+    return x
+}

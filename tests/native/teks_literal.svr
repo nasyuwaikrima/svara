@@ -1,11 +1,11 @@
-fungsi utama() -> i64 {
-    variabel s: *u8 = "Ab\x41\"z\n"
-    variabel t = "xy"
-    variabel teks_kosong: *u8 = ""
-    jika s[5] != 10 { kembali 1 }
-    jika s[6] != 0 { kembali 2 }
-    jika t[1] != 121 { kembali 3 }
-    jika teks_kosong[0] != 0 { kembali 4 }
+fn main() -> i64 {
+    let mut s: *mut u8 = "Ab\x41\"z\n"
+    let mut t = "xy"
+    let mut teks_kosong: *mut u8 = ""
+    if s[5] != 10 { return 1 }
+    if s[6] != 0 { return 2 }
+    if t[1] != 121 { return 3 }
+    if teks_kosong[0] != 0 { return 4 }
     syscall(1, 1, s, 7, 0, 0, 0)
-    kembali (s[0] + s[1] + s[2] + s[3] + s[4] + s[5]) % 251
+    return (s[0] + s[1] + s[2] + s[3] + s[4] + s[5]) % 251
 }

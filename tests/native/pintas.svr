@@ -1,25 +1,25 @@
-fungsi utama() -> i64 {
-    variabel x: i64 = 1000
+fn main() -> i64 {
+    let mut x: i64 = 1000
     x = x / 7
-    jika x != 142 { kembali 1 }
+    if x != 142 { return 1 }
     x = x % 4
-    jika x != 2 { kembali 2 }
+    if x != 2 { return 2 }
     x = x << 3
-    jika x != 16 { kembali 3 }
+    if x != 16 { return 3 }
     x = x >> 2
-    jika x != 4 { kembali 4 }
+    if x != 4 { return 4 }
     x += 10
-    jika x != 14 { kembali 5 }
+    if x != 14 { return 5 }
     x -= 3
-    jika x != 11 { kembali 6 }
+    if x != 11 { return 6 }
     x *= 4
-    jika x != 44 { kembali 7 }
-    variabel y: i64 = 9
+    if x != 44 { return 7 }
+    let mut y: i64 = 9
     x = x + y
-    jika x != 53 { kembali 8 }
+    if x != 53 { return 8 }
     x = x * -2
-    jika x != 0 - 106 { kembali 9 }
-    variabel z: i64 = 0 - x
-    jika z != 106 { kembali 10 }
-    kembali z
+    if x != 0 - 106 { return 9 }
+    let mut z: i64 = 0 - x
+    if z != 106 { return 10 }
+    return z
 }

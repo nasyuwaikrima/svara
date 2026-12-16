@@ -1,2 +1,2 @@
-fungsi utama() -> i64 { kembali 5 }
+fn main() -> i64 { return 5 }
 /* komentar yang tidak pernah ditutup

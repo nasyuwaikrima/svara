@@ -1,6 +1,6 @@
-fungsi utama() -> i64 {
-    variabel x: i64 = 4660
-    variabel y: i64 = (x >> 4) & 255
-    variabel z: i64 = (x << 3) | 5
-    kembali (y + z) % 251
+fn main() -> i64 {
+    let mut x: i64 = 4660
+    let mut y: i64 = (x >> 4) & 255
+    let mut z: i64 = (x << 3) | 5
+    return (y + z) % 251
 }

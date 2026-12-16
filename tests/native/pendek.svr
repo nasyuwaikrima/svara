@@ -1,7 +1,7 @@
-fungsi utama() -> i64 {
-    variabel p: *i64 = ke_penunjuk(0)
-    variabel hasil: i64 = 0
-    jika p == ke_penunjuk(0) atau *(p) == 9 { hasil = hasil + 3 }
-    jika p != ke_penunjuk(0) dan *(p) == 9 { hasil = hasil + 50 }
-    kembali hasil
+fn main() -> i64 {
+    let mut p: *mut i64 = ke_penunjuk(0)
+    let mut hasil: i64 = 0
+    if p == ke_penunjuk(0) or *(p) == 9 { hasil = hasil + 3 }
+    if p != ke_penunjuk(0) and *(p) == 9 { hasil = hasil + 50 }
+    return hasil
 }

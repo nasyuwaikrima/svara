@@ -1,18 +1,18 @@
 struct Titik { x: i64 y: i64 }
-fungsi utama() -> i64 {
-    variabel x: i64 = 41
-    variabel p: *i64 = &x
-    jika *p != 41 { kembali 1 }
-    variabel a: [3]i64 = [10, 20, 12]
-    variabel q: *i64 = &a[1]
-    jika *q != 20 { kembali 2 }
+fn main() -> i64 {
+    let mut x: i64 = 41
+    let mut p: *mut i64 = &x
+    if *p != 41 { return 1 }
+    let mut a: [i64; 3] = [10, 20, 12]
+    let mut q: *mut i64 = &a[1]
+    if *q != 20 { return 2 }
     *q = 25
-    jika a[1] != 25 { kembali 3 }
-    variabel t: *Titik = ke_penunjuk(syscall(9, 0, 4096, 3, 34, -1, 0))
+    if a[1] != 25 { return 3 }
+    let mut t: *mut Titik = ke_penunjuk(syscall(9, 0, 4096, 3, 34, -1, 0))
     t.x = 9
-    variabel r: *i64 = &t.x
-    jika *r != 9 { kembali 4 }
+    let mut r: *mut i64 = &t.x
+    if *r != 9 { return 4 }
     *r = 33
-    jika t.x != 33 { kembali 5 }
-    kembali *p + *q + t.x
+    if t.x != 33 { return 5 }
+    return *p + *q + t.x
 }

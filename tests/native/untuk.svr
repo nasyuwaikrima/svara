@@ -1,16 +1,16 @@
-fungsi utama() -> i64 {
-    variabel total: i64 = 0
-    untuk variabel i: i64 = 0; i < 6; i += 1 {
-        jika i == 2 { lanjut }
-        jika i == 5 { hentikan }
+fn main() -> i64 {
+    let mut total: i64 = 0
+    for let mut i: i64 = 0; i < 6; i += 1 {
+        if i == 2 { continue }
+        if i == 5 { break }
         total += i * 3
     }
-    variabel hitung: i64 = 0
-    untuk variabel j: i64 = 10; j > 0; j -= 3 {
+    let mut hitung: i64 = 0
+    for let mut j: i64 = 10; j > 0; j -= 3 {
         hitung += j
     }
-    variabel putaran: i64 = 0
-    untuk ; putaran < 3; putaran += 1 {
+    let mut putaran: i64 = 0
+    for ; putaran < 3; putaran += 1 {
     }
-    kembali (total + hitung * 7 + putaran * 50) % 251
+    return (total + hitung * 7 + putaran * 50) % 251
 }

@@ -1,115 +1,115 @@
-# Alat bootstrap Svara: bangun, uji, pasang, dan hapus kompilator self-hosted.
-#
-# Seluruh logika build yang dulu berada di skrip shell dan Makefile kini
-# adalah program Svara Core biasa, dikompilasi oleh seed/svarac:
-#
-#   ./seed/svarac alat/jalankan.svr -o jalankan
-#   ./jalankan bangun            seed -> gen2 -> gen3 + verifikasi
-#   ./jalankan uji               corpus tests/native/ pada gen2/gen3
-#   ./jalankan pasang <folder>   pasang gen2 sebagai <folder>/svarac
-#   ./jalankan hapus <folder>    hapus <folder>/svarac
-#
-# Tidak ada literal teks di berkas ini: setiap nama berkas dan pesan
-# dibangun byte-per-byte di buffer arena, sama seperti utama.svr.
-# Semua proses anak dijalankan dengan fork/execve/wait4 lewat syscall.
+// Alat bootstrap Svara: bangun, uji, pasang, dan hapus kompilator self-hosted.
+//
+// Seluruh logika build yang dulu berada di skrip shell dan Makefile kini
+// adalah program Svara Core biasa, dikompilasi oleh seed/svarac:
+//
+//   ./seed/svarac alat/jalankan.svr -o jalankan
+//   ./jalankan bangun            seed -> gen2 -> gen3 + verifikasi
+//   ./jalankan uji               corpus tests/native/ pada gen2/gen3
+//   ./jalankan pasang <folder>   pasang gen2 sebagai <folder>/svarac
+//   ./jalankan hapus <folder>    hapus <folder>/svarac
+//
+// Tidak ada literal teks di berkas ini: setiap nama berkas dan pesan
+// dibangun byte-per-byte di buffer arena, sama seperti utama.svr.
+// Semua proses anak dijalankan dengan fork/execve/wait4 lewat syscall.
 
-fungsi petakan(ukuran: i64) -> *u8 {
-    kembali ke_penunjuk(syscall(9, 0, ukuran, 3, 34, -1, 0))
+fn petakan(ukuran: i64) -> *mut u8 {
+    return ke_penunjuk(syscall(9, 0, ukuran, 3, 34, -1, 0))
 }
 
-fungsi tulis_semuanya(fd: i64, b: *u8, pjg: i64) -> kosong {
-    variabel pos: i64 = 0
-    selama pos < pjg {
-        variabel n: i64 = syscall(1, fd, b + pos, pjg - pos, 0, 0, 0)
-        jika n <= 0 { hentikan }
+fn tulis_semuanya(fd: i64, b: *mut u8, pjg: i64) -> void {
+    let mut pos: i64 = 0
+    while pos < pjg {
+        let mut n: i64 = syscall(1, fd, b + pos, pjg - pos, 0, 0, 0)
+        if n <= 0 { break }
         pos = pos + n
     }
 }
 
-fungsi tambah_angka(b: *u8, pos0: i64, nilai0: i64) -> i64 {
-    variabel pos: i64 = pos0
-    variabel nilai: i64 = nilai0
-    jika nilai < 0 {
+fn tambah_angka(b: *mut u8, pos0: i64, nilai0: i64) -> i64 {
+    let mut pos: i64 = pos0
+    let mut nilai: i64 = nilai0
+    if nilai < 0 {
         *(b + pos) = 45
         pos = pos + 1
         nilai = 0 - nilai
     }
-    jika nilai == 0 {
+    if nilai == 0 {
         *(b + pos) = 48
-        kembali pos + 1
+        return pos + 1
     }
-    variabel balik: *u8 = petakan(32)
-    variabel n: i64 = 0
-    selama nilai > 0 {
+    let mut balik: *mut u8 = petakan(32)
+    let mut n: i64 = 0
+    while nilai > 0 {
         *(balik + n) = 48 + (nilai % 10)
         nilai = nilai / 10
         n = n + 1
     }
-    variabel i: i64 = n - 1
-    selama i >= 0 {
+    let mut i: i64 = n - 1
+    while i >= 0 {
         *(b + pos) = *(balik + i)
         pos = pos + 1
         i = i - 1
     }
-    kembali pos
+    return pos
 }
 
-fungsi salin(b: *u8, pos: i64, src: *u8, pjg: i64) -> i64 {
-    variabel i: i64 = 0
-    selama i < pjg {
+fn salin(b: *mut u8, pos: i64, src: *mut u8, pjg: i64) -> i64 {
+    let mut i: i64 = 0
+    while i < pjg {
         *(b + pos + i) = *(src + i)
         i = i + 1
     }
-    kembali pos + pjg
+    return pos + pjg
 }
 
-fungsi pjg_teks(b: *u8) -> i64 {
-    variabel i: i64 = 0
-    selama *(b + i) != 0 { i = i + 1 }
-    kembali i
+fn pjg_teks(b: *mut u8) -> i64 {
+    let mut i: i64 = 0
+    while *(b + i) != 0 { i = i + 1 }
+    return i
 }
 
-fungsi sama_rentang(a: *u8, la: i64, b: *u8, lb: i64) -> bool {
-    jika la != lb { kembali salah }
-    variabel i: i64 = 0
-    selama i < la {
-        jika *(a + i) != *(b + i) { kembali salah }
+fn sama_rentang(a: *mut u8, la: i64, b: *mut u8, lb: i64) -> bool {
+    if la != lb { return false }
+    let mut i: i64 = 0
+    while i < la {
+        if *(a + i) != *(b + i) { return false }
         i = i + 1
     }
-    kembali benar
+    return true
 }
 
-fungsi muat(jalur: *u8, buf: *u8, kapasitas: i64) -> i64 {
-    variabel fd: i64 = syscall(2, jalur, 0, 0, 0, 0, 0)
-    jika fd < 0 { kembali -1 }
-    variabel pos: i64 = 0
-    selama pos < kapasitas {
-        variabel n: i64 = syscall(0, fd, buf + pos, kapasitas - pos, 0, 0, 0)
-        jika n < 0 {
+fn muat(jalur: *mut u8, buf: *mut u8, kapasitas: i64) -> i64 {
+    let mut fd: i64 = syscall(2, jalur, 0, 0, 0, 0, 0)
+    if fd < 0 { return -1 }
+    let mut pos: i64 = 0
+    while pos < kapasitas {
+        let mut n: i64 = syscall(0, fd, buf + pos, kapasitas - pos, 0, 0, 0)
+        if n < 0 {
             syscall(3, fd, 0, 0, 0, 0, 0)
-            kembali -1
+            return -1
         }
-        jika n == 0 { hentikan }
+        if n == 0 { break }
         pos = pos + n
     }
     syscall(3, fd, 0, 0, 0, 0, 0)
-    kembali pos
+    return pos
 }
 
-fungsi sama_berkas(ja: *u8, jb: *u8, ba: *u8, bb: *u8, kap: i64) -> bool {
-    variabel la: i64 = muat(ja, ba, kap)
-    jika la < 0 { kembali salah }
-    variabel lb: i64 = muat(jb, bb, kap)
-    jika lb < 0 { kembali salah }
-    kembali sama_rentang(ba, la, bb, lb)
+fn sama_berkas(ja: *mut u8, jb: *mut u8, ba: *mut u8, bb: *mut u8, kap: i64) -> bool {
+    let mut la: i64 = muat(ja, ba, kap)
+    if la < 0 { return false }
+    let mut lb: i64 = muat(jb, bb, kap)
+    if lb < 0 { return false }
+    return sama_rentang(ba, la, bb, lb)
 }
 
-fungsi argv1(arr: *i64, a0: *u8) -> kosong {
+fn argv1(arr: *mut i64, a0: *mut u8) -> void {
     *(arr + 0) = ke_bilangan(a0)
     *(arr + 1) = 0
 }
 
-fungsi argv4(arr: *i64, a0: *u8, a1: *u8, a2: *u8, a3: *u8) -> kosong {
+fn argv4(arr: *mut i64, a0: *mut u8, a1: *mut u8, a2: *mut u8, a3: *mut u8) -> void {
     *(arr + 0) = ke_bilangan(a0)
     *(arr + 1) = ke_bilangan(a1)
     *(arr + 2) = ke_bilangan(a2)
@@ -117,49 +117,49 @@ fungsi argv4(arr: *i64, a0: *u8, a1: *u8, a2: *u8, a3: *u8) -> kosong {
     *(arr + 4) = 0
 }
 
-# Jalankan proses anak dan kembalikan kode keluarnya.
-# 127 berarti execve gagal di anak; -1 berarti fork/wait gagal.
-fungsi exec_tunggu(jalur: *u8, argv: *i64) -> i64 {
-    variabel area: *u8 = petakan(4096)
-    variabel st: *i64 = ke_penunjuk(area + 512)
+// Jalankan proses anak dan kembalikan kode keluarnya.
+// 127 berarti execve gagal di anak; -1 berarti fork/wait gagal.
+fn exec_tunggu(jalur: *mut u8, argv: *mut i64) -> i64 {
+    let mut area: *mut u8 = petakan(4096)
+    let mut st: *mut i64 = ke_penunjuk(area + 512)
     *(st + 0) = 0
-    variabel pid: i64 = syscall(57, 0, 0, 0, 0, 0, 0)
-    jika pid < 0 { kembali -1 }
-    jika pid == 0 {
+    let mut pid: i64 = syscall(57, 0, 0, 0, 0, 0, 0)
+    if pid < 0 { return -1 }
+    if pid == 0 {
         syscall(59, jalur, argv, 0, 0, 0, 0)
         syscall(60, 127, 0, 0, 0, 0, 0)
     }
-    variabel tunggu: i64 = syscall(61, pid, st, 0, 0, 0, 0)
-    variabel percobaan: i64 = 0
-    selama tunggu < 0 {
+    let mut tunggu: i64 = syscall(61, pid, st, 0, 0, 0, 0)
+    let mut percobaan: i64 = 0
+    while tunggu < 0 {
         percobaan = percobaan + 1
-        jika percobaan > 100 { kembali -1 }
+        if percobaan > 100 { return -1 }
         tunggu = syscall(61, pid, st, 0, 0, 0, 0)
     }
-    variabel status: i64 = *(st + 0)
-    jika (status & 127) != 0 { kembali 128 + (status & 127) }
-    kembali (status >> 8) & 255
+    let mut status: i64 = *(st + 0)
+    if (status & 127) != 0 { return 128 + (status & 127) }
+    return (status >> 8) & 255
 }
 
-fungsi mkdir_satu(jalur: *u8) -> kosong {
+fn mkdir_satu(jalur: *mut u8) -> void {
     syscall(83, jalur, 493, 0, 0, 0, 0)
 }
 
-fungsi mkdir_p(jalur: *u8, pjg: i64) -> kosong {
-    variabel kerja: *u8 = petakan(pjg + 2)
-    variabel i: i64 = 0
-    selama i < pjg {
+fn mkdir_p(jalur: *mut u8, pjg: i64) -> void {
+    let mut kerja: *mut u8 = petakan(pjg + 2)
+    let mut i: i64 = 0
+    while i < pjg {
         *(kerja + i) = *(jalur + i)
         i = i + 1
     }
     *(kerja + pjg) = 0
-    variabel mulai: i64 = 0
-    jika pjg > 0 {
-        jika *(kerja + 0) == 47 { mulai = 1 }
+    let mut mulai: i64 = 0
+    if pjg > 0 {
+        if *(kerja + 0) == 47 { mulai = 1 }
     }
-    variabel i2: i64 = mulai
-    selama i2 < pjg {
-        jika *(kerja + i2) == 47 {
+    let mut i2: i64 = mulai
+    while i2 < pjg {
+        if *(kerja + i2) == 47 {
             *(kerja + i2) = 0
             syscall(83, kerja, 493, 0, 0, 0, 0)
             *(kerja + i2) = 47
@@ -169,178 +169,178 @@ fungsi mkdir_p(jalur: *u8, pjg: i64) -> kosong {
     syscall(83, kerja, 493, 0, 0, 0, 0)
 }
 
-fungsi chmod755(jalur: *u8) -> i64 {
-    kembali syscall(90, jalur, 493, 0, 0, 0, 0)
+fn chmod755(jalur: *mut u8) -> i64 {
+    return syscall(90, jalur, 493, 0, 0, 0, 0)
 }
 
-fungsi salin_berkas(src: *u8, dst: *u8) -> bool {
-    variabel buf: *u8 = petakan(1048576)
-    variabel pjg: i64 = muat(src, buf, 1048575)
-    jika pjg < 0 { kembali salah }
-    variabel fd: i64 = syscall(2, dst, 577, 493, 0, 0, 0)
-    jika fd < 0 { kembali salah }
-    variabel pos: i64 = 0
-    selama pos < pjg {
-        variabel n: i64 = syscall(1, fd, buf + pos, pjg - pos, 0, 0, 0)
-        jika n <= 0 {
+fn salin_berkas(src: *mut u8, dst: *mut u8) -> bool {
+    let mut buf: *mut u8 = petakan(1048576)
+    let mut pjg: i64 = muat(src, buf, 1048575)
+    if pjg < 0 { return false }
+    let mut fd: i64 = syscall(2, dst, 577, 493, 0, 0, 0)
+    if fd < 0 { return false }
+    let mut pos: i64 = 0
+    while pos < pjg {
+        let mut n: i64 = syscall(1, fd, buf + pos, pjg - pos, 0, 0, 0)
+        if n <= 0 {
             syscall(3, fd, 0, 0, 0, 0, 0)
-            kembali salah
+            return false
         }
         pos = pos + n
     }
     syscall(3, fd, 0, 0, 0, 0, 0)
-    kembali benar
+    return true
 }
 
-fungsi m32(x: i64) -> i64 { kembali x & 4294967295 }
+fn m32(x: i64) -> i64 { return x & 4294967295 }
 
-fungsi rotr32(x: i64, n: i64) -> i64 {
-    kembali ((x >> n) | (x << (32 - n))) & 4294967295
+fn rotr32(x: i64, n: i64) -> i64 {
+    return ((x >> n) | (x << (32 - n))) & 4294967295
 }
 
-fungsi konstanta_k(i: i64) -> i64 {
-    jika i == 0 { kembali 1116352408 }
-    jika i == 1 { kembali 1899447441 }
-    jika i == 2 { kembali -1245643825 }
-    jika i == 3 { kembali -373957723 }
-    jika i == 4 { kembali 961987163 }
-    jika i == 5 { kembali 1508970993 }
-    jika i == 6 { kembali -1841331548 }
-    jika i == 7 { kembali -1424204075 }
-    jika i == 8 { kembali -670586216 }
-    jika i == 9 { kembali 310598401 }
-    jika i == 10 { kembali 607225278 }
-    jika i == 11 { kembali 1426881987 }
-    jika i == 12 { kembali 1925078388 }
-    jika i == 13 { kembali -2132889090 }
-    jika i == 14 { kembali -1680079193 }
-    jika i == 15 { kembali -1046744716 }
-    jika i == 16 { kembali -459576895 }
-    jika i == 17 { kembali -272742522 }
-    jika i == 18 { kembali 264347078 }
-    jika i == 19 { kembali 604807628 }
-    jika i == 20 { kembali 770255983 }
-    jika i == 21 { kembali 1249150122 }
-    jika i == 22 { kembali 1555081692 }
-    jika i == 23 { kembali 1996064986 }
-    jika i == 24 { kembali -1740746414 }
-    jika i == 25 { kembali -1473132947 }
-    jika i == 26 { kembali -1341970488 }
-    jika i == 27 { kembali -1084653625 }
-    jika i == 28 { kembali -958395405 }
-    jika i == 29 { kembali -710438585 }
-    jika i == 30 { kembali 113926993 }
-    jika i == 31 { kembali 338241895 }
-    jika i == 32 { kembali 666307205 }
-    jika i == 33 { kembali 773529912 }
-    jika i == 34 { kembali 1294757372 }
-    jika i == 35 { kembali 1396182291 }
-    jika i == 36 { kembali 1695183700 }
-    jika i == 37 { kembali 1986661051 }
-    jika i == 38 { kembali -2117940946 }
-    jika i == 39 { kembali -1838011259 }
-    jika i == 40 { kembali -1564481375 }
-    jika i == 41 { kembali -1474664885 }
-    jika i == 42 { kembali -1035236496 }
-    jika i == 43 { kembali -949202525 }
-    jika i == 44 { kembali -778901479 }
-    jika i == 45 { kembali -694614492 }
-    jika i == 46 { kembali -200395387 }
-    jika i == 47 { kembali 275423344 }
-    jika i == 48 { kembali 430227734 }
-    jika i == 49 { kembali 506948616 }
-    jika i == 50 { kembali 659060556 }
-    jika i == 51 { kembali 883997877 }
-    jika i == 52 { kembali 958139571 }
-    jika i == 53 { kembali 1322822218 }
-    jika i == 54 { kembali 1537002063 }
-    jika i == 55 { kembali 1747873779 }
-    jika i == 56 { kembali 1955562222 }
-    jika i == 57 { kembali 2024104815 }
-    jika i == 58 { kembali -2067236844 }
-    jika i == 59 { kembali -1933114872 }
-    jika i == 60 { kembali -1866530822 }
-    jika i == 61 { kembali -1538233109 }
-    jika i == 62 { kembali -1090935817 }
-    jika i == 63 { kembali -965641998 }
-    kembali 0
+fn konstanta_k(i: i64) -> i64 {
+    if i == 0 { return 1116352408 }
+    if i == 1 { return 1899447441 }
+    if i == 2 { return -1245643825 }
+    if i == 3 { return -373957723 }
+    if i == 4 { return 961987163 }
+    if i == 5 { return 1508970993 }
+    if i == 6 { return -1841331548 }
+    if i == 7 { return -1424204075 }
+    if i == 8 { return -670586216 }
+    if i == 9 { return 310598401 }
+    if i == 10 { return 607225278 }
+    if i == 11 { return 1426881987 }
+    if i == 12 { return 1925078388 }
+    if i == 13 { return -2132889090 }
+    if i == 14 { return -1680079193 }
+    if i == 15 { return -1046744716 }
+    if i == 16 { return -459576895 }
+    if i == 17 { return -272742522 }
+    if i == 18 { return 264347078 }
+    if i == 19 { return 604807628 }
+    if i == 20 { return 770255983 }
+    if i == 21 { return 1249150122 }
+    if i == 22 { return 1555081692 }
+    if i == 23 { return 1996064986 }
+    if i == 24 { return -1740746414 }
+    if i == 25 { return -1473132947 }
+    if i == 26 { return -1341970488 }
+    if i == 27 { return -1084653625 }
+    if i == 28 { return -958395405 }
+    if i == 29 { return -710438585 }
+    if i == 30 { return 113926993 }
+    if i == 31 { return 338241895 }
+    if i == 32 { return 666307205 }
+    if i == 33 { return 773529912 }
+    if i == 34 { return 1294757372 }
+    if i == 35 { return 1396182291 }
+    if i == 36 { return 1695183700 }
+    if i == 37 { return 1986661051 }
+    if i == 38 { return -2117940946 }
+    if i == 39 { return -1838011259 }
+    if i == 40 { return -1564481375 }
+    if i == 41 { return -1474664885 }
+    if i == 42 { return -1035236496 }
+    if i == 43 { return -949202525 }
+    if i == 44 { return -778901479 }
+    if i == 45 { return -694614492 }
+    if i == 46 { return -200395387 }
+    if i == 47 { return 275423344 }
+    if i == 48 { return 430227734 }
+    if i == 49 { return 506948616 }
+    if i == 50 { return 659060556 }
+    if i == 51 { return 883997877 }
+    if i == 52 { return 958139571 }
+    if i == 53 { return 1322822218 }
+    if i == 54 { return 1537002063 }
+    if i == 55 { return 1747873779 }
+    if i == 56 { return 1955562222 }
+    if i == 57 { return 2024104815 }
+    if i == 58 { return -2067236844 }
+    if i == 59 { return -1933114872 }
+    if i == 60 { return -1866530822 }
+    if i == 61 { return -1538233109 }
+    if i == 62 { return -1090935817 }
+    if i == 63 { return -965641998 }
+    return 0
 }
 
-fungsi konstanta_h(i: i64) -> i64 {
-    jika i == 0 { kembali 1779033703 }
-    jika i == 1 { kembali -1150833019 }
-    jika i == 2 { kembali 1013904242 }
-    jika i == 3 { kembali -1521486534 }
-    jika i == 4 { kembali 1359893119 }
-    jika i == 5 { kembali -1694144372 }
-    jika i == 6 { kembali 528734635 }
-    jika i == 7 { kembali 1541459225 }
-    kembali 0
+fn konstanta_h(i: i64) -> i64 {
+    if i == 0 { return 1779033703 }
+    if i == 1 { return -1150833019 }
+    if i == 2 { return 1013904242 }
+    if i == 3 { return -1521486534 }
+    if i == 4 { return 1359893119 }
+    if i == 5 { return -1694144372 }
+    if i == 6 { return 528734635 }
+    if i == 7 { return 1541459225 }
+    return 0
 }
 
 
-# SHA-256 berkas harus sama dengan digest seed yang dicatat di isi_hash_seed.
-fungsi sha256_cocok(jalur: *u8) -> bool {
-    variabel data: *u8 = petakan(2097152)
-    variabel panjang: i64 = muat(jalur, data, 2097151)
-    jika panjang < 0 { kembali salah }
-    variabel total: i64 = panjang + 9
-    variabel sisa: i64 = total % 64
-    jika sisa != 0 { total = total + (64 - sisa) }
-    variabel berisi: *u8 = petakan(total + 64)
-    variabel i: i64 = 0
-    selama i < panjang {
+// SHA-256 berkas harus sama dengan digest seed yang dicatat di isi_hash_seed.
+fn sha256_cocok(jalur: *mut u8) -> bool {
+    let mut data: *mut u8 = petakan(2097152)
+    let mut panjang: i64 = muat(jalur, data, 2097151)
+    if panjang < 0 { return false }
+    let mut total: i64 = panjang + 9
+    let mut sisa: i64 = total % 64
+    if sisa != 0 { total = total + (64 - sisa) }
+    let mut berisi: *mut u8 = petakan(total + 64)
+    let mut i: i64 = 0
+    while i < panjang {
         *(berisi + i) = *(data + i)
         i = i + 1
     }
     *(berisi + panjang) = 128
-    variabel bitlen: i64 = panjang * 8
-    variabel j: i64 = 0
-    selama j < 8 {
+    let mut bitlen: i64 = panjang * 8
+    let mut j: i64 = 0
+    while j < 8 {
         *(berisi + total - 8 + j) = (bitlen >> (8 * (7 - j))) & 255
         j = j + 1
     }
-    variabel hs: *i64 = ke_penunjuk(petakan(64))
+    let mut hs: *mut i64 = ke_penunjuk(petakan(64))
     i = 0
-    selama i < 8 {
+    while i < 8 {
         *(hs + i) = m32(konstanta_h(i))
         i = i + 1
     }
-    variabel w: *i64 = ke_penunjuk(petakan(8192))
-    variabel blok: i64 = 0
-    selama blok < total {
+    let mut w: *mut i64 = ke_penunjuk(petakan(8192))
+    let mut blok: i64 = 0
+    while blok < total {
         i = 0
-        selama i < 16 {
-            variabel idx: i64 = blok + i * 4
-            variabel kata: i64 = (*(berisi + idx) << 24) | (*(berisi + idx + 1) << 16) | (*(berisi + idx + 2) << 8) | *(berisi + idx + 3)
+        while i < 16 {
+            let mut idx: i64 = blok + i * 4
+            let mut kata: i64 = (*(berisi + idx) << 24) | (*(berisi + idx + 1) << 16) | (*(berisi + idx + 2) << 8) | *(berisi + idx + 3)
             *(w + i) = kata & 4294967295
             i = i + 1
         }
         i = 16
-        selama i < 64 {
-            variabel x15: i64 = *(w + i - 15)
-            variabel s0: i64 = rotr32(x15, 7) ^ rotr32(x15, 18) ^ (x15 >> 3)
-            variabel x2: i64 = *(w + i - 2)
-            variabel s1: i64 = rotr32(x2, 17) ^ rotr32(x2, 19) ^ (x2 >> 10)
+        while i < 64 {
+            let mut x15: i64 = *(w + i - 15)
+            let mut s0: i64 = rotr32(x15, 7) ^ rotr32(x15, 18) ^ (x15 >> 3)
+            let mut x2: i64 = *(w + i - 2)
+            let mut s1: i64 = rotr32(x2, 17) ^ rotr32(x2, 19) ^ (x2 >> 10)
             *(w + i) = m32((*(w + i - 16)) + s0 + (*(w + i - 7)) + s1)
             i = i + 1
         }
-        variabel a: i64 = *(hs + 0)
-        variabel b: i64 = *(hs + 1)
-        variabel c: i64 = *(hs + 2)
-        variabel d: i64 = *(hs + 3)
-        variabel e: i64 = *(hs + 4)
-        variabel f: i64 = *(hs + 5)
-        variabel g: i64 = *(hs + 6)
-        variabel h: i64 = *(hs + 7)
+        let mut a: i64 = *(hs + 0)
+        let mut b: i64 = *(hs + 1)
+        let mut c: i64 = *(hs + 2)
+        let mut d: i64 = *(hs + 3)
+        let mut e: i64 = *(hs + 4)
+        let mut f: i64 = *(hs + 5)
+        let mut g: i64 = *(hs + 6)
+        let mut h: i64 = *(hs + 7)
         i = 0
-        selama i < 64 {
-            variabel bs1: i64 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)
-            variabel ch: i64 = (e & f) ^ ((~e) & g)
-            variabel t1: i64 = m32(h + bs1 + ch + m32(konstanta_k(i)) + (*(w + i)))
-            variabel bs0: i64 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)
-            variabel mj: i64 = (a & b) ^ (a & c) ^ (b & c)
-            variabel t2: i64 = m32(bs0 + mj)
+        while i < 64 {
+            let mut bs1: i64 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)
+            let mut ch: i64 = (e & f) ^ ((~e) & g)
+            let mut t1: i64 = m32(h + bs1 + ch + m32(konstanta_k(i)) + (*(w + i)))
+            let mut bs0: i64 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)
+            let mut mj: i64 = (a & b) ^ (a & c) ^ (b & c)
+            let mut t2: i64 = m32(bs0 + mj)
             h = g
             g = f
             f = e
@@ -361,28 +361,28 @@ fungsi sha256_cocok(jalur: *u8) -> bool {
         *(hs + 7) = m32((*(hs + 7)) + h)
         blok = blok + 64
     }
-    variabel hexbuf: *u8 = petakan(128)
+    let mut hexbuf: *mut u8 = petakan(128)
     isi_hash_seed(hexbuf)
-    variabel pos: i64 = 0
+    let mut pos: i64 = 0
     i = 0
-    selama i < 8 {
-        variabel kata2: i64 = *(hs + i)
-        variabel geser: i64 = 28
-        selama geser >= 0 {
-            variabel nib: i64 = (kata2 >> geser) & 15
-            variabel kode: i64 = nib + 48
-            jika nib >= 10 { kode = nib + 87 }
-            jika *(hexbuf + pos) != kode { kembali salah }
+    while i < 8 {
+        let mut kata2: i64 = *(hs + i)
+        let mut geser: i64 = 28
+        while geser >= 0 {
+            let mut nib: i64 = (kata2 >> geser) & 15
+            let mut kode: i64 = nib + 48
+            if nib >= 10 { kode = nib + 87 }
+            if *(hexbuf + pos) != kode { return false }
             pos = pos + 1
             geser = geser - 4
         }
         i = i + 1
     }
-    kembali benar
+    return true
 }
 
-fungsi isi_jalur_seed(b: *u8) -> i64 {
-    # "seed/svarac"
+fn isi_jalur_seed(b: *mut u8) -> i64 {
+    // "seed/svarac"
     *(b + 0) = 115
     *(b + 1) = 101
     *(b + 2) = 101
@@ -395,11 +395,11 @@ fungsi isi_jalur_seed(b: *u8) -> i64 {
     *(b + 9) = 97
     *(b + 10) = 99
     *(b + 11) = 0
-    kembali 11
+    return 11
 }
 
-fungsi isi_jalur_sumber(b: *u8) -> i64 {
-    # "compiler_native/utama.svr"
+fn isi_jalur_sumber(b: *mut u8) -> i64 {
+    // "compiler_native/utama.svr"
     *(b + 0) = 99
     *(b + 1) = 111
     *(b + 2) = 109
@@ -426,11 +426,11 @@ fungsi isi_jalur_sumber(b: *u8) -> i64 {
     *(b + 23) = 118
     *(b + 24) = 114
     *(b + 25) = 0
-    kembali 25
+    return 25
 }
 
-fungsi isi_jalur_gen2(b: *u8) -> i64 {
-    # "build/native/svarac-gen2"
+fn isi_jalur_gen2(b: *mut u8) -> i64 {
+    // "build/native/svarac-gen2"
     *(b + 0) = 98
     *(b + 1) = 117
     *(b + 2) = 105
@@ -456,11 +456,11 @@ fungsi isi_jalur_gen2(b: *u8) -> i64 {
     *(b + 22) = 110
     *(b + 23) = 50
     *(b + 24) = 0
-    kembali 24
+    return 24
 }
 
-fungsi isi_jalur_gen3(b: *u8) -> i64 {
-    # "build/native/svarac-gen3"
+fn isi_jalur_gen3(b: *mut u8) -> i64 {
+    // "build/native/svarac-gen3"
     *(b + 0) = 98
     *(b + 1) = 117
     *(b + 2) = 105
@@ -486,11 +486,11 @@ fungsi isi_jalur_gen3(b: *u8) -> i64 {
     *(b + 22) = 110
     *(b + 23) = 51
     *(b + 24) = 0
-    kembali 24
+    return 24
 }
 
-fungsi isi_jalur_alat_sumber(b: *u8) -> i64 {
-    # "alat/jalankan.svr"
+fn isi_jalur_alat_sumber(b: *mut u8) -> i64 {
+    // "alat/jalankan.svr"
     *(b + 0) = 97
     *(b + 1) = 108
     *(b + 2) = 97
@@ -509,11 +509,11 @@ fungsi isi_jalur_alat_sumber(b: *u8) -> i64 {
     *(b + 15) = 118
     *(b + 16) = 114
     *(b + 17) = 0
-    kembali 17
+    return 17
 }
 
-fungsi isi_jalur_alat_gen2(b: *u8) -> i64 {
-    # "build/native/alat-gen2"
+fn isi_jalur_alat_gen2(b: *mut u8) -> i64 {
+    // "build/native/alat-gen2"
     *(b + 0) = 98
     *(b + 1) = 117
     *(b + 2) = 105
@@ -537,11 +537,11 @@ fungsi isi_jalur_alat_gen2(b: *u8) -> i64 {
     *(b + 20) = 110
     *(b + 21) = 50
     *(b + 22) = 0
-    kembali 22
+    return 22
 }
 
-fungsi isi_jalur_alat_gen3(b: *u8) -> i64 {
-    # "build/native/alat-gen3"
+fn isi_jalur_alat_gen3(b: *mut u8) -> i64 {
+    // "build/native/alat-gen3"
     *(b + 0) = 98
     *(b + 1) = 117
     *(b + 2) = 105
@@ -565,30 +565,30 @@ fungsi isi_jalur_alat_gen3(b: *u8) -> i64 {
     *(b + 20) = 110
     *(b + 21) = 51
     *(b + 22) = 0
-    kembali 22
+    return 22
 }
 
-fungsi isi_tanda_o(b: *u8) -> i64 {
-    # "-o"
+fn isi_tanda_o(b: *mut u8) -> i64 {
+    // "-o"
     *(b + 0) = 45
     *(b + 1) = 111
     *(b + 2) = 0
-    kembali 2
+    return 2
 }
 
-fungsi isi_folder_build(b: *u8) -> i64 {
-    # "build"
+fn isi_folder_build(b: *mut u8) -> i64 {
+    // "build"
     *(b + 0) = 98
     *(b + 1) = 117
     *(b + 2) = 105
     *(b + 3) = 108
     *(b + 4) = 100
     *(b + 5) = 0
-    kembali 5
+    return 5
 }
 
-fungsi isi_folder_build_native(b: *u8) -> i64 {
-    # "build/native"
+fn isi_folder_build_native(b: *mut u8) -> i64 {
+    // "build/native"
     *(b + 0) = 98
     *(b + 1) = 117
     *(b + 2) = 105
@@ -602,11 +602,11 @@ fungsi isi_folder_build_native(b: *u8) -> i64 {
     *(b + 10) = 118
     *(b + 11) = 101
     *(b + 12) = 0
-    kembali 12
+    return 12
 }
 
-fungsi isi_folder_uji(b: *u8) -> i64 {
-    # "build/native/uji"
+fn isi_folder_uji(b: *mut u8) -> i64 {
+    // "build/native/uji"
     *(b + 0) = 98
     *(b + 1) = 117
     *(b + 2) = 105
@@ -624,11 +624,11 @@ fungsi isi_folder_uji(b: *u8) -> i64 {
     *(b + 14) = 106
     *(b + 15) = 105
     *(b + 16) = 0
-    kembali 16
+    return 16
 }
 
-fungsi isi_awalan_sumber(b: *u8) -> i64 {
-    # "tests/native/"
+fn isi_awalan_sumber(b: *mut u8) -> i64 {
+    // "tests/native/"
     *(b + 0) = 116
     *(b + 1) = 101
     *(b + 2) = 115
@@ -643,11 +643,11 @@ fungsi isi_awalan_sumber(b: *u8) -> i64 {
     *(b + 11) = 101
     *(b + 12) = 47
     *(b + 13) = 0
-    kembali 13
+    return 13
 }
 
-fungsi isi_awalan_keluaran(b: *u8) -> i64 {
-    # "build/native/uji/"
+fn isi_awalan_keluaran(b: *mut u8) -> i64 {
+    // "build/native/uji/"
     *(b + 0) = 98
     *(b + 1) = 117
     *(b + 2) = 105
@@ -666,43 +666,43 @@ fungsi isi_awalan_keluaran(b: *u8) -> i64 {
     *(b + 15) = 105
     *(b + 16) = 47
     *(b + 17) = 0
-    kembali 17
+    return 17
 }
 
-fungsi isi_akhiran_sumber(b: *u8) -> i64 {
-    # ".svr"
+fn isi_akhiran_sumber(b: *mut u8) -> i64 {
+    // ".svr"
     *(b + 0) = 46
     *(b + 1) = 115
     *(b + 2) = 118
     *(b + 3) = 114
     *(b + 4) = 0
-    kembali 4
+    return 4
 }
 
-fungsi isi_akhiran_gen2(b: *u8) -> i64 {
-    # "-gen2"
+fn isi_akhiran_gen2(b: *mut u8) -> i64 {
+    // "-gen2"
     *(b + 0) = 45
     *(b + 1) = 103
     *(b + 2) = 101
     *(b + 3) = 110
     *(b + 4) = 50
     *(b + 5) = 0
-    kembali 5
+    return 5
 }
 
-fungsi isi_akhiran_gen3(b: *u8) -> i64 {
-    # "-gen3"
+fn isi_akhiran_gen3(b: *mut u8) -> i64 {
+    // "-gen3"
     *(b + 0) = 45
     *(b + 1) = 103
     *(b + 2) = 101
     *(b + 3) = 110
     *(b + 4) = 51
     *(b + 5) = 0
-    kembali 5
+    return 5
 }
 
-fungsi isi_akhiran_svarac(b: *u8) -> i64 {
-    # "/svarac"
+fn isi_akhiran_svarac(b: *mut u8) -> i64 {
+    // "/svarac"
     *(b + 0) = 47
     *(b + 1) = 115
     *(b + 2) = 118
@@ -711,11 +711,11 @@ fungsi isi_akhiran_svarac(b: *u8) -> i64 {
     *(b + 5) = 97
     *(b + 6) = 99
     *(b + 7) = 0
-    kembali 7
+    return 7
 }
 
-fungsi isi_mode_bangun(b: *u8) -> i64 {
-    # "bangun"
+fn isi_mode_bangun(b: *mut u8) -> i64 {
+    // "bangun"
     *(b + 0) = 98
     *(b + 1) = 97
     *(b + 2) = 110
@@ -723,20 +723,20 @@ fungsi isi_mode_bangun(b: *u8) -> i64 {
     *(b + 4) = 117
     *(b + 5) = 110
     *(b + 6) = 0
-    kembali 6
+    return 6
 }
 
-fungsi isi_mode_uji(b: *u8) -> i64 {
-    # "uji"
+fn isi_mode_uji(b: *mut u8) -> i64 {
+    // "uji"
     *(b + 0) = 117
     *(b + 1) = 106
     *(b + 2) = 105
     *(b + 3) = 0
-    kembali 3
+    return 3
 }
 
-fungsi isi_mode_pasang(b: *u8) -> i64 {
-    # "pasang"
+fn isi_mode_pasang(b: *mut u8) -> i64 {
+    // "pasang"
     *(b + 0) = 112
     *(b + 1) = 97
     *(b + 2) = 115
@@ -744,102 +744,102 @@ fungsi isi_mode_pasang(b: *u8) -> i64 {
     *(b + 4) = 110
     *(b + 5) = 103
     *(b + 6) = 0
-    kembali 6
+    return 6
 }
 
-fungsi isi_mode_hapus(b: *u8) -> i64 {
-    # "hapus"
+fn isi_mode_hapus(b: *mut u8) -> i64 {
+    // "hapus"
     *(b + 0) = 104
     *(b + 1) = 97
     *(b + 2) = 112
     *(b + 3) = 117
     *(b + 4) = 115
     *(b + 5) = 0
-    kembali 5
+    return 5
 }
 
-fungsi isi_hash_seed(b: *u8) -> i64 {
-    # "1a87bcec100dd7c1c7ef2296e4837646b315da5eae8f79914fbcf3f1de50d0f0"
-    *(b + 0) = 49
-    *(b + 1) = 97
-    *(b + 2) = 56
-    *(b + 3) = 55
-    *(b + 4) = 98
-    *(b + 5) = 99
-    *(b + 6) = 101
-    *(b + 7) = 99
-    *(b + 8) = 49
-    *(b + 9) = 48
-    *(b + 10) = 48
-    *(b + 11) = 100
-    *(b + 12) = 100
-    *(b + 13) = 55
-    *(b + 14) = 99
-    *(b + 15) = 49
-    *(b + 16) = 99
-    *(b + 17) = 55
-    *(b + 18) = 101
-    *(b + 19) = 102
-    *(b + 20) = 50
-    *(b + 21) = 50
-    *(b + 22) = 57
-    *(b + 23) = 54
-    *(b + 24) = 101
-    *(b + 25) = 52
-    *(b + 26) = 56
-    *(b + 27) = 51
-    *(b + 28) = 55
-    *(b + 29) = 54
-    *(b + 30) = 52
-    *(b + 31) = 54
-    *(b + 32) = 98
-    *(b + 33) = 51
-    *(b + 34) = 49
-    *(b + 35) = 53
-    *(b + 36) = 100
-    *(b + 37) = 97
+fn isi_hash_seed(b: *mut u8) -> i64 {
+    // "e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b"
+    *(b + 0) = 101
+    *(b + 1) = 50
+    *(b + 2) = 57
+    *(b + 3) = 51
+    *(b + 4) = 54
+    *(b + 5) = 54
+    *(b + 6) = 52
+    *(b + 7) = 55
+    *(b + 8) = 101
+    *(b + 9) = 51
+    *(b + 10) = 99
+    *(b + 11) = 102
+    *(b + 12) = 101
+    *(b + 13) = 97
+    *(b + 14) = 51
+    *(b + 15) = 55
+    *(b + 16) = 51
+    *(b + 17) = 101
+    *(b + 18) = 52
+    *(b + 19) = 98
+    *(b + 20) = 49
+    *(b + 21) = 56
+    *(b + 22) = 56
+    *(b + 23) = 53
+    *(b + 24) = 55
+    *(b + 25) = 54
+    *(b + 26) = 102
+    *(b + 27) = 101
+    *(b + 28) = 102
+    *(b + 29) = 98
+    *(b + 30) = 55
+    *(b + 31) = 98
+    *(b + 32) = 102
+    *(b + 33) = 52
+    *(b + 34) = 102
+    *(b + 35) = 48
+    *(b + 36) = 102
+    *(b + 37) = 102
     *(b + 38) = 53
-    *(b + 39) = 101
-    *(b + 40) = 97
-    *(b + 41) = 101
-    *(b + 42) = 56
-    *(b + 43) = 102
-    *(b + 44) = 55
-    *(b + 45) = 57
-    *(b + 46) = 57
-    *(b + 47) = 49
-    *(b + 48) = 52
-    *(b + 49) = 102
-    *(b + 50) = 98
-    *(b + 51) = 99
-    *(b + 52) = 102
-    *(b + 53) = 51
-    *(b + 54) = 102
-    *(b + 55) = 49
+    *(b + 39) = 100
+    *(b + 40) = 98
+    *(b + 41) = 55
+    *(b + 42) = 98
+    *(b + 43) = 49
+    *(b + 44) = 99
+    *(b + 45) = 49
+    *(b + 46) = 99
+    *(b + 47) = 52
+    *(b + 48) = 102
+    *(b + 49) = 101
+    *(b + 50) = 97
+    *(b + 51) = 101
+    *(b + 52) = 101
+    *(b + 53) = 49
+    *(b + 54) = 55
+    *(b + 55) = 57
     *(b + 56) = 100
-    *(b + 57) = 101
-    *(b + 58) = 53
-    *(b + 59) = 48
-    *(b + 60) = 100
-    *(b + 61) = 48
-    *(b + 62) = 102
-    *(b + 63) = 48
+    *(b + 57) = 53
+    *(b + 58) = 48
+    *(b + 59) = 100
+    *(b + 60) = 101
+    *(b + 61) = 98
+    *(b + 62) = 51
+    *(b + 63) = 98
     *(b + 64) = 0
-    kembali 64
+    return 64
 }
 
-fungsi isi_pesan_ok(b: *u8) -> i64 {
-    # "OK: "
+fn isi_pesan_ok(b: *mut u8) -> i64 {
+    // "OK: "
     *(b + 0) = 79
     *(b + 1) = 75
     *(b + 2) = 58
     *(b + 3) = 32
     *(b + 4) = 0
-    kembali 4
+    return 4
 }
 
-fungsi isi_pesan_gagal(b: *u8) -> i64 {
-    # "GAGAL: "
+fn isi_pesan_gagal(b: *mut u8) -> i64 {
+    // "GAGAL: "
     *(b + 0) = 71
     *(b + 1) = 65
     *(b + 2) = 71
@@ -848,11 +848,11 @@ fungsi isi_pesan_gagal(b: *u8) -> i64 {
     *(b + 5) = 58
     *(b + 6) = 32
     *(b + 7) = 0
-    kembali 7
+    return 7
 }
 
-fungsi isi_pesan_bangun_ok(b: *u8) -> i64 {
-    # "OK: gen2 dan gen3 identik; bootstrap deterministik.\n"
+fn isi_pesan_bangun_ok(b: *mut u8) -> i64 {
+    // "OK: gen2 dan gen3 identik; bootstrap deterministik.\n"
     *(b + 0) = 79
     *(b + 1) = 75
     *(b + 2) = 58
@@ -906,11 +906,11 @@ fungsi isi_pesan_bangun_ok(b: *u8) -> i64 {
     *(b + 50) = 46
     *(b + 51) = 10
     *(b + 52) = 0
-    kembali 52
+    return 52
 }
 
-fungsi isi_pesan_hash_salah(b: *u8) -> i64 {
-    # "GAGAL: hash seed/svarac tidak cocok dengan catatan.\n"
+fn isi_pesan_hash_salah(b: *mut u8) -> i64 {
+    // "GAGAL: hash seed/svarac tidak cocok dengan catatan.\n"
     *(b + 0) = 71
     *(b + 1) = 65
     *(b + 2) = 71
@@ -964,11 +964,11 @@ fungsi isi_pesan_hash_salah(b: *u8) -> i64 {
     *(b + 50) = 46
     *(b + 51) = 10
     *(b + 52) = 0
-    kembali 52
+    return 52
 }
 
-fungsi isi_pesan_gen2_tiada(b: *u8) -> i64 {
-    # "GAGAL: gen2 tidak ditemukan; jalankan mode bangun dahulu.\n"
+fn isi_pesan_gen2_tiada(b: *mut u8) -> i64 {
+    // "GAGAL: gen2 tidak ditemukan; jalankan mode bangun dahulu.\n"
     *(b + 0) = 71
     *(b + 1) = 65
     *(b + 2) = 71
@@ -1028,11 +1028,11 @@ fungsi isi_pesan_gen2_tiada(b: *u8) -> i64 {
     *(b + 56) = 46
     *(b + 57) = 10
     *(b + 58) = 0
-    kembali 58
+    return 58
 }
 
-fungsi isi_pesan_pasang_ok(b: *u8) -> i64 {
-    # "OK: svarac terpasang di "
+fn isi_pesan_pasang_ok(b: *mut u8) -> i64 {
+    // "OK: svarac terpasang di "
     *(b + 0) = 79
     *(b + 1) = 75
     *(b + 2) = 58
@@ -1058,11 +1058,11 @@ fungsi isi_pesan_pasang_ok(b: *u8) -> i64 {
     *(b + 22) = 105
     *(b + 23) = 32
     *(b + 24) = 0
-    kembali 24
+    return 24
 }
 
-fungsi isi_pesan_hapus_ok(b: *u8) -> i64 {
-    # "OK: svarac dihapus dari "
+fn isi_pesan_hapus_ok(b: *mut u8) -> i64 {
+    // "OK: svarac dihapus dari "
     *(b + 0) = 79
     *(b + 1) = 75
     *(b + 2) = 58
@@ -1088,11 +1088,11 @@ fungsi isi_pesan_hapus_ok(b: *u8) -> i64 {
     *(b + 22) = 105
     *(b + 23) = 32
     *(b + 24) = 0
-    kembali 24
+    return 24
 }
 
-fungsi isi_pesan_hapus_gagal(b: *u8) -> i64 {
-    # "GAGAL: berkas tujuan tidak bisa dihapus.\n"
+fn isi_pesan_hapus_gagal(b: *mut u8) -> i64 {
+    // "GAGAL: berkas tujuan tidak bisa dihapus.\n"
     *(b + 0) = 71
     *(b + 1) = 65
     *(b + 2) = 71
@@ -1135,11 +1135,11 @@ fungsi isi_pesan_hapus_gagal(b: *u8) -> i64 {
     *(b + 39) = 46
     *(b + 40) = 10
     *(b + 41) = 0
-    kembali 41
+    return 41
 }
 
-fungsi isi_pesan_mode_salah(b: *u8) -> i64 {
-    # "GAGAL: mode tidak dikenal.\n"
+fn isi_pesan_mode_salah(b: *mut u8) -> i64 {
+    // "GAGAL: mode tidak dikenal.\n"
     *(b + 0) = 71
     *(b + 1) = 65
     *(b + 2) = 71
@@ -1168,11 +1168,11 @@ fungsi isi_pesan_mode_salah(b: *u8) -> i64 {
     *(b + 25) = 46
     *(b + 26) = 10
     *(b + 27) = 0
-    kembali 27
+    return 27
 }
 
-fungsi isi_pesan_penggunaan(b: *u8) -> i64 {
-    # "Penggunaan: jalankan bangun|uji|pasang <folder>|hapus <folder>\n"
+fn isi_pesan_penggunaan(b: *mut u8) -> i64 {
+    // "Penggunaan: jalankan bangun|uji|pasang <folder>|hapus <folder>\n"
     *(b + 0) = 80
     *(b + 1) = 101
     *(b + 2) = 110
@@ -1237,11 +1237,11 @@ fungsi isi_pesan_penggunaan(b: *u8) -> i64 {
     *(b + 61) = 62
     *(b + 62) = 10
     *(b + 63) = 0
-    kembali 63
+    return 63
 }
 
-fungsi isi_pesan_uji_awal(b: *u8) -> i64 {
-    # "Uji selesai: "
+fn isi_pesan_uji_awal(b: *mut u8) -> i64 {
+    // "Uji selesai: "
     *(b + 0) = 85
     *(b + 1) = 106
     *(b + 2) = 105
@@ -1256,40 +1256,40 @@ fungsi isi_pesan_uji_awal(b: *u8) -> i64 {
     *(b + 11) = 58
     *(b + 12) = 32
     *(b + 13) = 0
-    kembali 13
+    return 13
 }
 
-fungsi isi_nama_besar(b: *u8) -> i64 {
-    # "besar"
+fn isi_nama_besar(b: *mut u8) -> i64 {
+    // "besar"
     *(b + 0) = 98
     *(b + 1) = 101
     *(b + 2) = 115
     *(b + 3) = 97
     *(b + 4) = 114
     *(b + 5) = 0
-    kembali 5
+    return 5
 }
 
-fungsi isi_nama_bit(b: *u8) -> i64 {
-    # "bit"
+fn isi_nama_bit(b: *mut u8) -> i64 {
+    // "bit"
     *(b + 0) = 98
     *(b + 1) = 105
     *(b + 2) = 116
     *(b + 3) = 0
-    kembali 3
+    return 3
 }
 
-fungsi isi_nama_fib(b: *u8) -> i64 {
-    # "fib"
+fn isi_nama_fib(b: *mut u8) -> i64 {
+    // "fib"
     *(b + 0) = 102
     *(b + 1) = 105
     *(b + 2) = 98
     *(b + 3) = 0
-    kembali 3
+    return 3
 }
 
-fungsi isi_nama_kembali(b: *u8) -> i64 {
-    # "kembali_penunjuk"
+fn isi_nama_kembali(b: *mut u8) -> i64 {
+    // "kembali_penunjuk"
     *(b + 0) = 107
     *(b + 1) = 101
     *(b + 2) = 109
@@ -1307,11 +1307,11 @@ fungsi isi_nama_kembali(b: *u8) -> i64 {
     *(b + 14) = 117
     *(b + 15) = 107
     *(b + 16) = 0
-    kembali 16
+    return 16
 }
 
-fungsi isi_nama_lompat(b: *u8) -> i64 {
-    # "lompat"
+fn isi_nama_lompat(b: *mut u8) -> i64 {
+    // "lompat"
     *(b + 0) = 108
     *(b + 1) = 111
     *(b + 2) = 109
@@ -1319,22 +1319,22 @@ fungsi isi_nama_lompat(b: *u8) -> i64 {
     *(b + 4) = 97
     *(b + 5) = 116
     *(b + 6) = 0
-    kembali 6
+    return 6
 }
 
-fungsi isi_nama_loop2(b: *u8) -> i64 {
-    # "loop2"
+fn isi_nama_loop2(b: *mut u8) -> i64 {
+    // "loop2"
     *(b + 0) = 108
     *(b + 1) = 111
     *(b + 2) = 111
     *(b + 3) = 112
     *(b + 4) = 50
     *(b + 5) = 0
-    kembali 5
+    return 5
 }
 
-fungsi isi_nama_pendek(b: *u8) -> i64 {
-    # "pendek"
+fn isi_nama_pendek(b: *mut u8) -> i64 {
+    // "pendek"
     *(b + 0) = 112
     *(b + 1) = 101
     *(b + 2) = 110
@@ -1342,11 +1342,11 @@ fungsi isi_nama_pendek(b: *u8) -> i64 {
     *(b + 4) = 101
     *(b + 5) = 107
     *(b + 6) = 0
-    kembali 6
+    return 6
 }
 
-fungsi isi_nama_tunjuk(b: *u8) -> i64 {
-    # "tunjuk"
+fn isi_nama_tunjuk(b: *mut u8) -> i64 {
+    // "tunjuk"
     *(b + 0) = 116
     *(b + 1) = 117
     *(b + 2) = 110
@@ -1354,11 +1354,11 @@ fungsi isi_nama_tunjuk(b: *u8) -> i64 {
     *(b + 4) = 117
     *(b + 5) = 107
     *(b + 6) = 0
-    kembali 6
+    return 6
 }
 
-fungsi isi_nama_compound(b: *u8) -> i64 {
-    # "compound"
+fn isi_nama_compound(b: *mut u8) -> i64 {
+    // "compound"
     *(b + 0) = 99
     *(b + 1) = 111
     *(b + 2) = 109
@@ -1368,11 +1368,11 @@ fungsi isi_nama_compound(b: *u8) -> i64 {
     *(b + 6) = 110
     *(b + 7) = 100
     *(b + 8) = 0
-    kembali 8
+    return 8
 }
 
-fungsi isi_nama_teks(b: *u8) -> i64 {
-    # "teks_literal"
+fn isi_nama_teks(b: *mut u8) -> i64 {
+    // "teks_literal"
     *(b + 0) = 116
     *(b + 1) = 101
     *(b + 2) = 107
@@ -1386,11 +1386,11 @@ fungsi isi_nama_teks(b: *u8) -> i64 {
     *(b + 10) = 97
     *(b + 11) = 108
     *(b + 12) = 0
-    kembali 12
+    return 12
 }
 
-fungsi isi_nama_literal(b: *u8) -> i64 {
-    # "literal"
+fn isi_nama_literal(b: *mut u8) -> i64 {
+    // "literal"
     *(b + 0) = 108
     *(b + 1) = 105
     *(b + 2) = 116
@@ -1399,22 +1399,22 @@ fungsi isi_nama_literal(b: *u8) -> i64 {
     *(b + 5) = 97
     *(b + 6) = 108
     *(b + 7) = 0
-    kembali 7
+    return 7
 }
 
-fungsi isi_nama_untuk(b: *u8) -> i64 {
-    # "untuk"
+fn isi_nama_untuk(b: *mut u8) -> i64 {
+    // "untuk"
     *(b + 0) = 117
     *(b + 1) = 110
     *(b + 2) = 116
     *(b + 3) = 117
     *(b + 4) = 107
     *(b + 5) = 0
-    kembali 5
+    return 5
 }
 
-fungsi isi_nama_berkas_io(b: *u8) -> i64 {
-    # "berkas_io"
+fn isi_nama_berkas_io(b: *mut u8) -> i64 {
+    // "berkas_io"
     *(b + 0) = 98
     *(b + 1) = 101
     *(b + 2) = 114
@@ -1425,11 +1425,11 @@ fungsi isi_nama_berkas_io(b: *u8) -> i64 {
     *(b + 7) = 105
     *(b + 8) = 111
     *(b + 9) = 0
-    kembali 9
+    return 9
 }
 
-fungsi isi_nama_keluar(b: *u8) -> i64 {
-    # "keluar"
+fn isi_nama_keluar(b: *mut u8) -> i64 {
+    // "keluar"
     *(b + 0) = 107
     *(b + 1) = 101
     *(b + 2) = 108
@@ -1437,22 +1437,22 @@ fungsi isi_nama_keluar(b: *u8) -> i64 {
     *(b + 4) = 97
     *(b + 5) = 114
     *(b + 6) = 0
-    kembali 6
+    return 6
 }
 
-fungsi isi_nama_cetak(b: *u8) -> i64 {
-    # "cetak"
+fn isi_nama_cetak(b: *mut u8) -> i64 {
+    // "cetak"
     *(b + 0) = 99
     *(b + 1) = 101
     *(b + 2) = 116
     *(b + 3) = 97
     *(b + 4) = 107
     *(b + 5) = 0
-    kembali 5
+    return 5
 }
 
-fungsi isi_nama_array(b: *u8) -> i64 {
-    # "array_literal"
+fn isi_nama_array(b: *mut u8) -> i64 {
+    // "array_literal"
     *(b + 0) = 97
     *(b + 1) = 114
     *(b + 2) = 114
@@ -1467,11 +1467,11 @@ fungsi isi_nama_array(b: *u8) -> i64 {
     *(b + 11) = 97
     *(b + 12) = 108
     *(b + 13) = 0
-    kembali 13
+    return 13
 }
 
-fungsi isi_nama_harus_gagal(b: *u8) -> i64 {
-    # "harus_gagal"
+fn isi_nama_harus_gagal(b: *mut u8) -> i64 {
+    // "harus_gagal"
     *(b + 0) = 104
     *(b + 1) = 97
     *(b + 2) = 114
@@ -1484,11 +1484,11 @@ fungsi isi_nama_harus_gagal(b: *u8) -> i64 {
     *(b + 9) = 97
     *(b + 10) = 108
     *(b + 11) = 0
-    kembali 11
+    return 11
 }
 
-fungsi isi_nama_alamat(b: *u8) -> i64 {
-    # "alamat"
+fn isi_nama_alamat(b: *mut u8) -> i64 {
+    // "alamat"
     *(b + 0) = 97
     *(b + 1) = 108
     *(b + 2) = 97
@@ -1496,11 +1496,11 @@ fungsi isi_nama_alamat(b: *u8) -> i64 {
     *(b + 4) = 97
     *(b + 5) = 116
     *(b + 6) = 0
-    kembali 6
+    return 6
 }
 
-fungsi isi_nama_komentar_jahat(b: *u8) -> i64 {
-    # "komentar_jahat"
+fn isi_nama_komentar_jahat(b: *mut u8) -> i64 {
+    // "komentar_jahat"
     *(b + 0) = 107
     *(b + 1) = 111
     *(b + 2) = 109
@@ -1516,11 +1516,11 @@ fungsi isi_nama_komentar_jahat(b: *u8) -> i64 {
     *(b + 12) = 97
     *(b + 13) = 116
     *(b + 14) = 0
-    kembali 14
+    return 14
 }
 
-fungsi isi_nama_pintas(b: *u8) -> i64 {
-    # "pintas"
+fn isi_nama_pintas(b: *mut u8) -> i64 {
+    // "pintas"
     *(b + 0) = 112
     *(b + 1) = 105
     *(b + 2) = 110
@@ -1528,11 +1528,11 @@ fungsi isi_nama_pintas(b: *u8) -> i64 {
     *(b + 4) = 97
     *(b + 5) = 115
     *(b + 6) = 0
-    kembali 6
+    return 6
 }
 
-fungsi isi_nama_struct_literal(b: *u8) -> i64 {
-    # "struct_literal"
+fn isi_nama_struct_literal(b: *mut u8) -> i64 {
+    // "struct_literal"
     *(b + 0) = 115
     *(b + 1) = 116
     *(b + 2) = 114
@@ -1548,11 +1548,11 @@ fungsi isi_nama_struct_literal(b: *u8) -> i64 {
     *(b + 12) = 97
     *(b + 13) = 108
     *(b + 14) = 0
-    kembali 14
+    return 14
 }
 
-fungsi isi_nama_indeks(b: *u8) -> i64 {
-    # "indeks_penunjuk"
+fn isi_nama_indeks(b: *mut u8) -> i64 {
+    // "indeks_penunjuk"
     *(b + 0) = 105
     *(b + 1) = 110
     *(b + 2) = 100
@@ -1569,13 +1569,71 @@ fungsi isi_nama_indeks(b: *u8) -> i64 {
     *(b + 13) = 117
     *(b + 14) = 107
     *(b + 15) = 0
-    kembali 15
+    return 15
 }
 
 
-fungsi lapor_gagal(nama: *u8, pn: i64, tahap: i64) -> kosong {
-    variabel msg: *u8 = petakan(512)
-    variabel pos: i64 = isi_pesan_gagal(msg)
+fn isi_nama_fitur_080(b: *mut u8) -> i64 {
+    // "fitur_080"
+    *(b + 0) = 102
+    *(b + 1) = 105
+    *(b + 2) = 116
+    *(b + 3) = 117
+    *(b + 4) = 114
+    *(b + 5) = 95
+    *(b + 6) = 48
+    *(b + 7) = 56
+    *(b + 8) = 48
+    *(b + 9) = 0
+    return 9
+}
+
+fn isi_nama_immutabel_gagal(b: *mut u8) -> i64 {
+    // "immutabel_gagal"
+    *(b + 0) = 105
+    *(b + 1) = 109
+    *(b + 2) = 109
+    *(b + 3) = 117
+    *(b + 4) = 116
+    *(b + 5) = 97
+    *(b + 6) = 98
+    *(b + 7) = 101
+    *(b + 8) = 108
+    *(b + 9) = 95
+    *(b + 10) = 103
+    *(b + 11) = 97
+    *(b + 12) = 103
+    *(b + 13) = 97
+    *(b + 14) = 108
+    *(b + 15) = 0
+    return 15
+}
+
+fn isi_nama_ptr_konst_gagal(b: *mut u8) -> i64 {
+    // "ptr_konst_gagal"
+    *(b + 0) = 112
+    *(b + 1) = 116
+    *(b + 2) = 114
+    *(b + 3) = 95
+    *(b + 4) = 107
+    *(b + 5) = 111
+    *(b + 6) = 110
+    *(b + 7) = 115
+    *(b + 8) = 116
+    *(b + 9) = 95
+    *(b + 10) = 103
+    *(b + 11) = 97
+    *(b + 12) = 103
+    *(b + 13) = 97
+    *(b + 14) = 108
+    *(b + 15) = 0
+    return 15
+}
+
+
+fn lapor_gagal(nama: *mut u8, pn: i64, tahap: i64) -> void {
+    let mut msg: *mut u8 = petakan(512)
+    let mut pos: i64 = isi_pesan_gagal(msg)
     pos = salin(msg, pos, nama, pn)
     *(msg + pos) = 32
     *(msg + pos + 1) = 116
@@ -1590,9 +1648,9 @@ fungsi lapor_gagal(nama: *u8, pn: i64, tahap: i64) -> kosong {
     tulis_semuanya(1, msg, pos + 1)
 }
 
-fungsi lapor_ok(nama: *u8, pn: i64, kode: i64) -> kosong {
-    variabel msg: *u8 = petakan(512)
-    variabel pos: i64 = isi_pesan_ok(msg)
+fn lapor_ok(nama: *mut u8, pn: i64, kode: i64) -> void {
+    let mut msg: *mut u8 = petakan(512)
+    let mut pos: i64 = isi_pesan_ok(msg)
     pos = salin(msg, pos, nama, pn)
     *(msg + pos) = 32
     *(msg + pos + 1) = 107
@@ -1606,180 +1664,186 @@ fungsi lapor_ok(nama: *u8, pn: i64, kode: i64) -> kosong {
     tulis_semuanya(1, msg, pos + 1)
 }
 
-fungsi uji_satu(nama: *u8, pn: i64, harap: i64) -> i64 {
-    variabel src: *u8 = petakan(512)
-    variabel out2: *u8 = petakan(512)
-    variabel out3: *u8 = petakan(512)
-    variabel pos: i64 = isi_awalan_sumber(src)
+fn uji_satu(nama: *mut u8, pn: i64, harap: i64) -> i64 {
+    let mut src: *mut u8 = petakan(512)
+    let mut out2: *mut u8 = petakan(512)
+    let mut out3: *mut u8 = petakan(512)
+    let mut pos: i64 = isi_awalan_sumber(src)
     pos = salin(src, pos, nama, pn)
-    variabel ujung: *u8 = petakan(16)
+    let mut ujung: *mut u8 = petakan(16)
     isi_akhiran_sumber(ujung)
     pos = salin(src, pos, ujung, 4)
     *(src + pos) = 0
-    variabel aw2: *u8 = petakan(32)
+    let mut aw2: *mut u8 = petakan(32)
     isi_awalan_keluaran(aw2)
     pos = salin(out2, 0, aw2, 17)
     pos = salin(out2, pos, nama, pn)
-    variabel ak2: *u8 = petakan(16)
+    let mut ak2: *mut u8 = petakan(16)
     isi_akhiran_gen2(ak2)
     pos = salin(out2, pos, ak2, 5)
     *(out2 + pos) = 0
     pos = salin(out3, 0, aw2, 17)
     pos = salin(out3, pos, nama, pn)
-    variabel ak3: *u8 = petakan(16)
+    let mut ak3: *mut u8 = petakan(16)
     isi_akhiran_gen3(ak3)
     pos = salin(out3, pos, ak3, 5)
     *(out3 + pos) = 0
-    variabel g2: *u8 = petakan(64)
+    let mut g2: *mut u8 = petakan(64)
     isi_jalur_gen2(g2)
-    variabel g3: *u8 = petakan(64)
+    let mut g3: *mut u8 = petakan(64)
     isi_jalur_gen3(g3)
-    variabel dasho: *u8 = petakan(8)
+    let mut dasho: *mut u8 = petakan(8)
     isi_tanda_o(dasho)
-    variabel arrb: *u8 = petakan(128)
-    variabel arr: *i64 = ke_penunjuk(arrb)
+    let mut arrb: *mut u8 = petakan(128)
+    let mut arr: *mut i64 = ke_penunjuk(arrb)
     argv4(arr, g2, src, dasho, out2)
-    variabel r: i64 = exec_tunggu(g2, arr)
-    jika r != 0 {
+    let mut r: i64 = exec_tunggu(g2, arr)
+    if r != 0 {
         lapor_gagal(nama, pn, 31)
-        kembali 31
+        return 31
     }
     argv4(arr, g3, src, dasho, out3)
     r = exec_tunggu(g3, arr)
-    jika r != 0 {
+    if r != 0 {
         lapor_gagal(nama, pn, 32)
-        kembali 32
+        return 32
     }
-    variabel ba: *u8 = petakan(1048576)
-    variabel bb: *u8 = petakan(1048576)
-    jika !sama_berkas(out2, out3, ba, bb, 1048575) {
+    let mut ba: *mut u8 = petakan(1048576)
+    let mut bb: *mut u8 = petakan(1048576)
+    if !sama_berkas(out2, out3, ba, bb, 1048575) {
         lapor_gagal(nama, pn, 33)
-        kembali 33
+        return 33
     }
     argv1(arr, out2)
-    variabel k2: i64 = exec_tunggu(out2, arr)
+    let mut k2: i64 = exec_tunggu(out2, arr)
     argv1(arr, out3)
-    variabel k3: i64 = exec_tunggu(out3, arr)
-    jika k2 != harap {
+    let mut k3: i64 = exec_tunggu(out3, arr)
+    if k2 != harap {
         lapor_gagal(nama, pn, 34)
-        kembali 34
+        return 34
     }
-    jika k3 != harap {
+    if k3 != harap {
         lapor_gagal(nama, pn, 34)
-        kembali 34
+        return 34
     }
     lapor_ok(nama, pn, k2)
-    kembali 0
+    return 0
 }
 
-# Uji negatif: kompilasi harus gagal pada gen2 dan gen3 (kode bukan 0).
-fungsi uji_gagal_satu(nama: *u8, pn: i64) -> i64 {
-    variabel src: *u8 = petakan(512)
-    variabel out: *u8 = petakan(512)
-    variabel pos: i64 = isi_awalan_sumber(src)
+// Uji negatif: kompilasi harus gagal pada gen2 dan gen3 (kode bukan 0).
+fn uji_gagal_satu(nama: *mut u8, pn: i64) -> i64 {
+    let mut src: *mut u8 = petakan(512)
+    let mut out: *mut u8 = petakan(512)
+    let mut pos: i64 = isi_awalan_sumber(src)
     pos = salin(src, pos, nama, pn)
-    variabel ujung: *u8 = petakan(16)
+    let mut ujung: *mut u8 = petakan(16)
     isi_akhiran_sumber(ujung)
     pos = salin(src, pos, ujung, 4)
     *(src + pos) = 0
-    variabel aw: *u8 = petakan(32)
+    let mut aw: *mut u8 = petakan(32)
     isi_awalan_keluaran(aw)
     pos = salin(out, 0, aw, 17)
     pos = salin(out, pos, nama, pn)
-    variabel ak: *u8 = petakan(16)
+    let mut ak: *mut u8 = petakan(16)
     isi_akhiran_gen2(ak)
     pos = salin(out, pos, ak, 5)
     *(out + pos) = 0
-    variabel g2: *u8 = petakan(64)
+    let mut g2: *mut u8 = petakan(64)
     isi_jalur_gen2(g2)
-    variabel g3: *u8 = petakan(64)
+    let mut g3: *mut u8 = petakan(64)
     isi_jalur_gen3(g3)
-    variabel dasho: *u8 = petakan(8)
+    let mut dasho: *mut u8 = petakan(8)
     isi_tanda_o(dasho)
-    variabel arrb: *u8 = petakan(128)
-    variabel arr: *i64 = ke_penunjuk(arrb)
+    let mut arrb: *mut u8 = petakan(128)
+    let mut arr: *mut i64 = ke_penunjuk(arrb)
     argv4(arr, g2, src, dasho, out)
-    variabel r: i64 = exec_tunggu(g2, arr)
-    jika r == 0 {
+    let mut r: i64 = exec_tunggu(g2, arr)
+    if r == 0 {
         lapor_gagal(nama, pn, 41)
-        kembali 41
+        return 41
     }
     argv4(arr, g3, src, dasho, out)
     r = exec_tunggu(g3, arr)
-    jika r == 0 {
+    if r == 0 {
         lapor_gagal(nama, pn, 42)
-        kembali 42
+        return 42
     }
     lapor_ok(nama, pn, r)
-    kembali 0
+    return 0
 }
 
-fungsi siap_gen() -> bool {
-    variabel g2: *u8 = petakan(64)
+fn siap_gen() -> bool {
+    let mut g2: *mut u8 = petakan(64)
     isi_jalur_gen2(g2)
-    variabel tmp: *u8 = petakan(64)
-    jika muat(g2, tmp, 63) < 0 { kembali salah }
-    kembali benar
+    let mut tmp: *mut u8 = petakan(64)
+    if muat(g2, tmp, 63) < 0 { return false }
+    return true
 }
 
-fungsi uji() -> i64 {
-    jika !siap_gen() {
-        variabel msg0: *u8 = petakan(256)
-        variabel p0: i64 = isi_pesan_gen2_tiada(msg0)
+fn uji() -> i64 {
+    if !siap_gen() {
+        let mut msg0: *mut u8 = petakan(256)
+        let mut p0: i64 = isi_pesan_gen2_tiada(msg0)
         tulis_semuanya(1, msg0, p0)
-        kembali 21
+        return 21
     }
-    variabel fuji: *u8 = petakan(32)
+    let mut fuji: *mut u8 = petakan(32)
     isi_folder_uji(fuji)
     mkdir_satu(fuji)
-    variabel gagal: i64 = 0
-    variabel nb: *u8 = petakan(64)
-    variabel pn: i64 = isi_nama_besar(nb)
-    jika uji_satu(nb, pn, 113) != 0 { gagal = gagal + 1 }
+    let mut gagal: i64 = 0
+    let mut nb: *mut u8 = petakan(64)
+    let mut pn: i64 = isi_nama_besar(nb)
+    if uji_satu(nb, pn, 113) != 0 { gagal = gagal + 1 }
     pn = isi_nama_bit(nb)
-    jika uji_satu(nb, pn, 172) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 172) != 0 { gagal = gagal + 1 }
     pn = isi_nama_fib(nb)
-    jika uji_satu(nb, pn, 55) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 55) != 0 { gagal = gagal + 1 }
     pn = isi_nama_kembali(nb)
-    jika uji_satu(nb, pn, 9) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 9) != 0 { gagal = gagal + 1 }
     pn = isi_nama_lompat(nb)
-    jika uji_satu(nb, pn, 49) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 49) != 0 { gagal = gagal + 1 }
     pn = isi_nama_loop2(nb)
-    jika uji_satu(nb, pn, 36) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 36) != 0 { gagal = gagal + 1 }
     pn = isi_nama_pendek(nb)
-    jika uji_satu(nb, pn, 3) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 3) != 0 { gagal = gagal + 1 }
     pn = isi_nama_tunjuk(nb)
-    jika uji_satu(nb, pn, 71) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 71) != 0 { gagal = gagal + 1 }
     pn = isi_nama_compound(nb)
-    jika uji_satu(nb, pn, 41) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 41) != 0 { gagal = gagal + 1 }
     pn = isi_nama_indeks(nb)
-    jika uji_satu(nb, pn, 121) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 121) != 0 { gagal = gagal + 1 }
     pn = isi_nama_teks(nb)
-    jika uji_satu(nb, pn, 143) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 143) != 0 { gagal = gagal + 1 }
     pn = isi_nama_literal(nb)
-    jika uji_satu(nb, pn, 60) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 60) != 0 { gagal = gagal + 1 }
     pn = isi_nama_untuk(nb)
-    jika uji_satu(nb, pn, 77) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 77) != 0 { gagal = gagal + 1 }
     pn = isi_nama_berkas_io(nb)
-    jika uji_satu(nb, pn, 102) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 102) != 0 { gagal = gagal + 1 }
     pn = isi_nama_keluar(nb)
-    jika uji_satu(nb, pn, 7) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 7) != 0 { gagal = gagal + 1 }
     pn = isi_nama_cetak(nb)
-    jika uji_satu(nb, pn, 0) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 0) != 0 { gagal = gagal + 1 }
     pn = isi_nama_array(nb)
-    jika uji_satu(nb, pn, 83) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 83) != 0 { gagal = gagal + 1 }
     pn = isi_nama_harus_gagal(nb)
-    jika uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
     pn = isi_nama_alamat(nb)
-    jika uji_satu(nb, pn, 99) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 99) != 0 { gagal = gagal + 1 }
     pn = isi_nama_komentar_jahat(nb)
-    jika uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
     pn = isi_nama_pintas(nb)
-    jika uji_satu(nb, pn, 106) != 0 { gagal = gagal + 1 }
+    if uji_satu(nb, pn, 106) != 0 { gagal = gagal + 1 }
     pn = isi_nama_struct_literal(nb)
-    jika uji_satu(nb, pn, 42) != 0 { gagal = gagal + 1 }
-    variabel msg: *u8 = petakan(256)
-    variabel pos: i64 = isi_pesan_uji_awal(msg)
+    if uji_satu(nb, pn, 42) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_fitur_080(nb)
+    if uji_satu(nb, pn, 16) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_immutabel_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_ptr_konst_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    let mut msg: *mut u8 = petakan(256)
+    let mut pos: i64 = isi_pesan_uji_awal(msg)
     pos = tambah_angka(msg, pos, gagal)
     *(msg + pos) = 32
     *(msg + pos + 1) = 103
@@ -1790,142 +1854,142 @@ fungsi uji() -> i64 {
     *(msg + pos + 6) = 46
     *(msg + pos + 7) = 10
     tulis_semuanya(1, msg, pos + 8)
-    jika gagal != 0 { kembali 1 }
-    kembali 0
+    if gagal != 0 { return 1 }
+    return 0
 }
 
-fungsi bangun() -> i64 {
-    variabel seed: *u8 = petakan(64)
+fn bangun() -> i64 {
+    let mut seed: *mut u8 = petakan(64)
     isi_jalur_seed(seed)
-    jika !sha256_cocok(seed) {
-        variabel mh: *u8 = petakan(256)
-        variabel ph: i64 = isi_pesan_hash_salah(mh)
+    if !sha256_cocok(seed) {
+        let mut mh: *mut u8 = petakan(256)
+        let mut ph: i64 = isi_pesan_hash_salah(mh)
         tulis_semuanya(1, mh, ph)
-        kembali 11
+        return 11
     }
-    variabel fb: *u8 = petakan(16)
+    let mut fb: *mut u8 = petakan(16)
     isi_folder_build(fb)
     mkdir_satu(fb)
-    variabel fbn: *u8 = petakan(32)
+    let mut fbn: *mut u8 = petakan(32)
     isi_folder_build_native(fbn)
     mkdir_satu(fbn)
-    variabel sumber: *u8 = petakan(64)
+    let mut sumber: *mut u8 = petakan(64)
     isi_jalur_sumber(sumber)
-    variabel g2: *u8 = petakan(64)
+    let mut g2: *mut u8 = petakan(64)
     isi_jalur_gen2(g2)
-    variabel g3: *u8 = petakan(64)
+    let mut g3: *mut u8 = petakan(64)
     isi_jalur_gen3(g3)
-    variabel dasho: *u8 = petakan(8)
+    let mut dasho: *mut u8 = petakan(8)
     isi_tanda_o(dasho)
-    variabel arrb: *u8 = petakan(128)
-    variabel arr: *i64 = ke_penunjuk(arrb)
+    let mut arrb: *mut u8 = petakan(128)
+    let mut arr: *mut i64 = ke_penunjuk(arrb)
     argv4(arr, seed, sumber, dasho, g2)
-    variabel r: i64 = exec_tunggu(seed, arr)
-    jika r != 0 { kembali 12 }
-    jika chmod755(g2) < 0 { kembali 13 }
+    let mut r: i64 = exec_tunggu(seed, arr)
+    if r != 0 { return 12 }
+    if chmod755(g2) < 0 { return 13 }
     argv4(arr, g2, sumber, dasho, g3)
     r = exec_tunggu(g2, arr)
-    jika r != 0 { kembali 14 }
-    jika chmod755(g3) < 0 { kembali 15 }
-    variabel ba: *u8 = petakan(1048576)
-    variabel bb: *u8 = petakan(1048576)
-    jika !sama_berkas(g2, g3, ba, bb, 1048575) { kembali 16 }
-    variabel asrc: *u8 = petakan(64)
+    if r != 0 { return 14 }
+    if chmod755(g3) < 0 { return 15 }
+    let mut ba: *mut u8 = petakan(1048576)
+    let mut bb: *mut u8 = petakan(1048576)
+    if !sama_berkas(g2, g3, ba, bb, 1048575) { return 16 }
+    let mut asrc: *mut u8 = petakan(64)
     isi_jalur_alat_sumber(asrc)
-    variabel ag2: *u8 = petakan(64)
+    let mut ag2: *mut u8 = petakan(64)
     isi_jalur_alat_gen2(ag2)
-    variabel ag3: *u8 = petakan(64)
+    let mut ag3: *mut u8 = petakan(64)
     isi_jalur_alat_gen3(ag3)
     argv4(arr, g2, asrc, dasho, ag2)
     r = exec_tunggu(g2, arr)
-    jika r != 0 { kembali 17 }
+    if r != 0 { return 17 }
     argv4(arr, g3, asrc, dasho, ag3)
     r = exec_tunggu(g3, arr)
-    jika r != 0 { kembali 18 }
-    jika !sama_berkas(ag2, ag3, ba, bb, 1048575) { kembali 19 }
-    variabel mok: *u8 = petakan(256)
-    variabel pok: i64 = isi_pesan_bangun_ok(mok)
+    if r != 0 { return 18 }
+    if !sama_berkas(ag2, ag3, ba, bb, 1048575) { return 19 }
+    let mut mok: *mut u8 = petakan(256)
+    let mut pok: i64 = isi_pesan_bangun_ok(mok)
     tulis_semuanya(1, mok, pok)
-    kembali 0
+    return 0
 }
 
-fungsi buat_tujuan(folder: *u8, pf: i64) -> *u8 {
-    variabel dst: *u8 = petakan(1024)
-    variabel pos: i64 = salin(dst, 0, folder, pf)
-    variabel ak: *u8 = petakan(16)
+fn buat_tujuan(folder: *mut u8, pf: i64) -> *mut u8 {
+    let mut dst: *mut u8 = petakan(1024)
+    let mut pos: i64 = salin(dst, 0, folder, pf)
+    let mut ak: *mut u8 = petakan(16)
     isi_akhiran_svarac(ak)
     pos = salin(dst, pos, ak, 8)
     *(dst + pos) = 0
-    kembali dst
+    return dst
 }
 
-fungsi pasang(folder: *u8, pf: i64) -> i64 {
-    jika !siap_gen() {
-        variabel msg0: *u8 = petakan(256)
-        variabel p0: i64 = isi_pesan_gen2_tiada(msg0)
+fn pasang(folder: *mut u8, pf: i64) -> i64 {
+    if !siap_gen() {
+        let mut msg0: *mut u8 = petakan(256)
+        let mut p0: i64 = isi_pesan_gen2_tiada(msg0)
         tulis_semuanya(1, msg0, p0)
-        kembali 41
+        return 41
     }
     mkdir_p(folder, pf)
-    variabel dst: *u8 = buat_tujuan(folder, pf)
-    variabel g2: *u8 = petakan(64)
+    let mut dst: *mut u8 = buat_tujuan(folder, pf)
+    let mut g2: *mut u8 = petakan(64)
     isi_jalur_gen2(g2)
-    jika !salin_berkas(g2, dst) { kembali 42 }
-    jika chmod755(dst) < 0 { kembali 43 }
-    variabel msg: *u8 = petakan(1024)
-    variabel pos: i64 = isi_pesan_pasang_ok(msg)
+    if !salin_berkas(g2, dst) { return 42 }
+    if chmod755(dst) < 0 { return 43 }
+    let mut msg: *mut u8 = petakan(1024)
+    let mut pos: i64 = isi_pesan_pasang_ok(msg)
     pos = salin(msg, pos, folder, pf)
     *(msg + pos) = 10
     tulis_semuanya(1, msg, pos + 1)
-    kembali 0
+    return 0
 }
 
-fungsi hapus(folder: *u8, pf: i64) -> i64 {
-    variabel dst: *u8 = buat_tujuan(folder, pf)
-    variabel r: i64 = syscall(87, dst, 0, 0, 0, 0, 0)
-    jika r < 0 {
-        variabel msg: *u8 = petakan(256)
-        variabel p: i64 = isi_pesan_hapus_gagal(msg)
+fn hapus(folder: *mut u8, pf: i64) -> i64 {
+    let mut dst: *mut u8 = buat_tujuan(folder, pf)
+    let mut r: i64 = syscall(87, dst, 0, 0, 0, 0, 0)
+    if r < 0 {
+        let mut msg: *mut u8 = petakan(256)
+        let mut p: i64 = isi_pesan_hapus_gagal(msg)
         tulis_semuanya(1, msg, p)
-        kembali 44
+        return 44
     }
-    variabel msg2: *u8 = petakan(1024)
-    variabel pos: i64 = isi_pesan_hapus_ok(msg2)
+    let mut msg2: *mut u8 = petakan(1024)
+    let mut pos: i64 = isi_pesan_hapus_ok(msg2)
     pos = salin(msg2, pos, folder, pf)
     *(msg2 + pos) = 10
     tulis_semuanya(1, msg2, pos + 1)
-    kembali 0
+    return 0
 }
 
-fungsi utama() -> i64 {
-    jika jumlah_argumen() < 2 {
-        variabel mu: *u8 = petakan(256)
-        variabel pu: i64 = isi_pesan_penggunaan(mu)
+fn main() -> i64 {
+    if jumlah_argumen() < 2 {
+        let mut mu: *mut u8 = petakan(256)
+        let mut pu: i64 = isi_pesan_penggunaan(mu)
         tulis_semuanya(1, mu, pu)
-        kembali 2
+        return 2
     }
-    variabel mode: *u8 = argumen_mentah(1)
-    variabel pm: i64 = pjg_teks(mode)
-    variabel buf: *u8 = petakan(32)
-    variabel pb: i64 = isi_mode_bangun(buf)
-    jika sama_rentang(mode, pm, buf, pb) { kembali bangun() }
-    variabel pj: i64 = isi_mode_uji(buf)
-    jika sama_rentang(mode, pm, buf, pj) { kembali uji() }
-    variabel pp: i64 = isi_mode_pasang(buf)
-    jika sama_rentang(mode, pm, buf, pp) {
-        jika jumlah_argumen() < 3 { kembali 2 }
-        variabel folder: *u8 = argumen_mentah(2)
-        kembali pasang(folder, pjg_teks(folder))
+    let mut mode: *mut u8 = argumen_mentah(1)
+    let mut pm: i64 = pjg_teks(mode)
+    let mut buf: *mut u8 = petakan(32)
+    let mut pb: i64 = isi_mode_bangun(buf)
+    if sama_rentang(mode, pm, buf, pb) { return bangun() }
+    let mut pj: i64 = isi_mode_uji(buf)
+    if sama_rentang(mode, pm, buf, pj) { return uji() }
+    let mut pp: i64 = isi_mode_pasang(buf)
+    if sama_rentang(mode, pm, buf, pp) {
+        if jumlah_argumen() < 3 { return 2 }
+        let mut folder: *mut u8 = argumen_mentah(2)
+        return pasang(folder, pjg_teks(folder))
     }
-    variabel ph: i64 = isi_mode_hapus(buf)
-    jika sama_rentang(mode, pm, buf, ph) {
-        jika jumlah_argumen() < 3 { kembali 2 }
-        variabel folder2: *u8 = argumen_mentah(2)
-        kembali hapus(folder2, pjg_teks(folder2))
+    let mut ph: i64 = isi_mode_hapus(buf)
+    if sama_rentang(mode, pm, buf, ph) {
+        if jumlah_argumen() < 3 { return 2 }
+        let mut folder2: *mut u8 = argumen_mentah(2)
+        return hapus(folder2, pjg_teks(folder2))
     }
-    variabel ms: *u8 = petakan(256)
-    variabel ps: i64 = isi_pesan_mode_salah(ms)
+    let mut ms: *mut u8 = petakan(256)
+    let mut ps: i64 = isi_pesan_mode_salah(ms)
     tulis_semuanya(1, ms, ps)
-    kembali 2
+    return 2
 }
 
