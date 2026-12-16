@@ -22,9 +22,9 @@ jobs:
             find . -name '*.rs' -not -path './.git/*'
             gagal=1
           fi
-          if find . -name '*.sh' -not -path './.git/*' | grep -q .; then
-            echo "Galat: masih ada berkas .sh di repo"
-            find . -name '*.sh' -not -path './.git/*'
+          if find . -name '*.sh' -not -path './.git/*' -not -path './install.sh' | grep -q .; then
+            echo "Galat: berkas .sh selain install.sh tidak diizinkan"
+            find . -name '*.sh' -not -path './.git/*' -not -path './install.sh'
             gagal=1
           fi
           if [ -f Makefile ]; then
