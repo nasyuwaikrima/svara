@@ -1487,6 +1487,18 @@ fungsi isi_nama_harus_gagal(b: *u8) -> i64 {
     kembali 11
 }
 
+fungsi isi_nama_alamat(b: *u8) -> i64 {
+    # "alamat"
+    *(b + 0) = 97
+    *(b + 1) = 108
+    *(b + 2) = 97
+    *(b + 3) = 109
+    *(b + 4) = 97
+    *(b + 5) = 116
+    *(b + 6) = 0
+    kembali 6
+}
+
 fungsi isi_nama_indeks(b: *u8) -> i64 {
     # "indeks_penunjuk"
     *(b + 0) = 105
@@ -1706,6 +1718,8 @@ fungsi uji() -> i64 {
     jika uji_satu(nb, pn, 83) != 0 { gagal = gagal + 1 }
     pn = isi_nama_harus_gagal(nb)
     jika uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_alamat(nb)
+    jika uji_satu(nb, pn, 99) != 0 { gagal = gagal + 1 }
     variabel msg: *u8 = petakan(256)
     variabel pos: i64 = isi_pesan_uji_awal(msg)
     pos = tambah_angka(msg, pos, gagal)

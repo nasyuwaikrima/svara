@@ -1846,6 +1846,20 @@ fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
             k.galat = 74
             kembali tipe_i64(k)
         }
+        jika op == 33 {
+            variabel operand: i64 = (k.node + n).b
+            variabel oj: i64 = (k.node + operand).jenis
+            jika oj == 31 atau oj == 35 atau oj == 36 {
+                variabel ot: *Tipe = kompilasi_alamat(k, operand)
+                kembali tipe_penunjuk(k, ot)
+            }
+            jika oj == 33 dan (k.node + operand).a == 22 {
+                variabel ot2: *Tipe = kompilasi_alamat(k, operand)
+                kembali tipe_penunjuk(k, ot2)
+            }
+            k.galat = 75
+            kembali tipe_i64(k)
+        }
         variabel t: *Tipe = kompilasi_ekspresi(k, (k.node + n).b, harapan)
         jika op == 21 {
             neg_rax(k)
