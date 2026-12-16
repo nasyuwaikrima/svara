@@ -10,7 +10,7 @@ identik secara byte**.
 
 | Nama | Dibuat oleh | Arti |
 |------|-------------|------|
-| `seed/svarac` | Arsip F5, dirotasi 0.7.0 | Biner seed yang diawetkan. Awalnya gen1 dari kompilator Rust terakhir; kini gen2 hasil rotasi (lihat §7) |
+| `seed/svarac` | Arsip F5, dirotasi 0.8.0 | Biner seed yang diawetkan. Awalnya gen1 dari kompilator Rust terakhir; kini gen2 hasil rotasi 0.8.0 (lihat §7) |
 | `gen1` | `seed/svarac` | Kompilator yang lahir dari sumber Svara Core |
 | `gen2` | `gen1` | Kompilator generasi kedua |
 | `gen3` | `gen2` | Kompilator generasi ketiga |
@@ -61,8 +61,11 @@ Alat itu memeriksa hash `seed/svarac` terhadap catatan di dalam
 dibangun oleh kompilator Rust terakhir sesaat sebelum arsip F5 (sumbernya
 tetap tersimpan di histori Git; tidak ada berkas `.rs` di HEAD dan tidak ada
 langkah build yang memanggil Cargo). Pada pematangan 0.7.0 seed dirotasi ke
-`gen2` yang dibangun seed lama dari sumber Svara yang sama (§7), jadi seed
-kini juga lahir dari `compiler_native/utama.svr`.
+`gen2` yang dibangun seed lama dari sumber Svara yang sama (§7). Pada
+redesain 0.8.0 seed dirotasi sekali lagi setelah sumber dimigrasikan ke
+sintaks baru, sehingga seed saat ini juga lahir dari
+`compiler_native/utama.svr` dan hash-nya
+`e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`.
 
 ---
 
@@ -172,5 +175,14 @@ jalan keluar yang sah adalah rotasi seed yang disengaja:
 
 Rotasi pertama dilakukan pada commit optimasi codegen 0.7.0: seed baru
 adalah `gen2` lama (hash `1a87bcec…`), dan generasi berikutnya konvergen
-pada hash yang dicatat di `compiler_native/README.md`. Tanpa langkah ini,
-perubahan emisi tidak akan pernah melewati gerbang generasi kedua.
+pada hash yang dicatat di `compiler_native/README.md`.
+
+Rotasi kedua dilakukan pada redesain 0.8.0 karena seed 0.7.0 hanya memahami
+sintaks lama dan tidak dapat mengompilasi sumber yang sudah dimigrasikan ke
+sintaks internasional. Sumber dimigrasikan dengan jembatan transisi,
+`gen2` hasil kompilasi sumber baru diverifikasi dengan corpus 0.8, lalu
+biner tersebut dipromosikan menjadi `seed/svarac`. Seed dan generasi
+berikutnya kini konvergen pada hash
+`e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`.
+Tanpa langkah rotasi ini, perubahan sintaks/emisi tidak bisa melewati
+gerbang generasi kedua.

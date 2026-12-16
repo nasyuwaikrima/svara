@@ -19,13 +19,24 @@ seed yang diawetkan di `seed/svarac` lewat alat `alat/jalankan.svr`.
 
 Pematangan 0.7.0 (setelah F5) memperluas Core yang dijamin kompilator
 self-hosted: literal teks/karakter/angka, literal array tetap dan struct,
-perulangan `untuk` gaya-C, penugasan majemuk dan indeks penunjuk yang
+perulangan `for` gaya-C, penugasan majemuk dan indeks penunjuk yang
 benar, builtin `cetak`/`baca`/`tulis`/`buka`/`tutup`/`keluar`/`mmap`, CLI
 `--help`/`--version`, serta diagnostik berposisi yang menggagalkan
 kompilasi yang gagal. Kecepatan juga dinaikkan (arena tipe pada
-kompilator; immediate 32-bit dan pintasan push/pop pada codegen), yang
-mengharuskan satu rotasi seed (§7 di [bootstrap.md](bootstrap.md)).
-Corpus kini 20 program positif dan 2 negatif di `tests/native/`.
+kompilator; immediate 32-bit dan pintasan push/pop pada codegen).
+
+**Redesain 0.8.0** memigrasikan kompilator, alat bootstrap, dan corpus ke
+sintaks internasional (`fn`, `struct`, `let`/`let mut`/`const`, `if`/`else`,
+`while`, `for`, `return`, `break`, `continue`, `true`/`false`, `void`,
+`*mut T`/`*const T`, `[T; N]`, `and`/`or`/`not`, komentar `//` dan
+`/* */`), menambah penegakan binding immutable dan penolakan tulis lewat
+`*const T` (galat 95), serta short-circuit untuk `and`/`or`. Seed
+dirotasi sekali lagi ke hash
+`e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`
+(§7 di [bootstrap.md](bootstrap.md)). Corpus kini 21 program positif dan
+4 negatif di `tests/native/`. Ini adalah subset 0.8 yang diimplementasikan;
+slice/`str`, `unsafe`, enum, bounds check, dan copy-by-value aggregate
+masih proposal ([svara-core.md](svara-core.md)).
 
 Tabel audit di §1 adalah potret kondisi awal proyek (F0), bukan kondisi HEAD.
 
@@ -92,9 +103,10 @@ Yang dibutuhkan adalah **subset tertutup** yang cukup untuk menulis kompilator.
 
 Svara Core adalah subset statis, tanpa GC, dengan:
 
-- `i64`, `u8`, `bool`, pointer `*T`, array `[N]T`, dan `struct`
-- fungsi dengan parameter dan return type eksplisit
-- `variabel`, `tetap`, `jika`, `selama`, `kembali`
+- `i64`, `u8`, `bool`, `usize`/`isize`, pointer `*mut T`/`*const T`, array
+  `[T; N]`, dan `struct`
+- `fn` dengan parameter dan return type eksplisit
+- `let`, `let mut`, `const`, `if`/`else`, `while`, `for`, `return`
 - alokasi arena eksplisit
 - syscall Linux x86-64
 - pustaka inti: vektor, string builder, map deterministik, I/O file
@@ -203,8 +215,8 @@ kompilasinya sendiri. Terpenuhi di `compiler_native/utama.svr` (monolit).
 - [x] Corpus uji lulus pada biner gen2 dan gen3
 
 **Gate:** reproduksibilitas terbukti, bukan sekadar "berhasil compile".
-Hash gen2/gen3 saat ini:
-`95cad2ca92ced2ffc5d5757b04b655fc9e274fb6f2b911371e8de383c1bb215f`.
+Hash gen2/gen3 saat ini (0.8.0):
+`e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`.
 
 ### F5 — Arsip Rust
 
@@ -258,9 +270,13 @@ F3–F5 juga sudah selesai:
 3. F5 mengarsipkan Rust: tidak ada berkas `.rs`/Cargo di HEAD, seed diawetkan
    sebagai biner `seed/svarac`, dan CI hanya menjalankan bootstrap.
 
-Pematangan 0.7.0 sudah masuk: literal teks/karakter/angka, array literal,
-`untuk`, builtin berkas/`cetak`/`mmap`, dan diagnostik galat berposisi —
-semuanya diuji bootstrap dan corpus gen2/gen3.
+Pematangan 0.7.0 dan redesain sintaks/semantik 0.8.0 sudah masuk: sintaks
+internasional, `let`/`let mut`/`const`, pointer `*mut`/`*const`, array
+`[T; N]`, penolakan mutasi binding immutable, short-circuit `and`/`or`, seed
+hasil rotasi, dan corpus 21 positif + 4 negatif — semuanya diuji bootstrap
+dan corpus gen2/gen3. Sisa proposal 0.8 (slice/`str`, `unsafe`, enum, bounds
+check, copy-by-value aggregate) belum diimplementasikan dan dicatat di
+[svara-core.md](svara-core.md).
 
 Fokus berikutnya adalah dukungan multi-berkas pada driver, lalu memecah
 `utama.svr` menjadi modul, tanpa mengubah kontrak determinisme di atas.

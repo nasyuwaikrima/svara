@@ -3,10 +3,56 @@
 Semua perubahan penting pada Svara dicatat di berkas ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
-## [Unreleased]
+## [0.8.0] - 2026-12-16
+
+### Diubah (breaking) — Redesain sintaks dan semantik inti 0.8.0
+
+- Seluruh sumber kompilator `compiler_native/utama.svr`, alat bootstrap
+  `alat/jalankan.svr`, corpus `tests/native/`, dan contoh dimigrasikan ke
+  sintaks internasional: `fn`, `struct`, `let`, `let mut`, `const`,
+  `if`/`else`, `while`, `for`, `return`, `break`, `continue`,
+  `true`/`false`, `void`, `and`/`or`/`not`, `*mut T`/`*const T`, `[T; N]`,
+  komentar `//` dan `/* ... */`. Alias kata kunci lama dan `[N]T` masih
+  diterima sementara oleh lekser/parser untuk transisi, bukan sintaks
+  kanonik.
+- Binding immutable ditegakkan: `let` dan `const` menolak penugasan ke
+  binding, bidang, elemen array, dan `*p` dengan galat 95 (kode keluar 13).
+  `let mut` adalah binding mutable; `usize`/`isize` saat ini alias 64-bit.
+- Tulis melalui `*const T` ditolak saat kompilasi (galat 95).
+- Operator logika `and`/`or`/`not` dan `&&`/`||`/`!` memakai short-circuit;
+  bug codegen yang sebelumnya mengevaluasi operan kanan diperbaiki.
+- Operator alamat `&aggregate` (struct/array) mengembalikan alamat data
+  aggregate, bukan alamat slot penunjuk lokal; akses field/indeks melalui
+  pointer struct/array kembali benar.
+- Seed `seed/svarac` dirotasi ke hash
+  `e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`;
+  bukti bootstrap `sha256(gen2) == sha256(gen3)` diverifikasi ulang dan
+  hash seed diperbarui di `alat/jalankan.svr`.
+- Corpus bertambah menjadi 25 berkas (21 positif + 4 negatif), termasuk
+  `fitur_080.svr`, `immutabel_gagal.svr`, dan `ptr_konst_gagal.svr`.
+- Versi kompilator naik menjadi `svarac 0.8.0`; installer
+  `INSTALLER_VERSION` 0.8.0 dan proyek hasil `svara init` memakai sintaks
+  baru.
+- Contoh interpreter-era di `examples/` yang tidak dikompilasi `svarac`
+  dibersihkan dan diganti contoh 0.8 yang berjalan (`halo`, `fibonacci`,
+  `struct_pointer`); dokumen `README.md`, `ARCHITECTURE.md`,
+  `docs/native/*`, dan `docs/rfc/*` diselaraskan dengan batas implementasi
+  nyata (slice/`str`, `unsafe`, enum, bounds check, copy-by-value aggregate
+  tetap proposal).
+
+Catatan: entri di bawah yang menyebut sintaks lama (`fungsi`, `variabel`,
+`tetap`, `[N]T`, `untuk`, `*T`) adalah catatan historis evolusi 0.7.x yang
+kini dimigrasikan ke sintaks 0.8.0.
 
 ### Ditambahkan
 
+- Installer `install.sh`: bootstrap `seed → gen2 → gen3`, verifikasi fixpoint,
+  uji corpus, pasang `svarac` + wrapper `svara` ke `$PREFIX/bin` (default
+  `$HOME/.local/bin`), opsi `--prefix`, `--no-test`, `--no-build`,
+  `--uninstall`, dan mode remote `curl | sh` (butuh `git`).
+- Wrapper CLI `svara`: `init/new`, `build`, `run`, `check`, `version`, `help`,
+  serta `svara <berkas.svr>` untuk kompilasi+eksekusi.
+- Dokumentasi `docs/install.md` dan RFC desain `docs/rfc/RFC-010`.
 - Indeks teks berbasis karakter (termasuk negatif), `kode_karakter(teks)`,
   dan `karakter(kode)` untuk pemrosesan Unicode pada backend natif.
 - `potong(teks|daftar, mulai[, akhir])` berbasis karakter untuk teks dan
@@ -70,6 +116,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
 ### Diubah
 
+- Pemeriksaan CI “tanpa bahasa luar” kini mengecualikan `install.sh` sebagai
+  satu-satunya skrip shell bootstrap instalasi; skrip `.sh` lain tetap ditolak.
 - **Kecepatan kompilator:** objek tipe dan vektor parameter kini dialokasikan
   dari arena bump (bukan satu `mmap` per tipe), tipe primitif/penunjuk
   di-cache, dan vektor bidang hanya untuk struct. Kompilasi-diri turun

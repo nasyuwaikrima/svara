@@ -22,13 +22,14 @@ rilis 0.6.0 ke bawah dan hanya menjadi catatan sejarah.
    biner `seed/svarac` yang hash SHA-256-nya dicatat di
    `alat/jalankan.svr`. Fondasi ini kecil dan beku; semua perubahan
    perilaku masuk lewat `utama.svr`. Satu-satunya pengecualian adalah
-   rotasi seed yang disengaja bila algoritma emisi berubah (terjadi pada
-   optimasi codegen 0.7.0; prosedurnya di `docs/native/bootstrap.md` §7).
+   rotasi seed yang disengaja bila algoritma emisi atau sintaks sumber
+   berubah (terjadi pada optimasi codegen 0.7.0 dan migrasi sintaks 0.8.0;
+   prosedurnya di `docs/native/bootstrap.md` §7).
 
 ## Peta Komponen
 
 ```text
-seed/svarac                    Biner seed gen1 (diawetkan, get-only)
+seed/svarac                    Biner seed 0.8.0 (diawetkan, get-only)
    │
    │  mengompilasi compiler_native/utama.svr
    ▼
@@ -74,10 +75,10 @@ lekser ──► token[] ──► parser ──► node[] (AST arena)
 Code generator menerjemahkan AST langsung ke byte mesin x86-64 (tanpa IR
 terpisah) dan memakai konvensi System V AMD64 yang sama dengan backend F2:
 nilai sementara di stack, `%rsp` selaras 16 byte sebelum `call`, dan
-aritmetika pointer yang diskalakan menurut ukuran elemen. Logika `dan`/
-`atau` dievaluasi short-circuit, dan `lanjut`/`hentikan` memakai label
-perulangan yang ditambal setelah blok selesai dikompilasi (`lanjut` pada
-`untuk` menuju langkah). Literal teks dikumpulkan ke kolam byte di akhir
+aritmetika pointer yang diskalakan menurut ukuran elemen. Logika `and`/
+`or` dievaluasi short-circuit, dan `break`/`continue` memakai label
+perulangan yang ditambal setelah blok selesai dikompilasi (`continue` pada
+`for` menuju langkah). Literal teks dikumpulkan ke kolam byte di akhir
 segmen biner hasil, dirujuk lewat relokasi `lea` rip-relatif; galat
 inferensi/codegen menggagalkan kompilasi sebelum emitter ELF dipanggil.
 
@@ -97,12 +98,14 @@ inferensi/codegen menggagalkan kompilasi sebelum emitter ELF dipanggil.
   corpus `tests/native/`. Fitur dinamis interpreter lama (daftar/kamus
   dinamis, closure, modul `svara:*`, `pilih`, ternary) tidak dikompilasi
   oleh `svarac` saat ini dan ditolak secara eksplisit, bukan diterjemahkan
-  diam-diam. Literal teks, array tetap, dan perulangan `untuk` adalah
-  bagian Core 0.7.0 sejak pematangan ini.
-- Corpus uji adalah program `fungsi utama() -> i64`: kebenaran mereka pada
+  diam-diam. Literal teks, array tetap, perulangan `for`, pointer
+  `*mut`/`*const`, binding immutable, dan sintaks internasional 0.8 adalah
+  bagian Core 0.8.0.
+- Corpus uji adalah program `fn main() -> i64`: kebenaran mereka pada
   umumnya dinyatakan lewat kode keluar, supaya bisa diperiksa oleh gen2
-  dan gen3 dengan cara yang sama. Satu program negatif (`harus_gagal`)
-  memeriksa jalur penolakannya.
+  dan gen3 dengan cara yang sama. Empat program negatif (`harus_gagal`,
+  `komentar_jahat`, `immutabel_gagal`, `ptr_konst_gagal`) memeriksa jalur
+  penolakan lekser/parser/tipe/mutability.
 
 ## Resep Ekstensi
 
@@ -119,7 +122,7 @@ inferensi/codegen menggagalkan kompilasi sebelum emitter ELF dipanggil.
 
 ### Menambah corpus uji
 
-1. Tambah berkas `tests/native/<nama>.svr` berisi `fungsi utama()`.
+1. Tambah berkas `tests/native/<nama>.svr` berisi `fn main() -> i64`.
 2. Daftarkan nama dan kode keluar harapnya di dalam `alat/jalankan.svr` (mode `uji`).
 3. Pastikan program hanya memakai fitur Core yang didukung gen2 dan gen3.
 

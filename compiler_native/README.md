@@ -12,15 +12,25 @@ mengompilasi `utama.svr` lagi menjadi `gen3` dengan hash identik:
 
 ```text
 sha256(gen2) == sha256(gen3)
-95cad2ca92ced2ffc5d5757b04b655fc9e274fb6f2b911371e8de383c1bb215f
+e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b
 ```
 
-Sejak pematangan 0.7.0 kompilator juga mendukung literal teks,
-karakter, dan angka (hex/biner), literal array tetap, perulangan `untuk`
-gaya-C, penugasan majemuk yang benar, dan builtin `cetak`, `baca`, `tulis`,
-`buka`, `tutup`, `keluar`, serta `mmap` — semuanya tetap ditulis dalam
-subset lama yang bisa dikompilasi seed, sehingga bootstrap tidak berubah
-aturan mainnya.
+Sejak pematangan 0.7.0 kompilator juga mendukung literal teks, karakter, dan
+angka (hex/biner), literal array tetap, perulangan `for` gaya-C, penugasan
+majemuk yang benar, dan builtin `cetak`, `baca`, `tulis`, `buka`, `tutup`,
+`keluar`, serta `mmap`.
+
+Redesain 0.8.0 memigrasikan sumber ke sintaks internasional (`fn`, `struct`,
+`let`/`let mut`/`const`, `if`/`else`, `while`, `for`, `return`,
+`break`/`continue`, `true`/`false`, `void`, `*mut`/`*const`, `[T; N]`,
+`and`/`or`/`not`, komentar `//` dan `/* */`), menegakkan binding immutable
+dan tulis melalui `*const` (galat 95), serta mempertahankan semantik
+short-circuit. Seed dirotasi ke hash
+`e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`.
+Fitur proposal yang belum diimplementasikan (slice/`str`, `unsafe`, enum,
+bounds check, copy-by-value aggregate, `defer`, cast `as`) tidak boleh
+diklaim tersedia; daftar lengkap ada di
+[../docs/native/svara-core.md](../docs/native/svara-core.md).
 
 Lihat:
 
@@ -81,9 +91,9 @@ svarac --version
 
 Kode keluar: `0` sukses/help/version, `2` argumen salah, `3` berkas masuk
 tidak bisa dibuka, `4` berkas masuk kosong/terlalu besar, `10` galat
-lekser, `11` galat parser, `12` tidak ada `fungsi utama`, `13` galat
-tipe/codegen. Galat lekser/parser/codegen ditulis ke stderr; galat
-lekser/parser menyertakan baris dan kolom.
+lekser, `11` galat parser, `12` tidak ada `fn main`, `13` galat
+tipe/codegen atau mutability. Galat lekser/parser/codegen ditulis ke stderr;
+galat lekser/parser menyertakan baris dan kolom.
 
 Satu unit kompilasi sudah cukup untuk bootstrap. Dukungan banyak file dan
 modul ditambahkan setelah pemisahan modul pasca-bootstrap.
