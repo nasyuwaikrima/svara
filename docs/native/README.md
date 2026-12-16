@@ -18,11 +18,14 @@ Tidak ada berkas `.rs` atau Cargo di HEAD: build utama berjalan dari biner
 seed yang diawetkan di `seed/svarac` lewat alat `alat/jalankan.svr`.
 
 Pematangan 0.7.0 (setelah F5) memperluas Core yang dijamin kompilator
-self-hosted: literal teks/karakter/angka, literal array tetap, perulangan
-`untuk` gaya-C, penugasan majemuk dan indeks penunjuk yang benar, builtin
-`cetak`/`baca`/`tulis`/`buka`/`tutup`/`keluar`/`mmap`, CLI `--help`/
-`--version`, serta diagnostik berposisi yang menggagalkan kompilasi yang
-gagal. Corpus kini 17 program positif dan 1 negatif di `tests/native/`.
+self-hosted: literal teks/karakter/angka, literal array tetap dan struct,
+perulangan `untuk` gaya-C, penugasan majemuk dan indeks penunjuk yang
+benar, builtin `cetak`/`baca`/`tulis`/`buka`/`tutup`/`keluar`/`mmap`, CLI
+`--help`/`--version`, serta diagnostik berposisi yang menggagalkan
+kompilasi yang gagal. Kecepatan juga dinaikkan (arena tipe pada
+kompilator; immediate 32-bit dan pintasan push/pop pada codegen), yang
+mengharuskan satu rotasi seed (§7 di [bootstrap.md](bootstrap.md)).
+Corpus kini 20 program positif dan 2 negatif di `tests/native/`.
 
 Tabel audit di §1 adalah potret kondisi awal proyek (F0), bukan kondisi HEAD.
 
@@ -201,7 +204,7 @@ kompilasinya sendiri. Terpenuhi di `compiler_native/utama.svr` (monolit).
 
 **Gate:** reproduksibilitas terbukti, bukan sekadar "berhasil compile".
 Hash gen2/gen3 saat ini:
-`84a057f8a660d657ba95238184a13725e70e66c229c093d4699d141975bf024d`.
+`95cad2ca92ced2ffc5d5757b04b655fc9e274fb6f2b911371e8de383c1bb215f`.
 
 ### F5 — Arsip Rust
 

@@ -128,6 +128,21 @@ untuk variabel i: i64 = 0; i < 10; i += 1 {
   elemennya. Mengembalikan literal array langsung dari `kembali` belum
   didukung — kembalikan variabel array.
 
+### Literal struct
+
+```svara
+variabel t: Titik = Titik { x: 3, y: 4 }
+kembali Titik { x: t.x + 1, y: t.y }
+```
+
+- Semua bidang wajib hadir tepat satu kali; urutan penulisannya bebas.
+  Bidang/nama yang hilang, ganda, atau tidak dikenal ditolak.
+- Nilainya adalah penunjuk ke wilayah frame berisi nilai bidangnya,
+  sejajar variabel array lokal; tipe bidang dan layout mengikuti
+  deklarasi `struct` (`8 * indeks` byte per bidang).
+- Sintaks ini hanya aktif bila nama adalah `struct` terdaftar, sehingga
+  blok sesudah variabel bool pada `jika x { ... }` tidak terpengaruh.
+
 ---
 
 ## 4. Operator
@@ -286,7 +301,7 @@ Aturan wajib untuk build yang dapat direproduksi:
 | Perulangan | `selama`, `untuk init; kondisi; langkah`, `hentikan`, `lanjut` |
 | Type checker terpisah | Sebagian: inferensi tanda tangan + tipe ekspresi inline; galat menggagalkan kompilasi (keluar 13) |
 | IR | Belum (codegen langsung ke x86-64) |
-| Codegen x86-64 | Subset Core untuk kompilator + corpus: struct/pointer/array, `u8`, bitwise, `cetak`/berkas/`mmap`; IR belum |
+| Codegen x86-64 | Subset Core untuk kompilator + corpus: struct (+literal)/pointer/array, `u8`, bitwise, `cetak`/berkas/`mmap`, immediate i32, pintasan operand sederhana; IR belum |
 | Emitter ELF | Selesai: ELF64 statis internal, tanpa `as`/`ld`, deterministik |
 | Syscall | `syscall` mentah + `baca`, `tulis`, `buka`, `tutup`, `mmap`, `keluar` |
 | Memori lokal | Frame fungsi 4096 byte (maks. 512 slot); array lokal di frame; memori besar via `mmap` manual |

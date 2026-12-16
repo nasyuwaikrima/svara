@@ -10,7 +10,7 @@ identik secara byte**.
 
 | Nama | Dibuat oleh | Arti |
 |------|-------------|------|
-| `seed/svarac` | Arsip F5 | Biner seed gen1 yang diawetkan (dibangun kompilator Rust terakhir sebelum pengarsipan) |
+| `seed/svarac` | Arsip F5, dirotasi 0.7.0 | Biner seed yang diawetkan. Awalnya gen1 dari kompilator Rust terakhir; kini gen2 hasil rotasi (lihat §7) |
 | `gen1` | `seed/svarac` | Kompilator yang lahir dari sumber Svara Core |
 | `gen2` | `gen1` | Kompilator generasi kedua |
 | `gen3` | `gen2` | Kompilator generasi ketiga |
@@ -57,10 +57,12 @@ Seluruh urutan di atas juga dijalankan oleh alat Svara:
 
 Alat itu memeriksa hash `seed/svarac` terhadap catatan di dalam
 `alat/jalankan.svr` sebelum kompilasi apa pun, lalu membandingkan byte
-`gen2` dan `gen3` secara langsung. Biner seed adalah `gen1` yang dibangun oleh
-kompilator Rust terakhir sesaat sebelum arsip F5; sumber Rust-nya tetap
-tersimpan di histori Git, tetapi tidak ada berkas `.rs` di HEAD dan tidak
-ada langkah build yang memanggil Cargo.
+`gen2` dan `gen3` secara langsung. Biner seed awal adalah `gen1` yang
+dibangun oleh kompilator Rust terakhir sesaat sebelum arsip F5 (sumbernya
+tetap tersimpan di histori Git; tidak ada berkas `.rs` di HEAD dan tidak ada
+langkah build yang memanggil Cargo). Pada pematangan 0.7.0 seed dirotasi ke
+`gen2` yang dibangun seed lama dari sumber Svara yang sama (§7), jadi seed
+kini juga lahir dari `compiler_native/utama.svr`.
 
 ---
 
@@ -146,3 +148,29 @@ pada commit `refactor!: archive the Rust implementation`. Tidak ada berkas
 `.rs`, `Cargo.toml`, atau langkah Cargo di HEAD; yang tersisa adalah biner
 seed `seed/svarac`, sumber Svara Core di `compiler_native/`, alat bootstrap
 di `alat/jalankan.svr`, dan corpus di `tests/native/`.
+
+---
+
+## 7. Rotasi seed (bila algoritma emisi berubah)
+
+Perubahan biasa pada sumber kompilator (logika, fitur baru yang jalurnya
+tidak mengubah emisi untuk konstruksi yang dipakai sumber itu sendiri)
+tetap melewati gerbang `gen2 == gen3` secara langsung. Tetapi perubahan
+*algoritma emisi* — misalnya immediate 32-bit dan pintasan push/pop pada
+pematangan 0.7.0 — membuat seed lama dan `gen2` menghasilkan byte berbeda
+untuk sumber yang sama (`gen2 != gen3`, tetapi `gen3 == gen4`, karena
+logikanya identik; corpus tetap lulus pada kedua generasi). Satu-satunya
+jalan keluar yang sah adalah rotasi seed yang disengaja:
+
+1. Bangun `gen2` dengan seed lama dari sumber baru dan pastikan corpus
+   lulus pada `gen2` dan `gen3`.
+2. Promosikan `gen2` tersebut menjadi `seed/svarac` baru.
+3. Perbarui hash SHA-256 seed yang tercatat di `alat/jalankan.svr`
+   (`isi_hash_seed`) pada commit yang sama.
+4. Dari keadaan bersih, pastikan mode `bangun` kembali membuktikan
+   `sha256(gen2) == sha256(gen3)` dengan seed baru.
+
+Rotasi pertama dilakukan pada commit optimasi codegen 0.7.0: seed baru
+adalah `gen2` lama (hash `1a87bcec…`), dan generasi berikutnya konvergen
+pada hash yang dicatat di `compiler_native/README.md`. Tanpa langkah ini,
+perubahan emisi tidak akan pernah melewati gerbang generasi kedua.

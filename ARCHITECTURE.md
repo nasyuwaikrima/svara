@@ -21,7 +21,9 @@ rilis 0.6.0 ke bawah dan hanya menjadi catatan sejarah.
 4. **Seed diawetkan, bukan dibangun ulang.** Titik awal bootstrap adalah
    biner `seed/svarac` yang hash SHA-256-nya dicatat di
    `alat/jalankan.svr`. Fondasi ini kecil dan beku; semua perubahan
-   perilaku masuk lewat `utama.svr`.
+   perilaku masuk lewat `utama.svr`. Satu-satunya pengecualian adalah
+   rotasi seed yang disengaja bila algoritma emisi berubah (terjadi pada
+   optimasi codegen 0.7.0; prosedurnya di `docs/native/bootstrap.md` §7).
 
 ## Peta Komponen
 

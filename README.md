@@ -56,8 +56,12 @@ diringkas di bagian Kompilator Self-Hosted di bawah.
 - **Self-hosting penuh:** kompilator Svara Core mengompilasi dirinya sendiri
   (`gen2 == gen3`) tanpa Rust/Cargo di jalur build.
 - **Bahasa Core makin lengkap:** literal teks, karakter, dan angka
-  (hex/biner), literal array, perulangan `untuk`, builtin `cetak`, berkas,
-  dan `mmap`, serta diagnostik galat berposisi yang menggagalkan kompilasi.
+  (hex/biner), literal array dan struct, perulangan `untuk`, builtin
+  `cetak`, berkas, dan `mmap`, serta diagnostik galat berposisi yang
+  menggagalkan kompilasi.
+- **Cepat:** kompilasi-diri ±13 ms dan biner hasil ±1,7× lebih cepat pada
+  benchmark loop aritmetika berkat arena tipe dan codegen tanpa push/pop
+  yang tidak perlu.
 - **Diagnostik berposisi** dengan cuplikan baris dan penanda kolom.
 
 ## Fitur
@@ -846,9 +850,10 @@ time ./build/native/svarac-gen2 compiler_native/utama.svr -o build/native/svarac
 
 Mode `uji` pada `alat/jalankan.svr` mengompilasi setiap program di
 `tests/native/` dengan gen2 dan gen3, memeriksa binernya identik byte demi
-byte, lalu menjalankan keduanya dan membandingkan kode keluar. Satu program
-negatif (`harus_gagal`) mengunci bahwa sumber yang salah ditolak kompilator,
-bukan menghasilkan biner sampah. CI juga menegaskan tidak ada berkas `.rs`,
+byte, lalu menjalankan keduanya dan membandingkan kode keluar. Dua program
+negatif (`harus_gagal`, `komentar_jahat`) mengunci bahwa sumber yang salah
+ditolak kompilator, bukan menghasilkan biner sampah. CI juga menegaskan
+tidak ada berkas `.rs`,
 `.sh`, atau `Makefile` tersisa di repo.
 
 ## Kompilator Self-Hosted (F3–F5)
@@ -883,6 +888,8 @@ yang dijamin oleh kompilator self-hosted adalah yang dipakai
   anotasi/parameter), deklarasi array tanpa inisialisasi (nol), indeks
   array dan penunjuk `p[i]`, serta penugasan majemuk `+=`, `-=`, `*=`,
   `/=`, `%=`.
+- Literal struct `Titik { x: 1, y: 2 }` (semua bidang wajib, urutan
+  bebas), dan operator alamat `&x`, `&a[i]`, `&s.bidang` yang benar.
 - Perulangan `selama` dan `untuk init; kondisi; langkah { ... }` dengan
   `hentikan`/`lanjut`; variabel init `untuk` terkurung dalam perulangan.
 - Builtin: `cetak` (teks `*u8` apa adanya; bilangan desimal + newline),

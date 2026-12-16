@@ -65,9 +65,21 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
   `buka`, `tutup`, `keluar`, dan `mmap`.
 - CLI `svarac`: validasi wajib `-o`, `svarac --help`/`-h`, dan
   `svarac --version` (`0.7.0`); berkas masuk dibaca sampai EOF.
+- Literal struct `Titik { x: 1, y: 2 }` dengan validasi bidang lengkap
+  (hilang/ganda/tidak dikenal ditolak).
 
 ### Diubah
 
+- **Kecepatan kompilator:** objek tipe dan vektor parameter kini dialokasikan
+  dari arena bump (bukan satu `mmap` per tipe), tipe primitif/penunjuk
+  di-cache, dan vektor bidang hanya untuk struct. Kompilasi-diri turun
+  dari ±41 ms menjadi ±13 ms; batas eksplisit 256 parameter dan 256 bidang
+  struct menggantikan overflow diam-diam.
+- **Kecepatan biner hasil:** literal yang muat i32 memakai immediate 32-bit
+  (bukan selalu `movabs`), dan operasi biner/majemuk dengan operand kanan
+  sederhana tidak lagi memakai push/pop (kiri disimpan di `rcx`). Benchmark
+  loop aritmetika ±1,7× lebih cepat. Karena algoritma emisi berubah, seed
+  dirotasi sekali (prosedur di `docs/native/bootstrap.md` §7).
 - Daftar natif kini homogen per tipe: daftar bilangan atau daftar teks;
   daftar campuran ditolak saat kompilasi.
 - `svara native` menulis header dan segmen ELF langsung tanpa timestamp, path
@@ -88,6 +100,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
 ### Diperbaiki
 
+- Operator alamat `&` kini benar: sebelumnya `&x` menyimpan *nilai* `x`
+  sebagai penunjuk, sehingga `*(&x)` segfault pada biner hasil. Berlaku
+  untuk variabel lokal, `&a[i]`, `&s.bidang`, dan `&*p`.
+- Komentar blok yang tidak ditutup (`/* …`) kini ditolak lekser (galat 59)
+  alih-alih diterima diam-diam sampai akhir berkas.
 - Penugasan majemuk (`+=`, `-=`, `*=`, `/=`, `%=`) kini benar-benar
   majemuk — sebelumnya token operator diabaikan sehingga `x += 5`
   berperilaku seperti `x = 5` — termasuk untuk bidang struct, `*p`,

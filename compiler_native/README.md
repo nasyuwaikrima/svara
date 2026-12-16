@@ -12,7 +12,7 @@ mengompilasi `utama.svr` lagi menjadi `gen3` dengan hash identik:
 
 ```text
 sha256(gen2) == sha256(gen3)
-84a057f8a660d657ba95238184a13725e70e66c229c093d4699d141975bf024d
+95cad2ca92ced2ffc5d5757b04b655fc9e274fb6f2b911371e8de383c1bb215f
 ```
 
 Sejak pematangan 0.7.0 kompilator juga mendukung literal teks,
