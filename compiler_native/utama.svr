@@ -239,13 +239,21 @@ fungsi lekser(k: *Konteks) -> kosong {
             lanjut
         }
         jika c == 47 dan i + 1 < k.panjang_sumber dan muat8(k.sumber + i + 1) == 42 {
+            variabel awal_komentar: i64 = i
             i = i + 2
+            variabel tertutup: bool = salah
             selama i + 1 < k.panjang_sumber {
                 jika muat8(k.sumber + i) == 42 dan muat8(k.sumber + i + 1) == 47 {
                     i = i + 2
+                    tertutup = benar
                     hentikan
                 }
                 i = i + 1
+            }
+            jika !tertutup {
+                k.galat = 59
+                k.galat_pos = awal_komentar
+                kembali
             }
             lanjut
         }

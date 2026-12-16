@@ -1,0 +1,2 @@
+fungsi utama() -> i64 { kembali 5 }
+/* komentar yang tidak pernah ditutup
