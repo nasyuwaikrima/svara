@@ -1523,6 +1523,19 @@ fungsi patch8(k: *Konteks, posisi: i64, nilai: i64) -> kosong {
 }
 
 fungsi mov_rax_imm(k: *Konteks, nilai: i64) -> kosong {
+    # Immediate muat i32 memakai bentuk pendek; sisanya movabs.
+    jika nilai >= 0 dan nilai <= 2147483647 {
+        emit8(k, 184)
+        emit32(k, nilai)
+        kembali
+    }
+    jika nilai >= -2147483648 dan nilai <= 2147483647 {
+        emit8(k, 72)
+        emit8(k, 199)
+        emit8(k, 192)
+        emit32(k, nilai)
+        kembali
+    }
     emit8(k, 72)
     emit8(k, 184)
     emit64(k, nilai)
@@ -1782,6 +1795,21 @@ fungsi kompilasi_alamat(k: *Konteks, n: i64) -> *Tipe {
     kembali tipe_i64(k)
 }
 
+# Ekspresi yang evaluasinya hanya menimpa rax (literal, variabel,
+# bool/kosong, uner di atasnya). Kanan sederhana boleh dievaluasi dengan
+# kiri sudah di rcx, tanpa push/pop.
+fungsi ekspresi_sederhana(k: *Konteks, n: i64) -> bool {
+    variabel jenis: i64 = (k.node + n).jenis
+    jika jenis == 30 atau jenis == 31 atau jenis == 41 atau jenis == 42 { kembali benar }
+    jika jenis == 33 {
+        variabel op: i64 = (k.node + n).a
+        jika op == 21 atau op == 36 atau op == 41 atau op == 66 {
+            kembali ekspresi_sederhana(k, (k.node + n).b)
+        }
+    }
+    kembali salah
+}
+
 fungsi kompilasi_syscall3(k: *Konteks, args: i64, nomor: i64) -> kosong {
     variabel jum: i64 = 0
     variabel q: i64 = args
@@ -1982,10 +2010,11 @@ fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
             kembali tipe_bool(k)
         }
         variabel kiri: *Tipe = kompilasi_ekspresi(k, (k.node + n).b, ke_penunjuk(0))
-        push_rax(k)
+        variabel pintas: bool = ekspresi_sederhana(k, (k.node + n).c)
+        jika pintas { mov_rax_rcx(k) } selainnya { push_rax(k) }
         variabel kanan: *Tipe = kompilasi_ekspresi(k, (k.node + n).c, ke_penunjuk(0))
         jika op == 20 {
-            pop_rcx(k)
+            jika !pintas { pop_rcx(k) }
             jika kiri.tag == 5 {
                 jika kanan.tag != 5 {
                     jika ukuran_data(kiri.elemen) != 1 {
@@ -2012,7 +2041,7 @@ fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
             kembali kiri
         }
         jika op == 21 {
-            pop_rcx(k)
+            jika !pintas { pop_rcx(k) }
             jika kiri.tag == 5 {
                 jika kanan.tag == 5 {
                     sub_rcx_rax(k)
@@ -2041,39 +2070,51 @@ fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
             kembali tipe_i64(k)
         }
         jika op == 22 {
-            pop_rcx(k)
+            jika !pintas { pop_rcx(k) }
             imul_rax_rcx(k)
             kembali tipe_i64(k)
         }
         jika op == 23 atau op == 24 {
-            mov_rax_rcx(k)
-            pop_rax(k)
+            jika pintas {
+                push_rax(k)
+                mov_rcx_rax(k)
+                pop_rcx(k)
+            } selainnya {
+                mov_rax_rcx(k)
+                pop_rax(k)
+            }
             idiv_rcx(k)
             jika op == 24 { mov_rax_rdx(k) }
             kembali tipe_i64(k)
         }
         jika op == 33 {
-            pop_rcx(k)
+            jika !pintas { pop_rcx(k) }
             and_rax_rcx(k)
             kembali tipe_i64(k)
         }
         jika op == 34 {
-            pop_rcx(k)
+            jika !pintas { pop_rcx(k) }
             or_rax_rcx(k)
             kembali tipe_i64(k)
         }
         jika op == 35 {
-            pop_rcx(k)
+            jika !pintas { pop_rcx(k) }
             xor_rax_rcx(k)
             kembali tipe_i64(k)
         }
         jika op == 37 atau op == 38 {
-            mov_rax_rcx(k)
-            pop_rax(k)
+            jika pintas {
+                push_rax(k)
+                mov_rcx_rax(k)
+                pop_rcx(k)
+            } selainnya {
+                mov_rax_rcx(k)
+                pop_rax(k)
+            }
             jika op == 37 { shl_rax_cl(k) } selainnya { sar_rax_cl(k) }
             kembali tipe_i64(k)
         }
-        pop_rcx(k)
+        jika !pintas { pop_rcx(k) }
         cmp_rcx_rax(k)
         jika op == 27 { setcc_al(k, 4) }
         jika op == 28 { setcc_al(k, 5) }
@@ -2443,6 +2484,8 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
         # penunjuk += / -= diskalakan menurut ukuran elemen.
         jika t.tag == 6 atau t.tag == 7 { k.galat = 86
  kembali }
+        variabel pintas: bool = salah
+        jika (op == 42 atau op == 43 atau op == 44) dan ekspresi_sederhana(k, (k.node + n).c) { pintas = benar }
         push_rax(k)
         jika t.tag == 2 atau t.tag == 3 {
             emit8(k, 15)
@@ -2451,10 +2494,10 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
         } selainnya {
             mov_rax_ptr_rax(k)
         }
-        push_rax(k)
+        jika pintas { mov_rax_rcx(k) } selainnya { push_rax(k) }
         kompilasi_ekspresi(k, (k.node + n).c, t)
         jika op == 42 {
-            pop_rcx(k)
+            jika !pintas { pop_rcx(k) }
             jika t.tag == 5 {
                 jika ukuran_data(t.elemen) != 1 {
                     emit8(k, 72)
@@ -2473,11 +2516,11 @@ fungsi kompilasi_pernyataan(k: *Konteks, n: i64) -> kosong {
                     emit32(k, ukuran_data(t.elemen))
                 }
             }
-            pop_rcx(k)
+            jika !pintas { pop_rcx(k) }
             sub_rcx_rax(k)
             mov_rcx_rax(k)
         } selainnya jika op == 44 {
-            pop_rcx(k)
+            jika !pintas { pop_rcx(k) }
             imul_rax_rcx(k)
         } selainnya jika op == 45 atau op == 46 {
             mov_rax_rcx(k)

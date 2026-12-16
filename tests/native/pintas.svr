@@ -1,0 +1,25 @@
+fungsi utama() -> i64 {
+    variabel x: i64 = 1000
+    x = x / 7
+    jika x != 142 { kembali 1 }
+    x = x % 4
+    jika x != 2 { kembali 2 }
+    x = x << 3
+    jika x != 16 { kembali 3 }
+    x = x >> 2
+    jika x != 4 { kembali 4 }
+    x += 10
+    jika x != 14 { kembali 5 }
+    x -= 3
+    jika x != 11 { kembali 6 }
+    x *= 4
+    jika x != 44 { kembali 7 }
+    variabel y: i64 = 9
+    x = x + y
+    jika x != 53 { kembali 8 }
+    x = x * -2
+    jika x != 0 - 106 { kembali 9 }
+    variabel z: i64 = 0 - x
+    jika z != 106 { kembali 10 }
+    kembali z
+}
