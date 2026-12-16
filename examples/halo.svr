@@ -1,13 +1,4 @@
-// Uji coba Fungsi Rekursif & Perulangan di Svara!
-fungsi faktorial(n) {
-    jika n < 2 {
-        kembali 1
-    }
-    kembali n * faktorial(n - 1)
-}
-
-variabel i = 1
-ulang i < 6 {
-    cetak("Faktorial dari", i, "adalah", faktorial(i))
-    i = i + 1
+fn main() -> i64 {
+    cetak("Halo, Svara\n")
+    return 0
 }

@@ -1,0 +1,17 @@
+struct Titik {
+    x: i64
+    y: i64
+}
+
+fn jumlah(t: *const Titik) -> i64 {
+    return t.x + t.y
+}
+
+fn main() -> i64 {
+    let mut t: Titik = Titik { x: 3, y: 4 }
+    let mut p: *mut Titik = &t
+    p.x += 1
+    let q: *const Titik = p
+    cetak(jumlah(q))
+    return 0
+}
