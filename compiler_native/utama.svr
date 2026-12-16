@@ -1114,6 +1114,43 @@ fungsi urai_primary(k: *Konteks) -> i64 {
         k.pos = k.pos + 1
         variabel n: i64 = node_baru(k, 31)
         (k.node + n).a = token
+        # Literal struct hanya bila nama ini struct terdaftar, supaya
+        # blok sesudah kondisi `jika variabel { ... }` tidak tertelan.
+        variabel mulai_nama: i64 = (k.token + token).mulai
+        variabel akhir_nama: i64 = (k.token + token).akhir
+        jika intip(k) == 12 dan cari_struktur(k, mulai_nama, akhir_nama) != ke_penunjuk(0) {
+            k.pos = k.pos + 1
+            lewati_baris(k)
+            variabel kepala: i64 = 0
+            variabel ekor: i64 = 0
+            selama intip(k) != 13 dan intip(k) != 0 dan k.galat == 0 {
+                jika intip(k) != 1 { k.galat = 93
+ kembali 0 }
+                variabel fnama: i64 = (k.token + k.pos).mulai
+                variabel flen: i64 = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+                k.pos = k.pos + 1
+                jika !terima(k, 7) { k.galat = 93
+ kembali 0 }
+                variabel fekspresi: i64 = urai_ekspresi(k)
+                variabel sel: i64 = node_baru(k, 45)
+                (k.node + sel).a = fnama
+                (k.node + sel).b = flen
+                (k.node + sel).c = fekspresi
+                (k.node + sel).d = 0
+                jika kepala == 0 { kepala = sel } selainnya { (k.node + ekor).d = sel }
+                ekor = sel
+                lewati_baris(k)
+                jika !terima(k, 5) { hentikan }
+                lewati_baris(k)
+            }
+            jika !terima(k, 13) { k.galat = 93
+ kembali 0 }
+            variabel m: i64 = node_baru(k, 44)
+            (k.node + m).a = mulai_nama
+            (k.node + m).b = akhir_nama - mulai_nama
+            (k.node + m).c = kepala
+            kembali m
+        }
         kembali n
     }
     jika terima(k, 61) {
@@ -1486,6 +1523,14 @@ fungsi tipe_ekspresi(k: *Konteks, n: i64) -> *Tipe {
         }
         kembali tipe_array(k, tipe_ekspresi(k, pertama), jum)
     }
+    jika jenis == 44 {
+        variabel t: *Tipe = cari_struktur(k, (k.node + n).a, (k.node + n).a + (k.node + n).b)
+        jika t == ke_penunjuk(0) {
+            k.galat = 61
+            kembali tipe_i64(k)
+        }
+        kembali t
+    }
     kembali tipe_i64(k)
 }
 
@@ -1846,6 +1891,72 @@ fungsi kompilasi_ekspresi(k: *Konteks, n: i64, harapan: *Tipe) -> *Tipe {
         (k.relok_teks + k.jumlah_relok_teks).target = (k.node + n).a
         k.jumlah_relok_teks = k.jumlah_relok_teks + 1
         kembali tipe_penunjuk(k, tipe_u8(k))
+    }
+    jika jenis == 44 {
+        # Literal struct: wilayah frame berisi nilai semua bidang,
+        # penunjuknya dikembalikan seperti variabel struct lokal.
+        variabel t: *Tipe = cari_struktur(k, (k.node + n).a, (k.node + n).a + (k.node + n).b)
+        jika t == ke_penunjuk(0) { k.galat = 94
+ kembali tipe_i64(k) }
+        jika harapan != ke_penunjuk(0) dan harapan.tag == 7 dan harapan != t { k.galat = 94
+ kembali tipe_i64(k) }
+        variabel jum: i64 = 0
+        variabel q0: i64 = (k.node + n).c
+        selama q0 != 0 {
+            jum = jum + 1
+            q0 = (k.node + q0).d
+        }
+        jika jum != t.jumlah_bidang { k.galat = 94
+ kembali tipe_i64(k) }
+        variabel p1: i64 = (k.node + n).c
+        selama p1 != 0 {
+            variabel p2: i64 = (k.node + p1).d
+            selama p2 != 0 {
+                jika rentang_sama(k, (k.node + p1).a, (k.node + p1).a + (k.node + p1).b, (k.node + p2).a, (k.node + p2).a + (k.node + p2).b) { k.galat = 94
+ kembali tipe_i64(k) }
+                p2 = (k.node + p2).d
+            }
+            p1 = (k.node + p1).d
+        }
+        variabel slot_data: i64 = t.jumlah_bidang
+        jika slot_data == 0 { slot_data = 1 }
+        jika k.slot + slot_data > 512 { k.galat = 87
+ kembali tipe_i64(k) }
+        variabel basis: i64 = 0 - 8 * (k.slot + slot_data)
+        k.slot = k.slot + slot_data
+        lea_rax_rbp(k, basis)
+        push_rax(k)
+        variabel q: i64 = (k.node + n).c
+        selama q != 0 {
+            variabel fb: *Bidang = ke_penunjuk(0)
+            variabel i: i64 = 0
+            selama i < t.jumlah_bidang {
+                variabel bb: *Bidang = t.bidang + i
+                jika rentang_sama(k, bb.nama, bb.nama + bb.panjang_nama, (k.node + q).a, (k.node + q).a + (k.node + q).b) {
+                    fb = bb
+                    hentikan
+                }
+                i = i + 1
+            }
+            jika fb == ke_penunjuk(0) { k.galat = 94
+ kembali tipe_i64(k) }
+            kompilasi_ekspresi(k, (k.node + q).c, fb.tipe)
+            push_rax(k)
+            emit8(k, 72)
+            emit8(k, 139)
+            emit8(k, 76)
+            emit8(k, 36)
+            emit8(k, 8)
+            emit8(k, 72)
+            emit8(k, 129)
+            emit8(k, 193)
+            emit32(k, fb.offset)
+            pop_rax(k)
+            simpan_nilai(k, fb.tipe, 0)
+            q = (k.node + q).d
+        }
+        pop_rax(k)
+        kembali t
     }
     jika jenis == 40 {
         # Literal array: data ditempatkan di slot frame berikutnya dan

@@ -1,0 +1,15 @@
+struct Titik { x: i64 y: i64 }
+struct Kotak { isi: Titik label: u8 }
+fungsi jumlah(t: Titik) -> i64 {
+    kembali t.x + t.y
+}
+fungsi utama() -> i64 {
+    variabel t: Titik = Titik { x: 30, y: 12 }
+    jika jumlah(t) != 42 { kembali 1 }
+    variabel u = Titik { y: 5, x: 37 }
+    jika jumlah(u) != 42 { kembali 2 }
+    variabel k: Kotak = Kotak { isi: Titik { x: 30, y: 12 }, label: 200 }
+    jika k.isi.x + k.isi.y != 42 { kembali 3 }
+    jika k.label != 200 { kembali 4 }
+    kembali jumlah(Titik { x: 1, y: 2 }) + 39
+}

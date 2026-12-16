@@ -1531,6 +1531,26 @@ fungsi isi_nama_pintas(b: *u8) -> i64 {
     kembali 6
 }
 
+fungsi isi_nama_struct_literal(b: *u8) -> i64 {
+    # "struct_literal"
+    *(b + 0) = 115
+    *(b + 1) = 116
+    *(b + 2) = 114
+    *(b + 3) = 117
+    *(b + 4) = 99
+    *(b + 5) = 116
+    *(b + 6) = 95
+    *(b + 7) = 108
+    *(b + 8) = 105
+    *(b + 9) = 116
+    *(b + 10) = 101
+    *(b + 11) = 114
+    *(b + 12) = 97
+    *(b + 13) = 108
+    *(b + 14) = 0
+    kembali 14
+}
+
 fungsi isi_nama_indeks(b: *u8) -> i64 {
     # "indeks_penunjuk"
     *(b + 0) = 105
@@ -1756,6 +1776,8 @@ fungsi uji() -> i64 {
     jika uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
     pn = isi_nama_pintas(nb)
     jika uji_satu(nb, pn, 106) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_struct_literal(nb)
+    jika uji_satu(nb, pn, 42) != 0 { gagal = gagal + 1 }
     variabel msg: *u8 = petakan(256)
     variabel pos: i64 = isi_pesan_uji_awal(msg)
     pos = tambah_angka(msg, pos, gagal)
