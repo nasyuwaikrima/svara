@@ -1,7 +1,7 @@
 fn main() -> i64 {
-    let mut s: *mut u8 = "Ab\x41\"z\n"
-    let mut t = "xy"
-    let mut teks_kosong: *mut u8 = ""
+    let s: *const u8 = "Ab\x41\"z\n"
+    let t: *const u8 = "xy"
+    let teks_kosong: *const u8 = ""
     if s[5] != 10 { return 1 }
     if s[6] != 0 { return 2 }
     if t[1] != 121 { return 3 }

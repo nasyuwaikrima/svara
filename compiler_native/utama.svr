@@ -36,6 +36,8 @@ struct Tipe {
     bidang: *mut Bidang
     jumlah_bidang: i64
     ukuran_data: i64
+    penyelarasan: i64
+    terdeklarasi: i64
 }
 
 struct Bidang {
@@ -61,6 +63,14 @@ struct Fungsi {
     badan: i64
     alamat: i64
     token_badan: i64
+    tidak_aman: i64
+}
+
+struct Konstanta {
+    nama: i64
+    panjang_nama: i64
+    nilai: i64
+    tipe: *mut Tipe
 }
 
 struct Struktur {
@@ -131,6 +141,10 @@ struct Konteks {
     jumlah_break: i64
     lanjut_pos: *mut i64
     jumlah_lanjut: i64
+    daftar_konstanta: *mut Konstanta
+    jumlah_konstanta: i64
+    fungsi_aktif: *mut Fungsi
+    dalam_unsafe: i64
 }
 
 // Jenis token.
@@ -240,6 +254,9 @@ fn jenis_kata(h: i64) -> i64 {
     if h == 1716507092 { return 71 }
     if h == 1805417057 { return 72 }
     if h == 697172349 { return 73 }
+    if h == 2171383808 { return 74 }
+    if h == 2819722039 { return 75 }
+    if h == 1579491469 { return 77 }
     return 1
 }
 
@@ -576,6 +593,7 @@ fn node_baru(k: *mut Konteks, jenis: i64) -> i64 {
     (k.node + i).c = 0
     (k.node + i).d = 0
     (k.node + i).e = 0
+    if k.pos > 0 { (k.node + i).e = (k.token + k.pos - 1).mulai }
     (k.node + i).f = 0
     return i
 }
@@ -641,7 +659,7 @@ fn alok_arena(k: *mut Konteks, ukuran: i64) -> *mut u8 {
 }
 
 fn buat_tipe(k: *mut Konteks, tag: i64, ukuran: i64, elemen: *mut Tipe, panjang: i64) -> *mut Tipe {
-    let mut t: *mut Tipe = ke_penunjuk(alok_arena(k, 72))
+    let mut t: *mut Tipe = ke_penunjuk(alok_arena(k, 88))
     t.tag = tag
     t.ukuran = ukuran
     t.elemen = elemen
@@ -649,9 +667,13 @@ fn buat_tipe(k: *mut Konteks, tag: i64, ukuran: i64, elemen: *mut Tipe, panjang:
     t.nama = 0
     t.panjang_nama = 0
     t.bidang = ke_penunjuk(0)
-    if tag == 7 { t.bidang = ke_penunjuk(alok_arena(k, 8192)) }
+    if tag == 7 or tag == 9 { t.bidang = ke_penunjuk(alok_arena(k, 8192)) }
     t.jumlah_bidang = 0
     t.ukuran_data = ukuran
+    t.penyelarasan = 8
+    if tag == 2 or tag == 3 { t.penyelarasan = 1 }
+    if tag == 8 { t.penyelarasan = 1 }
+    t.terdeklarasi = 0
     return t
 }
 
@@ -694,7 +716,8 @@ fn tipe_penunjuk(k: *mut Konteks, elemen: *mut Tipe) -> *mut Tipe {
 }
 fn tipe_array(k: *mut Konteks, elemen: *mut Tipe, panjang: i64) -> *mut Tipe {
     let mut t: *mut Tipe = buat_tipe(k, 6, 8, elemen, panjang)
-    t.ukuran_data = panjang * ukuran_nilai(elemen)
+    t.ukuran_data = panjang * ukuran_data(elemen)
+    t.penyelarasan = elemen.penyelarasan
     return t
 }
 
@@ -705,12 +728,20 @@ fn ukuran_nilai(t: *mut Tipe) -> i64 {
 }
 
 fn ukuran_data(t: *mut Tipe) -> i64 {
-    if t.tag == 6 { return t.panjang * ukuran_nilai(t.elemen) }
-    if t.tag == 7 { return t.ukuran_data }
+    if t.tag == 6 {
+        let mut u: i64 = t.panjang * ukuran_data(t.elemen)
+        if u < 8 { return 8 }
+        return u
+    }
+    if t.tag == 7 {
+        if t.ukuran_data < 8 { return 8 }
+        return t.ukuran_data
+    }
+    if t.tag == 9 { return 8 }
     return ukuran_nilai(t)
 }
 
-fn cari_struktur(k: *mut Konteks, mulai: i64, akhir: i64) -> *mut Tipe {
+fn cari_nama_tipe(k: *mut Konteks, mulai: i64, akhir: i64) -> *mut Tipe {
     let mut i: i64 = 0
     while i < k.jumlah_struktur {
         let mut t: *mut Tipe = (k.daftar_struktur + i).tipe
@@ -720,6 +751,146 @@ fn cari_struktur(k: *mut Konteks, mulai: i64, akhir: i64) -> *mut Tipe {
         i = i + 1
     }
     return ke_penunjuk(0)
+}
+
+fn cari_struktur(k: *mut Konteks, mulai: i64, akhir: i64) -> *mut Tipe {
+    let mut t: *mut Tipe = cari_nama_tipe(k, mulai, akhir)
+    if t != ke_penunjuk(0) and t.tag == 7 { return t }
+    return ke_penunjuk(0)
+}
+
+fn cari_enum(k: *mut Konteks, mulai: i64, akhir: i64) -> *mut Tipe {
+    let mut t: *mut Tipe = cari_nama_tipe(k, mulai, akhir)
+    if t != ke_penunjuk(0) and t.tag == 9 { return t }
+    return ke_penunjuk(0)
+}
+
+fn cari_konstanta(k: *mut Konteks, nama: i64, panjang: i64) -> i64 {
+    let mut i: i64 = 0
+    while i < k.jumlah_konstanta {
+        let mut c: *mut Konstanta = k.daftar_konstanta + i
+        if rentang_sama(k, nama, nama + panjang, c.nama, c.nama + c.panjang_nama) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn cari_varian(k: *mut Konteks, t: *mut Tipe, nama: i64, panjang: i64) -> *mut Bidang {
+    let mut i: i64 = 0
+    while i < t.jumlah_bidang {
+        let mut b: *mut Bidang = t.bidang + i
+        if rentang_sama(k, nama, nama + panjang, b.nama, b.nama + b.panjang_nama) {
+            return b
+        }
+        i = i + 1
+    }
+    return ke_penunjuk(0)
+}
+
+fn enum_dari_ekspresi(k: *mut Konteks, n: i64) -> *mut Tipe {
+    if (k.node + n).jenis != 36 { return ke_penunjuk(0) }
+    let mut base: i64 = (k.node + n).a
+    if (k.node + base).jenis != 31 { return ke_penunjuk(0) }
+    let mut tok: i64 = (k.node + base).a
+    return cari_enum(k, (k.token + tok).mulai, (k.token + tok).akhir)
+}
+
+fn varian_ekspresi(k: *mut Konteks, n: i64) -> *mut Bidang {
+    let mut et: *mut Tipe = enum_dari_ekspresi(k, n)
+    if et == ke_penunjuk(0) { return ke_penunjuk(0) }
+    return cari_varian(k, et, (k.node + n).b, (k.node + n).c)
+}
+
+fn nilai_panjang_array(k: *mut Konteks) -> i64 {
+    if intip(k) == 2 {
+        let mut v: i64 = nilai_angka(k, k.pos)
+        k.pos = k.pos + 1
+        return v
+    }
+    if intip(k) == 1 {
+        let mut tok: i64 = k.pos
+        let mut ci: i64 = cari_konstanta(k, (k.token + tok).mulai, (k.token + tok).akhir - (k.token + tok).mulai)
+        if ci >= 0 {
+            let mut c: *mut Konstanta = k.daftar_konstanta + ci
+            if c.tipe.tag == 1 or c.tipe.tag == 2 or c.tipe.tag == 9 {
+                k.pos = k.pos + 1
+                return c.nilai
+            }
+        }
+    }
+    k.galat = 20
+    return 0
+}
+
+fn penyelarasan_tipe(k: *mut Konteks, t: *mut Tipe, kedalaman: i64) -> i64 {
+    if kedalaman > 32 {
+        k.galat = 108
+        return 8
+    }
+    if t.tag == 2 or t.tag == 3 { return 1 }
+    if t.tag == 8 { return 1 }
+    if t.tag == 6 { return penyelarasan_tipe(k, t.elemen, kedalaman + 1) }
+    if t.tag == 7 { return t.penyelarasan }
+    return 8
+}
+
+fn pastikan_tata_letak(k: *mut Konteks, t: *mut Tipe, kedalaman: i64) -> void {
+    if kedalaman > 64 { k.galat = 108
+ return }
+    if t.tag == 6 {
+        pastikan_tata_letak(k, t.elemen, kedalaman + 1)
+        return
+    }
+    if t.tag == 7 { tata_letak_struktur(k, t, kedalaman + 1) }
+}
+
+fn tata_letak_struktur(k: *mut Konteks, t: *mut Tipe, kedalaman: i64) -> void {
+    if k.galat != 0 { return }
+    if t.terdeklarasi == 2 { return }
+    if t.terdeklarasi == 3 { k.galat = 108
+ return }
+    if t.terdeklarasi == 0 { k.galat = 109
+ return }
+    t.terdeklarasi = 3
+    let mut pos: i64 = 0
+    let mut maks: i64 = 1
+    let mut i: i64 = 0
+    while i < t.jumlah_bidang and k.galat == 0 {
+        let mut b: *mut Bidang = t.bidang + i
+        pastikan_tata_letak(k, b.tipe, kedalaman + 1)
+        if k.galat != 0 { return }
+        let mut al: i64 = penyelarasan_tipe(k, b.tipe, 0)
+        if k.galat != 0 { return }
+        if al > maks { maks = al }
+        pos = ((pos + al - 1) / al) * al
+        b.offset = pos
+        pos = pos + ukuran_data(b.tipe)
+        i = i + 1
+    }
+    if k.galat != 0 { return }
+    t.penyelarasan = maks
+    t.ukuran_data = ((pos + maks - 1) / maks) * maks
+    t.ukuran = t.ukuran_data
+    t.terdeklarasi = 2
+}
+
+fn hitung_tata_letak_struktur(k: *mut Konteks) -> void {
+    let mut s: i64 = 0
+    while s < k.jumlah_struktur and k.galat == 0 {
+        let mut t: *mut Tipe = (k.daftar_struktur + s).tipe
+        if t.terdeklarasi == 0 {
+            k.galat = 109
+            return
+        }
+        if t.tag == 7 {
+            tata_letak_struktur(k, t, 0)
+        } else {
+            t.terdeklarasi = 2
+        }
+        s = s + 1
+    }
 }
 
 fn urai_tipe(k: *mut Konteks) -> *mut Tipe {
@@ -739,9 +910,12 @@ fn urai_tipe(k: *mut Konteks) -> *mut Tipe {
         return tipe_penunjuk(k, urai_tipe(k))
     }
     if terima(k, 14) {
-        if intip(k) == 2 {
-            let mut panjang0: i64 = nilai_angka(k, k.pos)
-            k.pos = k.pos + 1
+        let mut awalan_panjang: bool = false
+        if intip(k) == 2 { awalan_panjang = true }
+        if intip(k) == 1 and (k.token + k.pos + 1).jenis == 15 { awalan_panjang = true }
+        if awalan_panjang {
+            let mut panjang0: i64 = nilai_panjang_array(k)
+            if k.galat != 0 { return ke_penunjuk(0) }
             if !terima(k, 15) { k.galat = 20
  return ke_penunjuk(0) }
             return tipe_array(k, urai_tipe(k), panjang0)
@@ -749,10 +923,8 @@ fn urai_tipe(k: *mut Konteks) -> *mut Tipe {
         let mut elemen: *mut Tipe = urai_tipe(k)
         if !terima(k, 4) { k.galat = 20
  return ke_penunjuk(0) }
-        if intip(k) != 2 { k.galat = 20
- return ke_penunjuk(0) }
-        let mut panjang: i64 = nilai_angka(k, k.pos)
-        k.pos = k.pos + 1
+        let mut panjang: i64 = nilai_panjang_array(k)
+        if k.galat != 0 { return ke_penunjuk(0) }
         if !terima(k, 15) { k.galat = 20
  return ke_penunjuk(0) }
         return tipe_array(k, elemen, panjang)
@@ -766,10 +938,10 @@ fn urai_tipe(k: *mut Konteks) -> *mut Tipe {
     if h == 188920568 { return tipe_u8(k) }
     if h == 3365180733 { return tipe_bool(k) }
     if h == 131690206 { return tipe_kosong(k) }
-    let mut t: *mut Tipe = cari_struktur(k, (k.token + token).mulai, (k.token + token).akhir)
-    if t != ke_penunjuk(0) and t.tag == 7 { return t }
-    // Referensi maju: catat nama struct sebagai placeholder. Saat deklarasi
-    // `struct` yang sebenarnya diurai, tipe yang sama akan diisi bidangnya.
+    let mut t: *mut Tipe = cari_nama_tipe(k, (k.token + token).mulai, (k.token + token).akhir)
+    if t != ke_penunjuk(0) { return t }
+    // Referensi maju: catat nama sebagai placeholder. Saat deklarasi
+    // `struct`/`enum` yang sebenarnya diurai, tipe yang sama akan diisi.
     t = buat_tipe(k, 7, 8, ke_penunjuk(0), 0)
     t.nama = (k.token + token).mulai
     t.panjang_nama = (k.token + token).akhir - (k.token + token).mulai
@@ -786,20 +958,36 @@ fn urai_struktur(k: *mut Konteks) -> void {
     let mut mulai: i64 = (k.token + k.pos).mulai
     let mut akhir: i64 = (k.token + k.pos).akhir
     k.pos = k.pos + 1
-    let mut t: *mut Tipe = cari_struktur(k, mulai, akhir)
-    if t == ke_penunjuk(0) or t.tag != 7 {
+    if cari_fungsi(k, mulai, akhir) >= 0 or cari_konstanta(k, mulai, akhir) >= 0 {
+        k.galat = 118
+        return
+    }
+    let mut t: *mut Tipe = cari_nama_tipe(k, mulai, akhir)
+    if t != ke_penunjuk(0) {
+        if t.terdeklarasi != 0 or t.tag == 9 {
+            k.galat = 118
+            return
+        }
+    } else {
         t = buat_tipe(k, 7, 8, ke_penunjuk(0), 0)
         t.nama = mulai
         t.panjang_nama = akhir - mulai
         (k.daftar_struktur + k.jumlah_struktur).tipe = t
         k.jumlah_struktur = k.jumlah_struktur + 1
     }
+    t.tag = 7
     t.jumlah_bidang = 0
+    t.terdeklarasi = 1
     lewati_baris(k)
     if !terima(k, 12) { k.galat = 25
  return }
     lewati_baris(k)
     while intip(k) != 13 and intip(k) != 0 and k.galat == 0 {
+        if intip(k) == 5 or intip(k) == 4 {
+            k.pos = k.pos + 1
+            lewati_baris(k)
+            continue
+        }
         if intip(k) != 1 { k.galat = 26
  return }
         if t.jumlah_bidang >= 256 { k.galat = 92
@@ -807,19 +995,275 @@ fn urai_struktur(k: *mut Konteks) -> void {
         let mut b: *mut Bidang = t.bidang + t.jumlah_bidang
         b.nama = (k.token + k.pos).mulai
         b.panjang_nama = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+        let mut d: i64 = 0
+        while d < t.jumlah_bidang {
+            let mut bd: *mut Bidang = t.bidang + d
+            if rentang_sama(k, b.nama, b.nama + b.panjang_nama, bd.nama, bd.nama + bd.panjang_nama) {
+                k.galat = 118
+                return
+            }
+            d = d + 1
+        }
         k.pos = k.pos + 1
         if !terima(k, 7) { k.galat = 27
  return }
         b.tipe = urai_tipe(k)
         if k.galat != 0 { return }
-        b.offset = 8 * t.jumlah_bidang
+        b.offset = 0
         t.jumlah_bidang = t.jumlah_bidang + 1
         akhir_pernyataan(k)
     }
     if !terima(k, 13) { k.galat = 28
  return }
-    t.ukuran_data = 8 * t.jumlah_bidang
-    t.ukuran = t.ukuran_data
+    t.ukuran_data = 0
+    t.ukuran = 0
+}
+
+fn urai_enum(k: *mut Konteks) -> void {
+    if !terima(k, 74) { k.galat = 119
+ return }
+    if intip(k) != 1 { k.galat = 24
+ return }
+    let mut mulai: i64 = (k.token + k.pos).mulai
+    let mut akhir: i64 = (k.token + k.pos).akhir
+    if cari_fungsi(k, mulai, akhir) >= 0 or cari_konstanta(k, mulai, akhir) >= 0 {
+        k.galat = 118
+        return
+    }
+    k.pos = k.pos + 1
+    let mut t: *mut Tipe = cari_nama_tipe(k, mulai, akhir)
+    if t != ke_penunjuk(0) {
+        if t.terdeklarasi != 0 {
+            k.galat = 118
+            return
+        }
+        t.tag = 9
+    } else {
+        t = buat_tipe(k, 9, 8, ke_penunjuk(0), 0)
+        t.nama = mulai
+        t.panjang_nama = akhir - mulai
+        (k.daftar_struktur + k.jumlah_struktur).tipe = t
+        k.jumlah_struktur = k.jumlah_struktur + 1
+    }
+    t.tag = 9
+    t.jumlah_bidang = 0
+    t.terdeklarasi = 1
+    t.ukuran = 8
+    t.ukuran_data = 8
+    t.penyelarasan = 8
+    lewati_baris(k)
+    if !terima(k, 12) { k.galat = 120
+ return }
+    lewati_baris(k)
+    let mut berikut: i64 = 0
+    while intip(k) != 13 and intip(k) != 0 and k.galat == 0 {
+        if intip(k) == 5 or intip(k) == 4 {
+            k.pos = k.pos + 1
+            lewati_baris(k)
+            continue
+        }
+        if intip(k) != 1 { k.galat = 105
+ return }
+        if t.jumlah_bidang >= 256 { k.galat = 92
+ return }
+        let mut b: *mut Bidang = t.bidang + t.jumlah_bidang
+        b.nama = (k.token + k.pos).mulai
+        b.panjang_nama = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+        let mut d: i64 = 0
+        while d < t.jumlah_bidang {
+            let mut bd: *mut Bidang = t.bidang + d
+            if rentang_sama(k, b.nama, b.nama + b.panjang_nama, bd.nama, bd.nama + bd.panjang_nama) {
+                k.galat = 118
+                return
+            }
+            d = d + 1
+        }
+        k.pos = k.pos + 1
+        let mut nilai: i64 = berikut
+        if terima(k, 26) {
+            let mut negatif: bool = false
+            if terima(k, 21) { negatif = true }
+            if intip(k) != 2 { k.galat = 106
+ return }
+            nilai = nilai_angka(k, k.pos)
+            k.pos = k.pos + 1
+            if negatif { nilai = 0 - nilai }
+        }
+        b.tipe = t
+        b.offset = nilai
+        berikut = nilai + 1
+        t.jumlah_bidang = t.jumlah_bidang + 1
+        lewati_baris(k)
+        if intip(k) == 5 or intip(k) == 4 {
+            k.pos = k.pos + 1
+            lewati_baris(k)
+        }
+    }
+    if !terima(k, 13) { k.galat = 120
+ return }
+}
+
+fn eval_konstan(k: *mut Konteks, n: i64) -> i64 {
+    let mut jenis: i64 = (k.node + n).jenis
+    if jenis == 30 { return (k.node + n).a }
+    if jenis == 41 { return (k.node + n).a }
+    if jenis == 31 {
+        let mut tok: i64 = (k.node + n).a
+        let mut ci: i64 = cari_konstanta(k, (k.token + tok).mulai, (k.token + tok).akhir - (k.token + tok).mulai)
+        if ci < 0 { k.galat = 101
+ return 0 }
+        return (k.daftar_konstanta + ci).nilai
+    }
+    if jenis == 36 {
+        let mut v: *mut Bidang = varian_ekspresi(k, n)
+        if v == ke_penunjuk(0) { k.galat = 101
+ return 0 }
+        return v.offset
+    }
+    if jenis == 46 {
+        let mut t: *mut Tipe = ke_penunjuk((k.node + n).b)
+        if t.tag != 1 and t.tag != 2 and t.tag != 3 and t.tag != 9 { k.galat = 103
+ return 0 }
+        let mut st: *mut Tipe = tipe_ekspresi(k, (k.node + n).a)
+        if k.galat != 0 { return 0 }
+        if !tipe_skalar_cast(st) { k.galat = 103
+ return 0 }
+        let mut nilai: i64 = eval_konstan(k, (k.node + n).a)
+        if k.galat != 0 { return 0 }
+        if t.tag == 2 { return nilai & 255 }
+        if t.tag == 3 {
+            if nilai != 0 { return 1 }
+            return 0
+        }
+        return nilai
+    }
+    if jenis == 33 {
+        let mut op: i64 = (k.node + n).a
+        if op == 33 { k.galat = 101
+ return 0 }
+        let mut v: i64 = eval_konstan(k, (k.node + n).b)
+        if k.galat != 0 { return 0 }
+        if op == 21 { return 0 - v }
+        if op == 36 { return ~v }
+        if op == 41 or op == 66 {
+            if v != 0 { return 0 }
+            return 1
+        }
+        k.galat = 101
+        return 0
+    }
+    if jenis == 32 {
+        let mut op: i64 = (k.node + n).a
+        if op == 64 or op == 39 {
+            let mut l: i64 = eval_konstan(k, (k.node + n).b)
+            if k.galat != 0 { return 0 }
+            if l == 0 { return 0 }
+            let mut r: i64 = eval_konstan(k, (k.node + n).c)
+            if k.galat != 0 { return 0 }
+            if r != 0 { return 1 }
+            return 0
+        }
+        if op == 65 or op == 40 {
+            let mut l: i64 = eval_konstan(k, (k.node + n).b)
+            if k.galat != 0 { return 0 }
+            if l != 0 { return 1 }
+            let mut r: i64 = eval_konstan(k, (k.node + n).c)
+            if k.galat != 0 { return 0 }
+            if r != 0 { return 1 }
+            return 0
+        }
+        let mut l: i64 = eval_konstan(k, (k.node + n).b)
+        if k.galat != 0 { return 0 }
+        let mut r: i64 = eval_konstan(k, (k.node + n).c)
+        if k.galat != 0 { return 0 }
+        if op == 20 { return l + r }
+        if op == 21 { return l - r }
+        if op == 22 { return l * r }
+        if op == 23 {
+            if r == 0 { k.galat = 102
+ return 0 }
+            return l / r
+        }
+        if op == 24 {
+            if r == 0 { k.galat = 102
+ return 0 }
+            return l % r
+        }
+        if op == 33 { return l & r }
+        if op == 34 { return l | r }
+        if op == 35 { return l ^ r }
+        if op == 37 { return l << r }
+        if op == 38 { return l >> r }
+        if op == 27 {
+            if l == r { return 1 } else { return 0 }
+        }
+        if op == 28 {
+            if l != r { return 1 } else { return 0 }
+        }
+        if op == 29 {
+            if l < r { return 1 } else { return 0 }
+        }
+        if op == 30 {
+            if l > r { return 1 } else { return 0 }
+        }
+        if op == 31 {
+            if l <= r { return 1 } else { return 0 }
+        }
+        if op == 32 {
+            if l >= r { return 1 } else { return 0 }
+        }
+        k.galat = 101
+        return 0
+    }
+    k.galat = 101
+    return 0
+}
+
+fn urai_konstanta_global(k: *mut Konteks) -> void {
+    if !terima(k, 71) { k.galat = 100
+ return }
+    if intip(k) != 1 { k.galat = 100
+ return }
+    let mut nama: i64 = (k.token + k.pos).mulai
+    let mut panjang: i64 = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+    if cari_konstanta(k, nama, panjang) >= 0 or cari_fungsi(k, nama, panjang) >= 0 or cari_nama_tipe(k, nama, panjang) != ke_penunjuk(0) {
+        k.galat = 118
+        return
+    }
+    k.pos = k.pos + 1
+    let mut t: *mut Tipe = tipe_i64(k)
+    if terima(k, 7) {
+        t = urai_tipe(k)
+        if k.galat != 0 { return }
+    }
+    if t.tag != 1 and t.tag != 2 and t.tag != 3 and t.tag != 9 {
+        k.galat = 107
+        return
+    }
+    if !terima(k, 26) { k.galat = 100
+ return }
+    let mut e: i64 = urai_ekspresi(k)
+    if k.galat != 0 { return }
+    let mut nilai: i64 = eval_konstan(k, e)
+    if k.galat != 0 { return }
+    if !cocok_tipe(t, tipe_ekspresi(k, e)) {
+        if k.galat != 0 { return }
+        k.galat = 96
+        return
+    }
+    if intip(k) == 4 or intip(k) == 5 { k.pos = k.pos + 1 }
+    if t.tag == 2 { nilai = nilai & 255 }
+    if t.tag == 3 {
+        if nilai != 0 { nilai = 1 } else { nilai = 0 }
+    }
+    if k.jumlah_konstanta >= 512 { k.galat = 100
+ return }
+    let mut c: *mut Konstanta = k.daftar_konstanta + k.jumlah_konstanta
+    c.nama = nama
+    c.panjang_nama = panjang
+    c.nilai = nilai
+    c.tipe = t
+    k.jumlah_konstanta = k.jumlah_konstanta + 1
 }
 
 fn urai_ekspresi(k: *mut Konteks) -> i64 {
@@ -952,11 +1396,25 @@ fn urai_tambah(k: *mut Konteks) -> i64 {
     return kiri
 }
 
-fn urai_kali(k: *mut Konteks) -> i64 {
+fn urai_as(k: *mut Konteks) -> i64 {
     let mut kiri: i64 = urai_uner(k)
+    while intip(k) == 77 and k.galat == 0 {
+        k.pos = k.pos + 1
+        let mut t: *mut Tipe = urai_tipe(k)
+        if k.galat != 0 { return 0 }
+        let mut n: i64 = node_baru(k, 46)
+        (k.node + n).a = kiri
+        (k.node + n).b = ke_bilangan(t)
+        kiri = n
+    }
+    return kiri
+}
+
+fn urai_kali(k: *mut Konteks) -> i64 {
+    let mut kiri: i64 = urai_as(k)
     while intip(k) == 22 or intip(k) == 23 or intip(k) == 24 {
         let mut op: i64 = maju(k)
-        let mut kanan: i64 = urai_uner(k)
+        let mut kanan: i64 = urai_as(k)
         let mut n: i64 = node_baru(k, 32)
         (k.node + n).a = op
         (k.node + n).b = kiri
@@ -969,13 +1427,18 @@ fn urai_kali(k: *mut Konteks) -> i64 {
 fn urai_uner(k: *mut Konteks) -> i64 {
     if intip(k) == 21 or intip(k) == 36 or intip(k) == 41 or intip(k) == 66 or intip(k) == 33 or intip(k) == 22 {
         let mut op: i64 = maju(k)
+        let mut mutabel: i64 = 0
         if op == 33 {
-            if intip(k) == 70 { k.pos = k.pos + 1 }
+            if intip(k) == 70 {
+                k.pos = k.pos + 1
+                mutabel = 1
+            }
         }
         let mut isi: i64 = urai_uner(k)
         let mut n: i64 = node_baru(k, 33)
         (k.node + n).a = op
         (k.node + n).b = isi
+        (k.node + n).d = mutabel
         return n
     }
     return urai_postfix(k)
@@ -1234,6 +1697,16 @@ fn urai_primary(k: *mut Konteks) -> i64 {
 }
 
 fn urai_pernyataan(k: *mut Konteks) -> i64 {
+    if intip(k) == 75 {
+        k.pos = k.pos + 1
+        lewati_baris(k)
+        if intip(k) != 12 { k.galat = 121
+ return 0 }
+        let mut isi: i64 = urai_blok(k)
+        let mut n: i64 = node_baru(k, 20)
+        (k.node + n).a = isi
+        return n
+    }
     if intip(k) == 52 or intip(k) == 53 or intip(k) == 69 or intip(k) == 71 {
         let mut jenis: i64 = 0
         if intip(k) == 69 {
@@ -1252,7 +1725,7 @@ fn urai_pernyataan(k: *mut Konteks) -> i64 {
         k.pos = k.pos + 1
         let mut tipe: *mut Tipe = ke_penunjuk(0)
         if terima(k, 7) { tipe = urai_tipe(k) }
-        let mut nilai: i64 = 0
+        let mut nilai: i64 = -1
         if terima(k, 26) { nilai = urai_ekspresi(k) }
         let mut n: i64 = node_baru(k, jenis - 49)
         (k.node + n).a = nama
@@ -1369,14 +1842,20 @@ fn urai_blok(k: *mut Konteks) -> i64 {
     return blok
 }
 
-fn urai_fungsi(k: *mut Konteks) -> void {
+fn urai_fungsi(k: *mut Konteks, tidak_aman: i64) -> void {
     if !terima(k, 50) { k.galat = 43
  return }
     if intip(k) != 1 { k.galat = 44
  return }
+    let mut mulai_f: i64 = (k.token + k.pos).mulai
+    let mut panjang_f: i64 = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+    if cari_fungsi(k, mulai_f, panjang_f) >= 0 or cari_konstanta(k, mulai_f, panjang_f) >= 0 or cari_nama_tipe(k, mulai_f, panjang_f) != ke_penunjuk(0) {
+        k.galat = 118
+        return
+    }
     let mut f: *mut Fungsi = k.daftar_fungsi + k.jumlah_fungsi
-    f.nama = (k.token + k.pos).mulai
-    f.panjang_nama = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+    f.nama = mulai_f
+    f.panjang_nama = panjang_f
     k.pos = k.pos + 1
     f.parameter = ke_penunjuk(alok_arena(k, 8192))
     f.jumlah_parameter = 0
@@ -1384,6 +1863,7 @@ fn urai_fungsi(k: *mut Konteks) -> void {
     f.badan = 0
     f.alamat = 0
     f.token_badan = 0
+    f.tidak_aman = tidak_aman
     k.jumlah_fungsi = k.jumlah_fungsi + 1
     if !terima(k, 10) { k.galat = 45
  return }
@@ -1393,9 +1873,20 @@ fn urai_fungsi(k: *mut Konteks) -> void {
  return }
         if f.jumlah_parameter >= 256 { k.galat = 91
  return }
+        let mut mulai_p: i64 = (k.token + k.pos).mulai
+        let mut panjang_p: i64 = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+        let mut pd: i64 = 0
+        while pd < f.jumlah_parameter {
+            let mut pp: *mut Parameter = f.parameter + pd
+            if rentang_sama(k, mulai_p, mulai_p + panjang_p, pp.nama, pp.nama + pp.panjang_nama) {
+                k.galat = 118
+                return
+            }
+            pd = pd + 1
+        }
         let mut p: *mut Parameter = f.parameter + f.jumlah_parameter
-        p.nama = (k.token + k.pos).mulai
-        p.panjang_nama = (k.token + k.pos).akhir - (k.token + k.pos).mulai
+        p.nama = mulai_p
+        p.panjang_nama = panjang_p
         p.offset = 0
         k.pos = k.pos + 1
         if !terima(k, 7) { k.galat = 47
@@ -1446,21 +1937,46 @@ fn urai_program(k: *mut Konteks) -> void {
     while intip(k) != 0 and k.galat == 0 {
         if intip(k) == 51 {
             urai_struktur(k)
+        } else if intip(k) == 74 {
+            urai_enum(k)
+        } else if intip(k) == 71 {
+            urai_konstanta_global(k)
+        } else if intip(k) == 75 {
+            k.pos = k.pos + 1
+            lewati_baris(k)
+            if intip(k) != 50 { k.galat = 51
+ return }
+            urai_fungsi(k, 1)
         } else if intip(k) == 50 {
-            urai_fungsi(k)
+            urai_fungsi(k, 0)
         } else {
             k.galat = 51
             return
         }
         lewati_baris(k)
     }
+    if k.galat != 0 { return }
+    hitung_tata_letak_struktur(k)
+    if k.galat != 0 { return }
     let mut i: i64 = 0
     while i < k.jumlah_fungsi and k.galat == 0 {
         let mut f: *mut Fungsi = k.daftar_fungsi + i
+        let mut j: i64 = 0
+        while j < k.jumlah_fungsi {
+            if i != j {
+                let mut g: *mut Fungsi = k.daftar_fungsi + j
+                if rentang_sama(k, f.nama, f.nama + f.panjang_nama, g.nama, g.nama + g.panjang_nama) {
+                    k.galat = 118
+                    return
+                }
+            }
+            j = j + 1
+        }
         k.pos = f.token_badan
         f.badan = urai_blok(k)
         i = i + 1
     }
+    if k.galat == 0 { hitung_tata_letak_struktur(k) }
 }
 
 fn cari_fungsi(k: *mut Konteks, nama: i64, panjang: i64) -> i64 {
@@ -1491,63 +2007,401 @@ fn tipe_sama(a: *mut Tipe, b: *mut Tipe) -> bool {
     if a.tag != b.tag { return false }
     if a.tag == 5 { return a.panjang == b.panjang and tipe_sama(a.elemen, b.elemen) }
     if a.tag == 6 { return a.panjang == b.panjang and tipe_sama(a.elemen, b.elemen) }
-    if a.tag == 7 { return a == b }
+    if a.tag == 7 or a.tag == 9 { return a == b }
     return true
+}
+
+fn cocok_tipe(tujuan: *mut Tipe, sumber: *mut Tipe) -> bool {
+    if tujuan == ke_penunjuk(0) or sumber == ke_penunjuk(0) { return true }
+    if tujuan.tag == 8 or sumber.tag == 8 { return tujuan.tag == sumber.tag }
+    if tujuan.tag == 3 or sumber.tag == 3 { return tujuan.tag == sumber.tag }
+    if tujuan.tag == 5 and sumber.tag == 5 {
+        if tipe_sama(tujuan, sumber) { return true }
+        if tujuan.panjang == 1 and tipe_sama(tujuan.elemen, sumber.elemen) { return true }
+        if tujuan.elemen.tag == 8 or sumber.elemen.tag == 8 { return true }
+        return false
+    }
+    if tujuan.tag == 1 or tujuan.tag == 2 or tujuan.tag == 9 {
+        if sumber.tag == 1 or sumber.tag == 2 or sumber.tag == 9 { return true }
+        return false
+    }
+    if tujuan.tag == 6 or tujuan.tag == 7 {
+        return tipe_sama(tujuan, sumber)
+    }
+    return tipe_sama(tujuan, sumber)
+}
+
+fn tipe_bilangan(t: *mut Tipe) -> bool {
+    if t.tag == 1 or t.tag == 2 or t.tag == 9 { return true }
+    return false
+}
+
+fn tipe_skalar_cast(t: *mut Tipe) -> bool {
+    if t.tag == 1 or t.tag == 2 or t.tag == 3 or t.tag == 9 { return true }
+    return false
+}
+
+// Validasi cast `as` yang dipakai bersama oleh parser/tipe dan codegen.
+// Mengembalikan 0 bila sah, 97 bila tipe tidak boleh di-cast, 99 bila cast
+// pointer<->integer atau pointer<->pointer berbeda membutuhkan unsafe.
+fn kode_cast(k: *mut Konteks, src: *mut Tipe, dst: *mut Tipe) -> i64 {
+    let mut perlu_unsafe: bool = false
+    if src == ke_penunjuk(0) or dst == ke_penunjuk(0) { return 97 }
+    if src.tag == 8 or dst.tag == 8 { return 97 }
+    if dst.tag == 5 or src.tag == 5 {
+        if dst.tag == 5 and src.tag == 5 {
+            if tipe_sama(dst, src) { perlu_unsafe = false }
+            else if dst.panjang == 1 and tipe_sama(dst.elemen, src.elemen) { perlu_unsafe = false }
+            else { perlu_unsafe = true }
+        } else {
+            if dst.tag == 5 {
+                if !tipe_bilangan(src) { return 97 }
+            } else {
+                if !tipe_bilangan(dst) { return 97 }
+            }
+            perlu_unsafe = true
+        }
+    } else {
+        if !tipe_skalar_cast(dst) or !tipe_skalar_cast(src) { return 97 }
+    }
+    if perlu_unsafe and k.dalam_unsafe == 0 { return 99 }
+    return 0
+}
+
+fn tipe_ke_argumen(k: *mut Konteks, args: i64, indeks: i64) -> *mut Tipe {
+    let mut q: i64 = args
+    let mut i: i64 = 0
+    while q != 0 and i < indeks {
+        q = (k.node + q).b
+        i = i + 1
+    }
+    if q == 0 { return ke_penunjuk(0) }
+    return tipe_ekspresi(k, (k.node + q).a)
+}
+
+fn cek_arg_mentah(k: *mut Konteks, args: i64, indeks: i64) -> bool {
+    let mut t: *mut Tipe = tipe_ke_argumen(k, args, indeks)
+    if k.galat != 0 { return false }
+    if t == ke_penunjuk(0) { return false }
+    if t.tag == 5 or t.tag == 3 { return true }
+    return tipe_bilangan(t)
+}
+
+fn cek_arg_bilangan(k: *mut Konteks, args: i64, indeks: i64) -> bool {
+    let mut t: *mut Tipe = tipe_ke_argumen(k, args, indeks)
+    if k.galat != 0 { return false }
+    if t == ke_penunjuk(0) { return false }
+    return tipe_bilangan(t)
+}
+
+fn cek_arg_penunjuk_u8(k: *mut Konteks, args: i64, indeks: i64) -> bool {
+    let mut t: *mut Tipe = tipe_ke_argumen(k, args, indeks)
+    if k.galat != 0 { return false }
+    if t == ke_penunjuk(0) { return false }
+    if t.tag != 5 { return false }
+    if t.elemen.tag == 2 or t.elemen.tag == 8 { return true }
+    return false
+}
+
+// Pemeriksaan aritas dan tipe argumen builtin. Dipanggil dari tipe_ekspresi
+// dan kompilasi_ekspresi agar ekspresi pernyataan tetap tervalidasi.
+fn validasi_builtin(k: *mut Konteks, h: i64, args: i64) -> void {
+    let mut jum: i64 = hitung_argumen(k, args)
+    if h == 524894808 {
+        if jum != 1 { k.galat = 81
+ return }
+        if !cek_arg_mentah(k, args, 0) { if k.galat == 0 { k.galat = 96 } }
+        return
+    }
+    if h == 780763580 {
+        if jum != 1 { k.galat = 82
+ return }
+        if !cek_arg_mentah(k, args, 0) { if k.galat == 0 { k.galat = 96 } }
+        return
+    }
+    if h == 3709988574 {
+        if jum != 0 { k.galat = 83 }
+        return
+    }
+    if h == 1060092950 {
+        if jum != 1 { k.galat = 84
+ return }
+        if !cek_arg_bilangan(k, args, 0) { if k.galat == 0 { k.galat = 96 } }
+        return
+    }
+    if h == 4057121178 {
+        if jum != 7 { k.galat = 85
+ return }
+        let mut i: i64 = 0
+        while i < 7 {
+            if !cek_arg_mentah(k, args, i) {
+                if k.galat == 0 { k.galat = 96 }
+                return
+            }
+            i = i + 1
+        }
+        return
+    }
+    if h == 1639197460 or h == 3925423390 {
+        if jum != 3 { k.galat = 88
+ return }
+        if !cek_arg_bilangan(k, args, 0) or !cek_arg_penunjuk_u8(k, args, 1) or !cek_arg_bilangan(k, args, 2) {
+            if k.galat == 0 { k.galat = 96 }
+        }
+        return
+    }
+    if h == 1161258208 {
+        if jum != 3 { k.galat = 88
+ return }
+        if !cek_arg_penunjuk_u8(k, args, 0) or !cek_arg_bilangan(k, args, 1) or !cek_arg_bilangan(k, args, 2) {
+            if k.galat == 0 { k.galat = 96 }
+        }
+        return
+    }
+    if h == 1205154399 or h == 2444860497 or h == 776417966 {
+        if jum != 1 { k.galat = 88
+ return }
+        if !cek_arg_bilangan(k, args, 0) { if k.galat == 0 { k.galat = 96 } }
+        return
+    }
+    if h == 3169789895 {
+        if jum != 1 { k.galat = 88
+ return }
+        let mut t: *mut Tipe = tipe_ke_argumen(k, args, 0)
+        if k.galat != 0 { return }
+        if t == ke_penunjuk(0) { k.galat = 96
+ return }
+        if t.tag != 5 and !tipe_skalar_cast(t) { k.galat = 96 }
+        return
+    }
+    if h == 1161261274 {
+        if jum != 3 { k.galat = 88
+ return }
+        if !cek_arg_penunjuk_u8(k, args, 0) or !cek_arg_penunjuk_u8(k, args, 1) or !cek_arg_bilangan(k, args, 2) {
+            if k.galat == 0 { k.galat = 96 }
+        }
+        return
+    }
+    if h == 340522298 {
+        if jum != 3 { k.galat = 88
+ return }
+        if !cek_arg_penunjuk_u8(k, args, 0) or !cek_arg_bilangan(k, args, 1) or !cek_arg_bilangan(k, args, 2) {
+            if k.galat == 0 { k.galat = 96 }
+        }
+        return
+    }
+    if h == 3878598366 {
+        if jum != 1 { k.galat = 88
+ return }
+        if !cek_arg_penunjuk_u8(k, args, 0) { if k.galat == 0 { k.galat = 96 } }
+        return
+    }
+    if h == 4013425639 {
+        if jum != 2 { k.galat = 88
+ return }
+        if !cek_arg_penunjuk_u8(k, args, 0) or !cek_arg_penunjuk_u8(k, args, 1) {
+            if k.galat == 0 { k.galat = 96 }
+        }
+        return
+    }
+    if h == 2615142088 or h == 546039710 {
+        if jum != 3 { k.galat = 88
+ return }
+        if !cek_arg_bilangan(k, args, 0) or !cek_arg_penunjuk_u8(k, args, 1) or !cek_arg_bilangan(k, args, 2) {
+            if k.galat == 0 { k.galat = 96 }
+        }
+        return
+    }
 }
 
 fn tipe_ekspresi(k: *mut Konteks, n: i64) -> *mut Tipe {
     let mut jenis: i64 = (k.node + n).jenis
     if jenis == 30 { return tipe_i64(k) }
-    if jenis == 43 { return tipe_penunjuk(k, tipe_u8(k)) }
+    if jenis == 43 { return tipe_penunjuk_konst(k, tipe_u8(k)) }
     if jenis == 41 { return tipe_bool(k) }
     if jenis == 42 { return tipe_kosong(k) }
+    if jenis == 46 {
+        let mut src: *mut Tipe = tipe_ekspresi(k, (k.node + n).a)
+        if k.galat != 0 { return tipe_kosong(k) }
+        let mut dst: *mut Tipe = ke_penunjuk((k.node + n).b)
+        let mut kc: i64 = kode_cast(k, src, dst)
+        if kc != 0 { k.galat = kc
+ return tipe_kosong(k) }
+        return dst
+    }
     if jenis == 31 {
-        let mut i: i64 = cari_simbol(k, (k.token + (k.node + n).a).mulai, (k.token + (k.node + n).a).akhir - (k.token + (k.node + n).a).mulai)
+        let mut nama: i64 = (k.token + (k.node + n).a).mulai
+        let mut panjang: i64 = (k.token + (k.node + n).a).akhir - (k.token + (k.node + n).a).mulai
+        let mut i: i64 = cari_simbol(k, nama, panjang)
         if i >= 0 { return (k.simbol + i).tipe }
+        let mut ci: i64 = cari_konstanta(k, nama, panjang)
+        if ci >= 0 { return (k.daftar_konstanta + ci).tipe }
         k.galat = 60
         return tipe_kosong(k)
     }
     if jenis == 34 {
         let mut nama: i64 = (k.node + n).a
         let mut panjang: i64 = (k.node + n).b
+        let mut args: i64 = (k.node + n).c
         let mut h: i64 = hash_rentang(k, nama, nama + panjang)
-        if h == 524894808 { return tipe_penunjuk(k, tipe_i64(k)) }
-        if h == 1060092950 { return tipe_penunjuk(k, tipe_u8(k)) }
-        if h == 780763580 or h == 3709988574 or h == 4057121178 {
+        let mut jum: i64 = hitung_argumen(k, args)
+        validasi_builtin(k, h, args)
+        if k.galat != 0 { return tipe_kosong(k) }
+        if h == 524894808 {
+            if jum != 1 { k.galat = 81
+ return tipe_kosong(k) }
+            return tipe_penunjuk(k, tipe_kosong(k))
+        }
+        if h == 1060092950 {
+            if jum != 1 { k.galat = 84
+ return tipe_kosong(k) }
+            return tipe_penunjuk(k, tipe_u8(k))
+        }
+        if h == 780763580 {
+            if jum != 1 { k.galat = 82
+ return tipe_kosong(k) }
             return tipe_i64(k)
         }
-        if h == 1639197460 or h == 3925423390 or h == 1161258208 or h == 1205154399 {
+        if h == 3709988574 {
+            if jum != 0 { k.galat = 83
+ return tipe_kosong(k) }
             return tipe_i64(k)
         }
-        if h == 2444860497 { return tipe_kosong(k) }
-        if h == 776417966 { return tipe_penunjuk(k, tipe_u8(k)) }
-        if h == 3169789895 { return tipe_kosong(k) }
+        if h == 4057121178 {
+            if jum != 7 { k.galat = 85
+ return tipe_kosong(k) }
+            return tipe_i64(k)
+        }
+        if h == 1639197460 or h == 3925423390 or h == 1161258208 {
+            if jum != 3 { k.galat = 88
+ return tipe_kosong(k) }
+            return tipe_i64(k)
+        }
+        if h == 1205154399 or h == 2444860497 or h == 776417966 or h == 3169789895 {
+            if jum != 1 { k.galat = 88
+ return tipe_kosong(k) }
+            if h == 2444860497 or h == 3169789895 { return tipe_kosong(k) }
+            if h == 776417966 { return tipe_penunjuk(k, tipe_u8(k)) }
+            return tipe_i64(k)
+        }
+        if h == 1161261274 or h == 340522298 {
+            if jum != 3 { k.galat = 88
+ return tipe_kosong(k) }
+            return tipe_kosong(k)
+        }
+        if h == 3878598366 {
+            if jum != 1 { k.galat = 88
+ return tipe_kosong(k) }
+            return tipe_i64(k)
+        }
+        if h == 4013425639 {
+            if jum != 2 { k.galat = 88
+ return tipe_kosong(k) }
+            return tipe_bool(k)
+        }
+        if h == 2615142088 or h == 546039710 {
+            if jum != 3 { k.galat = 88
+ return tipe_kosong(k) }
+            return tipe_i64(k)
+        }
         let mut f: i64 = cari_fungsi(k, nama, panjang)
-        if f >= 0 { return (k.daftar_fungsi + f).hasil }
-        return tipe_i64(k)
+        if f >= 0 {
+            let mut cal: *mut Fungsi = k.daftar_fungsi + f
+            if cal.tidak_aman != 0 and k.dalam_unsafe == 0 {
+                k.galat = 99
+                return tipe_kosong(k)
+            }
+            return cal.hasil
+        }
+        k.galat = 76
+        return tipe_kosong(k)
     }
     if jenis == 33 {
         let mut op: i64 = (k.node + n).a
-        if op == 33 { return tipe_penunjuk(k, tipe_ekspresi(k, (k.node + n).b)) }
-        if op == 22 { return tipe_ekspresi(k, (k.node + n).b).elemen }
-        if op == 41 or op == 66 { return tipe_bool(k) }
-        return tipe_i64(k)
+        if op == 33 {
+            let mut dalam: *mut Tipe = tipe_ekspresi(k, (k.node + n).b)
+            if k.galat != 0 { return tipe_kosong(k) }
+            if (k.node + n).d != 0 { return tipe_penunjuk(k, dalam) }
+            return tipe_penunjuk_konst(k, dalam)
+        }
+        if op == 22 {
+            let mut dalam: *mut Tipe = tipe_ekspresi(k, (k.node + n).b)
+            if k.galat != 0 { return tipe_kosong(k) }
+            if dalam.tag != 5 or dalam.elemen.tag == 8 {
+                k.galat = 74
+                return tipe_kosong(k)
+            }
+            return dalam.elemen
+        }
+        let mut dalam: *mut Tipe = tipe_ekspresi(k, (k.node + n).b)
+        if k.galat != 0 { return tipe_kosong(k) }
+        if op == 41 or op == 66 {
+            if dalam.tag != 3 { k.galat = 113
+ return tipe_kosong(k) }
+            return tipe_bool(k)
+        }
+        if op == 21 or op == 36 {
+            if !tipe_bilangan(dalam) { k.galat = 113
+ return tipe_kosong(k) }
+            return tipe_i64(k)
+        }
+        k.galat = 75
+        return tipe_kosong(k)
     }
     if jenis == 32 {
         let mut op: i64 = (k.node + n).a
-        if op == 27 or op == 28 or op == 29 or op == 30 or op == 31 or op == 32 or op == 39 or op == 40 or op == 64 or op == 65 {
+        let mut kiri: *mut Tipe = tipe_ekspresi(k, (k.node + n).b)
+        if k.galat != 0 { return tipe_kosong(k) }
+        let mut kanan: *mut Tipe = tipe_ekspresi(k, (k.node + n).c)
+        if k.galat != 0 { return tipe_kosong(k) }
+        if op == 39 or op == 40 or op == 64 or op == 65 {
+            if kiri.tag != 3 or kanan.tag != 3 { k.galat = 113
+ return tipe_kosong(k) }
             return tipe_bool(k)
         }
-        let mut kiri: *mut Tipe = tipe_ekspresi(k, (k.node + n).b)
-        let mut kanan: *mut Tipe = tipe_ekspresi(k, (k.node + n).c)
-        if kiri.tag == 5 and kanan.tag != 5 { return kiri }
-        if kanan.tag == 5 and kiri.tag != 5 { return kanan }
+        if op == 27 or op == 28 or op == 29 or op == 30 or op == 31 or op == 32 {
+            if tipe_bilangan(kiri) and tipe_bilangan(kanan) { return tipe_bool(k) }
+            if kiri.tag == 5 and kanan.tag == 5 { return tipe_bool(k) }
+            if kiri.tag == 3 and kanan.tag == 3 { return tipe_bool(k) }
+            k.galat = 113
+            return tipe_kosong(k)
+        }
+        if op == 20 {
+            if kiri.tag == 5 and kiri.elemen.tag != 8 and tipe_bilangan(kanan) { return kiri }
+            if kanan.tag == 5 and kanan.elemen.tag != 8 and tipe_bilangan(kiri) { return kanan }
+            if tipe_bilangan(kiri) and tipe_bilangan(kanan) { return kiri }
+            k.galat = 113
+            return tipe_kosong(k)
+        }
+        if op == 21 {
+            if kiri.tag == 5 and kanan.tag == 5 {
+                if kiri.elemen.tag == 8 { k.galat = 113
+ return tipe_kosong(k) }
+                return tipe_i64(k)
+            }
+            if kiri.tag == 5 and kiri.elemen.tag != 8 and tipe_bilangan(kanan) { return kiri }
+            if tipe_bilangan(kiri) and tipe_bilangan(kanan) { return kiri }
+            k.galat = 113
+            return tipe_kosong(k)
+        }
+        if !tipe_bilangan(kiri) or !tipe_bilangan(kanan) {
+            k.galat = 113
+            return tipe_kosong(k)
+        }
         return kiri
     }
     if jenis == 36 {
+        let mut ve: *mut Bidang = varian_ekspresi(k, n)
+        if ve != ke_penunjuk(0) {
+            let mut et: *mut Tipe = enum_dari_ekspresi(k, n)
+            return et
+        }
         let mut objek: *mut Tipe = tipe_ekspresi(k, (k.node + n).a)
+        if k.galat != 0 { return tipe_kosong(k) }
         let mut t: *mut Tipe = objek
         if objek.tag == 5 { t = objek.elemen }
+        if t.tag == 9 { k.galat = 115
+ return tipe_kosong(k) }
         let mut i: i64 = 0
         while i < t.jumlah_bidang {
             let mut b: *mut Bidang = t.bidang + i
@@ -1561,25 +2415,41 @@ fn tipe_ekspresi(k: *mut Konteks, n: i64) -> *mut Tipe {
     }
     if jenis == 35 {
         let mut objek: *mut Tipe = tipe_ekspresi(k, (k.node + n).a)
+        if k.galat != 0 { return tipe_kosong(k) }
+        let mut indeks: *mut Tipe = tipe_ekspresi(k, (k.node + n).b)
+        if k.galat != 0 { return tipe_kosong(k) }
+        if !tipe_bilangan(indeks) { k.galat = 72
+ return tipe_kosong(k) }
         if objek.tag == 6 { return objek.elemen }
-        if objek.tag == 5 { return objek.elemen }
+        if objek.tag == 5 {
+            if objek.elemen.tag == 8 { k.galat = 74
+ return tipe_kosong(k) }
+            return objek.elemen
+        }
         k.galat = 62
         return tipe_i64(k)
     }
     if jenis == 40 {
-        let mut jum: i64 = 0
         let mut q: i64 = (k.node + n).a
-        let mut pertama: i64 = 0
-        while q != 0 {
-            if jum == 0 { pertama = (k.node + q).a }
-            jum = jum + 1
-            q = (k.node + q).b
-        }
-        if jum == 0 {
+        if q == 0 {
             k.galat = 62
             return tipe_array(k, tipe_i64(k), 0)
         }
-        return tipe_array(k, tipe_ekspresi(k, pertama), jum)
+        let mut pt: *mut Tipe = tipe_ekspresi(k, (k.node + q).a)
+        if k.galat != 0 { return tipe_kosong(k) }
+        let mut jum: i64 = 1
+        q = (k.node + q).b
+        while q != 0 {
+            let mut et: *mut Tipe = tipe_ekspresi(k, (k.node + q).a)
+            if k.galat != 0 { return tipe_kosong(k) }
+            if !cocok_tipe(pt, et) and !cocok_tipe(et, pt) {
+                k.galat = 113
+                return tipe_kosong(k)
+            }
+            jum = jum + 1
+            q = (k.node + q).b
+        }
+        return tipe_array(k, pt, jum)
     }
     if jenis == 44 {
         let mut t: *mut Tipe = cari_struktur(k, (k.node + n).a, (k.node + n).a + (k.node + n).b)
@@ -1590,6 +2460,22 @@ fn tipe_ekspresi(k: *mut Konteks, n: i64) -> *mut Tipe {
         return t
     }
     return tipe_i64(k)
+}
+
+fn cek_nilai(k: *mut Konteks, n: i64, tujuan: *mut Tipe) -> bool {
+    if (k.node + n).jenis == 40 and tujuan.tag == 6 {
+        let mut jum: i64 = 0
+        let mut q: i64 = (k.node + n).a
+        while q != 0 {
+            if !cek_nilai(k, (k.node + q).a, tujuan.elemen) { return false }
+            jum = jum + 1
+            q = (k.node + q).b
+        }
+        return jum == tujuan.panjang
+    }
+    let mut st: *mut Tipe = tipe_ekspresi(k, n)
+    if k.galat != 0 { return false }
+    return cocok_tipe(tujuan, st)
 }
 
 fn emit8(k: *mut Konteks, nilai: i64) -> void {
@@ -1819,9 +2705,43 @@ fn simpan_nilai(k: *mut Konteks, t: *mut Tipe, alamat_reg: i64) -> void {
     }
 }
 
+fn hitung_argumen(k: *mut Konteks, args: i64) -> i64 {
+    let mut jum: i64 = 0
+    let mut q: i64 = args
+    while q != 0 {
+        jum = jum + 1
+        q = (k.node + q).b
+    }
+    return jum
+}
+
+// Batas indeks array: rax berisi indeks. Perbandingan unsigned menolak
+// indeks negatif sekaligus indeks >= panjang. Pelanggaran menghentikan
+// proses dengan kode keluar 134.
+fn cek_batas_array(k: *mut Konteks, panjang: i64) -> void {
+    emit8(k, 72)
+    emit8(k, 61)
+    emit32(k, panjang)
+    let mut l_ok: i64 = jcc_placeholder(k, 2)
+    emit8(k, 191)
+    emit32(k, 134)
+    emit8(k, 184)
+    emit32(k, 60)
+    syscall_instr(k)
+    patch_lompat(k, l_ok, k.panjang_kode)
+}
+
 fn kompilasi_alamat(k: *mut Konteks, n: i64) -> *mut Tipe {
+    if k.galat != 0 { return tipe_i64(k) }
+    k.galat_pos = (k.node + n).e
     let mut jenis: i64 = (k.node + n).jenis
     if jenis == 31 {
+        let mut nama0: i64 = (k.token + (k.node + n).a).mulai
+        let mut pjg0: i64 = (k.token + (k.node + n).a).akhir - (k.token + (k.node + n).a).mulai
+        if cari_simbol(k, nama0, pjg0) < 0 and cari_konstanta(k, nama0, pjg0) >= 0 {
+            k.galat = 95
+            return tipe_i64(k)
+        }
         let mut i: i64 = cari_simbol(k, (k.token + (k.node + n).a).mulai, (k.token + (k.node + n).a).akhir - (k.token + (k.node + n).a).mulai)
         if i < 0 { k.galat = 70
  return tipe_i64(k) }
@@ -1830,9 +2750,15 @@ fn kompilasi_alamat(k: *mut Konteks, n: i64) -> *mut Tipe {
         return s.tipe
     }
     if jenis == 36 {
+        if varian_ekspresi(k, n) != ke_penunjuk(0) {
+            k.galat = 95
+            return tipe_i64(k)
+        }
         let mut objek_tipe: *mut Tipe = kompilasi_ekspresi(k, (k.node + n).a, ke_penunjuk(0))
         let mut t: *mut Tipe = objek_tipe
         if objek_tipe.tag == 5 { t = objek_tipe.elemen }
+        if t.tag == 9 { k.galat = 115
+ return tipe_i64(k) }
         let mut i: i64 = 0
         let mut offset: i64 = 0
         let mut ketemu: bool = false
@@ -1860,8 +2786,12 @@ fn kompilasi_alamat(k: *mut Konteks, n: i64) -> *mut Tipe {
         let mut elemen: *mut Tipe = objek_tipe
         if objek_tipe.tag == 5 {
             elemen = objek_tipe.elemen
+            if elemen.tag == 8 { k.galat = 74
+ return tipe_i64(k) }
             push_rax(k)
             let mut indeks_tipe2: *mut Tipe = kompilasi_ekspresi(k, (k.node + n).b, tipe_i64(k))
+            if !tipe_bilangan(indeks_tipe2) { k.galat = 72
+ return tipe_i64(k) }
             let mut ukuran2: i64 = ukuran_data(elemen)
             if ukuran2 != 1 {
                 emit8(k, 72)
@@ -1877,6 +2807,11 @@ fn kompilasi_alamat(k: *mut Konteks, n: i64) -> *mut Tipe {
  return tipe_i64(k) }
         push_rax(k)
         let mut indeks_tipe: *mut Tipe = kompilasi_ekspresi(k, (k.node + n).b, tipe_i64(k))
+        if indeks_tipe.tag != 1 and indeks_tipe.tag != 2 and indeks_tipe.tag != 9 {
+            k.galat = 72
+            return tipe_i64(k)
+        }
+        cek_batas_array(k, elemen.panjang)
         let mut ukuran: i64 = ukuran_data(elemen.elemen)
         if ukuran != 1 {
             emit8(k, 72)
@@ -1937,7 +2872,19 @@ fn kompilasi_syscall3(k: *mut Konteks, args: i64, nomor: i64) -> void {
     syscall_instr(k)
 }
 
+fn kompilasi_argumen_dorong(k: *mut Konteks, args: i64) -> void {
+    let mut q: i64 = args
+    while q != 0 {
+        kompilasi_ekspresi(k, (k.node + q).a, ke_penunjuk(0))
+        if k.galat != 0 { return }
+        push_rax(k)
+        q = (k.node + q).b
+    }
+}
+
 fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe {
+    if k.galat != 0 { return tipe_i64(k) }
+    k.galat_pos = (k.node + n).e
     let mut jenis: i64 = (k.node + n).jenis
     if jenis == 43 {
         emit8(k, 72)
@@ -1948,7 +2895,7 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
         (k.relok_teks + k.jumlah_relok_teks).posisi = pos
         (k.relok_teks + k.jumlah_relok_teks).target = (k.node + n).a
         k.jumlah_relok_teks = k.jumlah_relok_teks + 1
-        return tipe_penunjuk(k, tipe_u8(k))
+        return tipe_penunjuk_konst(k, tipe_u8(k))
     }
     if jenis == 44 {
         // Literal struct: wilayah frame berisi nilai semua bidang,
@@ -1976,13 +2923,22 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
             }
             p1 = (k.node + p1).d
         }
-        let mut slot_data: i64 = t.jumlah_bidang
+        let mut slot_data: i64 = (ukuran_data(t) + 7) / 8
         if slot_data == 0 { slot_data = 1 }
         if k.slot + slot_data > 512 { k.galat = 87
  return tipe_i64(k) }
         let mut basis: i64 = 0 - 8 * (k.slot + slot_data)
         k.slot = k.slot + slot_data
         lea_rax_rbp(k, basis)
+        let mut z: i64 = 0
+        while z < slot_data {
+            emit8(k, 72)
+            emit8(k, 199)
+            emit8(k, 128)
+            emit32(k, z * 8)
+            emit32(k, 0)
+            z = z + 1
+        }
         push_rax(k)
         let mut q: i64 = (k.node + n).c
         while q != 0 {
@@ -1998,6 +2954,10 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
             }
             if fb == ke_penunjuk(0) { k.galat = 94
  return tipe_i64(k) }
+            if !cek_nilai(k, (k.node + q).c, fb.tipe) {
+                if k.galat == 0 { k.galat = 96 }
+                return tipe_i64(k)
+            }
             kompilasi_ekspresi(k, (k.node + q).c, fb.tipe)
             push_rax(k)
             emit8(k, 72)
@@ -2041,6 +3001,10 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
         let mut idx: i64 = 0
         q = (k.node + n).a
         while q != 0 {
+            if !cek_nilai(k, (k.node + q).a, harapan.elemen) {
+                if k.galat == 0 { k.galat = 96 }
+                return tipe_i64(k)
+            }
             kompilasi_ekspresi(k, (k.node + q).a, harapan.elemen)
             push_rax(k)
             emit8(k, 72)
@@ -2073,6 +3037,16 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
         return tipe_kosong(k)
     }
     if jenis == 31 {
+        let mut nama: i64 = (k.token + (k.node + n).a).mulai
+        let mut panjang: i64 = (k.token + (k.node + n).a).akhir - (k.token + (k.node + n).a).mulai
+        if cari_simbol(k, nama, panjang) < 0 {
+            let mut ci: i64 = cari_konstanta(k, nama, panjang)
+            if ci >= 0 {
+                let mut c: *mut Konstanta = k.daftar_konstanta + ci
+                mov_rax_imm(k, c.nilai)
+                return c.tipe
+            }
+        }
         let mut t: *mut Tipe = kompilasi_alamat(k, n)
         if t.tag == 2 or t.tag == 3 {
             emit8(k, 15)
@@ -2083,7 +3057,12 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
         }
         return t
     }
-    if jenis == 36 or jenis == 35 {
+    if jenis == 36 {
+        let mut ve: *mut Bidang = varian_ekspresi(k, n)
+        if ve != ke_penunjuk(0) {
+            mov_rax_imm(k, ve.offset)
+            return enum_dari_ekspresi(k, n)
+        }
         let mut t: *mut Tipe = kompilasi_alamat(k, n)
         if t.tag == 2 or t.tag == 3 {
             emit8(k, 15)
@@ -2093,6 +3072,36 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
             mov_rax_ptr_rax(k)
         }
         return t
+    }
+    if jenis == 35 {
+        let mut t: *mut Tipe = kompilasi_alamat(k, n)
+        if t.tag == 2 or t.tag == 3 {
+            emit8(k, 15)
+            emit8(k, 182)
+            emit8(k, 0)
+        } else {
+            mov_rax_ptr_rax(k)
+        }
+        return t
+    }
+    if jenis == 46 {
+        let mut src: *mut Tipe = tipe_ekspresi(k, (k.node + n).a)
+        if k.galat != 0 { return ke_penunjuk(0) }
+        let mut dst: *mut Tipe = ke_penunjuk((k.node + n).b)
+        let mut kc: i64 = kode_cast(k, src, dst)
+        if kc != 0 { k.galat = kc
+ return ke_penunjuk(0) }
+        kompilasi_ekspresi(k, (k.node + n).a, ke_penunjuk(0))
+        if dst.tag == 2 {
+            emit8(k, 72)
+            emit8(k, 37)
+            emit32(k, 255)
+        } else if dst.tag == 3 {
+            test_rax(k)
+            setcc_al(k, 5)
+            movzx_al_rax(k)
+        }
+        return dst
     }
     if jenis == 33 {
         let mut op: i64 = (k.node + n).a
@@ -2113,21 +3122,29 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
         }
         if op == 33 {
             let mut operand: i64 = (k.node + n).b
+            let mut mutabel: bool = false
+            if (k.node + n).d != 0 { mutabel = true }
+            if mutabel and lvalue_terkunci(k, operand) {
+                k.galat = 95
+                return ke_penunjuk(0)
+            }
             let mut oj: i64 = (k.node + operand).jenis
-            if oj == 31 {
-                let mut tv: *mut Tipe = tipe_ekspresi(k, operand)
+            let mut tv: *mut Tipe = tipe_ekspresi(k, operand)
+            if k.galat != 0 { return ke_penunjuk(0) }
+            if oj == 31 or oj == 35 or oj == 36 {
                 if tv.tag == 6 or tv.tag == 7 {
                     kompilasi_ekspresi(k, operand, ke_penunjuk(0))
-                    return tipe_penunjuk(k, tv)
+                    if mutabel { return tipe_penunjuk(k, tv) }
+                    return tipe_penunjuk_konst(k, tv)
                 }
-            }
-            if oj == 31 or oj == 35 or oj == 36 {
                 let mut ot: *mut Tipe = kompilasi_alamat(k, operand)
-                return tipe_penunjuk(k, ot)
+                if mutabel { return tipe_penunjuk(k, ot) }
+                return tipe_penunjuk_konst(k, ot)
             }
             if oj == 33 and (k.node + operand).a == 22 {
                 let mut ot2: *mut Tipe = kompilasi_alamat(k, operand)
-                return tipe_penunjuk(k, ot2)
+                if mutabel { return tipe_penunjuk(k, ot2) }
+                return tipe_penunjuk_konst(k, ot2)
             }
             k.galat = 75
             return tipe_i64(k)
@@ -2314,16 +3331,18 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
         let mut panjang: i64 = (k.node + n).b
         let mut args: i64 = (k.node + n).c
         let mut h: i64 = hash_rentang(k, nama, nama + panjang)
+        validasi_builtin(k, h, args)
+        if k.galat != 0 { return tipe_i64(k) }
         let mut arg0: i64 = 0
         if args != 0 { arg0 = (k.node + args).a }
         if h == 524894808 {
-            if args == 0 { k.galat = 81
+            if hitung_argumen(k, args) != 1 { k.galat = 81
  return tipe_i64(k) }
             kompilasi_ekspresi(k, arg0, ke_penunjuk(0))
-            return tipe_penunjuk(k, tipe_i64(k))
+            return tipe_penunjuk(k, tipe_kosong(k))
         }
         if h == 780763580 {
-            if args == 0 { k.galat = 82
+            if hitung_argumen(k, args) != 1 { k.galat = 82
  return tipe_i64(k) }
             kompilasi_ekspresi(k, arg0, ke_penunjuk(0))
             return tipe_i64(k)
@@ -2335,7 +3354,7 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
             return tipe_i64(k)
         }
         if h == 1060092950 {
-            if args == 0 { k.galat = 84
+            if hitung_argumen(k, args) != 1 { k.galat = 84
  return tipe_i64(k) }
             kompilasi_ekspresi(k, arg0, tipe_i64(k))
             mov_rax_rcx(k)
@@ -2384,7 +3403,7 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
             return tipe_i64(k)
         }
         if h == 1205154399 {
-            if args == 0 { k.galat = 88
+            if hitung_argumen(k, args) != 1 { k.galat = 88
  return tipe_i64(k) }
             kompilasi_ekspresi(k, arg0, ke_penunjuk(0))
             emit8(k, 72)
@@ -2395,7 +3414,7 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
             return tipe_i64(k)
         }
         if h == 2444860497 {
-            if args == 0 { k.galat = 88
+            if hitung_argumen(k, args) != 1 { k.galat = 88
  return tipe_kosong(k) }
             kompilasi_ekspresi(k, arg0, ke_penunjuk(0))
             emit8(k, 72)
@@ -2406,7 +3425,7 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
             return tipe_kosong(k)
         }
         if h == 776417966 {
-            if args == 0 { k.galat = 88
+            if hitung_argumen(k, args) != 1 { k.galat = 88
  return tipe_penunjuk(k, tipe_u8(k)) }
             kompilasi_ekspresi(k, arg0, tipe_i64(k))
             emit8(k, 72)
@@ -2576,14 +3595,246 @@ fn kompilasi_ekspresi(k: *mut Konteks, n: i64, harapan: *mut Tipe) -> *mut Tipe 
             }
             return tipe_kosong(k)
         }
+        if h == 1161261274 {
+            kompilasi_argumen_dorong(k, args)
+            if k.galat != 0 { return tipe_kosong(k) }
+            pop_rdx(k)
+            pop_rsi(k)
+            pop_rdi(k)
+            let mut l_loop: i64 = k.panjang_kode
+            emit8(k, 72)
+            emit8(k, 133)
+            emit8(k, 210)
+            let mut p_le: i64 = jcc_placeholder(k, 14)
+            emit8(k, 138)
+            emit8(k, 6)
+            emit8(k, 136)
+            emit8(k, 7)
+            emit8(k, 72)
+            emit8(k, 255)
+            emit8(k, 198)
+            emit8(k, 72)
+            emit8(k, 255)
+            emit8(k, 199)
+            emit8(k, 72)
+            emit8(k, 255)
+            emit8(k, 202)
+            let mut p_jmp: i64 = jmp_placeholder(k)
+            let mut l_done: i64 = k.panjang_kode
+            patch_lompat(k, p_le, l_done)
+            patch_lompat(k, p_jmp, l_loop)
+            xor_rax_rax(k)
+            return tipe_kosong(k)
+        }
+        if h == 340522298 {
+            kompilasi_argumen_dorong(k, args)
+            if k.galat != 0 { return tipe_kosong(k) }
+            pop_rdx(k)
+            pop_rsi(k)
+            pop_rdi(k)
+            emit8(k, 64)
+            emit8(k, 136)
+            emit8(k, 240)
+            let mut l_loop: i64 = k.panjang_kode
+            emit8(k, 72)
+            emit8(k, 133)
+            emit8(k, 210)
+            let mut p_le: i64 = jcc_placeholder(k, 14)
+            emit8(k, 136)
+            emit8(k, 7)
+            emit8(k, 72)
+            emit8(k, 255)
+            emit8(k, 199)
+            emit8(k, 72)
+            emit8(k, 255)
+            emit8(k, 202)
+            let mut p_jmp: i64 = jmp_placeholder(k)
+            let mut l_done: i64 = k.panjang_kode
+            patch_lompat(k, p_le, l_done)
+            patch_lompat(k, p_jmp, l_loop)
+            xor_rax_rax(k)
+            return tipe_kosong(k)
+        }
+        if h == 3878598366 {
+            kompilasi_argumen_dorong(k, args)
+            if k.galat != 0 { return tipe_kosong(k) }
+            pop_rdi(k)
+            xor_rax_rax(k)
+            let mut l_loop: i64 = k.panjang_kode
+            emit8(k, 128)
+            emit8(k, 63)
+            emit8(k, 0)
+            let mut p_je: i64 = jcc_placeholder(k, 4)
+            emit8(k, 72)
+            emit8(k, 255)
+            emit8(k, 199)
+            emit8(k, 72)
+            emit8(k, 255)
+            emit8(k, 192)
+            let mut p_jmp: i64 = jmp_placeholder(k)
+            let mut l_done: i64 = k.panjang_kode
+            patch_lompat(k, p_je, l_done)
+            patch_lompat(k, p_jmp, l_loop)
+            return tipe_i64(k)
+        }
+        if h == 4013425639 {
+            kompilasi_argumen_dorong(k, args)
+            if k.galat != 0 { return tipe_kosong(k) }
+            pop_rsi(k)
+            pop_rdi(k)
+            let mut l_loop: i64 = k.panjang_kode
+            emit8(k, 138)
+            emit8(k, 7)
+            emit8(k, 138)
+            emit8(k, 14)
+            emit8(k, 56)
+            emit8(k, 200)
+            let mut p_jne: i64 = jcc_placeholder(k, 5)
+            emit8(k, 132)
+            emit8(k, 192)
+            let mut p_je: i64 = jcc_placeholder(k, 4)
+            emit8(k, 72)
+            emit8(k, 255)
+            emit8(k, 199)
+            emit8(k, 72)
+            emit8(k, 255)
+            emit8(k, 198)
+            let mut p_jmp: i64 = jmp_placeholder(k)
+            let mut l_sama: i64 = k.panjang_kode
+            mov_rax_imm(k, 1)
+            let mut p_done1: i64 = jmp_placeholder(k)
+            let mut l_beda: i64 = k.panjang_kode
+            xor_rax_rax(k)
+            let mut l_done: i64 = k.panjang_kode
+            patch_lompat(k, p_jne, l_beda)
+            patch_lompat(k, p_je, l_sama)
+            patch_lompat(k, p_jmp, l_loop)
+            patch_lompat(k, p_done1, l_done)
+            return tipe_bool(k)
+        }
+        if h == 2615142088 {
+            kompilasi_argumen_dorong(k, args)
+            if k.galat != 0 { return tipe_kosong(k) }
+            pop_rdx(k)
+            pop_rsi(k)
+            pop_rdi(k)
+            emit8(k, 73)
+            emit8(k, 137)
+            emit8(k, 248)
+            emit8(k, 77)
+            emit8(k, 49)
+            emit8(k, 201)
+            let mut l_loop: i64 = k.panjang_kode
+            emit8(k, 72)
+            emit8(k, 133)
+            emit8(k, 210)
+            let mut p_le: i64 = jcc_placeholder(k, 14)
+            emit8(k, 76)
+            emit8(k, 137)
+            emit8(k, 199)
+            mov_rax_imm(k, 1)
+            syscall_instr(k)
+            emit8(k, 72)
+            emit8(k, 133)
+            emit8(k, 192)
+            let mut p_gagal: i64 = jcc_placeholder(k, 14)
+            emit8(k, 73)
+            emit8(k, 1)
+            emit8(k, 193)
+            emit8(k, 72)
+            emit8(k, 41)
+            emit8(k, 194)
+            emit8(k, 72)
+            emit8(k, 1)
+            emit8(k, 198)
+            let mut p_jmp: i64 = jmp_placeholder(k)
+            let mut l_gagal: i64 = k.panjang_kode
+            mov_rax_imm(k, -1)
+            let mut p_done1: i64 = jmp_placeholder(k)
+            let mut l_selesai: i64 = k.panjang_kode
+            patch_lompat(k, p_le, l_selesai)
+            emit8(k, 76)
+            emit8(k, 137)
+            emit8(k, 200)
+            let mut l_done: i64 = k.panjang_kode
+            patch_lompat(k, p_gagal, l_gagal)
+            patch_lompat(k, p_jmp, l_loop)
+            patch_lompat(k, p_done1, l_done)
+            return tipe_i64(k)
+        }
+        if h == 546039710 {
+            kompilasi_argumen_dorong(k, args)
+            if k.galat != 0 { return tipe_kosong(k) }
+            pop_rdx(k)
+            pop_rsi(k)
+            pop_rdi(k)
+            emit8(k, 73)
+            emit8(k, 137)
+            emit8(k, 248)
+            emit8(k, 77)
+            emit8(k, 49)
+            emit8(k, 201)
+            let mut l_loop: i64 = k.panjang_kode
+            emit8(k, 72)
+            emit8(k, 133)
+            emit8(k, 210)
+            let mut p_le: i64 = jcc_placeholder(k, 14)
+            emit8(k, 76)
+            emit8(k, 137)
+            emit8(k, 199)
+            xor_rax_rax(k)
+            syscall_instr(k)
+            emit8(k, 72)
+            emit8(k, 133)
+            emit8(k, 192)
+            let mut p_gagal: i64 = jcc_placeholder(k, 8)
+            let mut p_eof: i64 = jcc_placeholder(k, 4)
+            emit8(k, 73)
+            emit8(k, 1)
+            emit8(k, 193)
+            emit8(k, 72)
+            emit8(k, 41)
+            emit8(k, 194)
+            emit8(k, 72)
+            emit8(k, 1)
+            emit8(k, 198)
+            let mut p_jmp: i64 = jmp_placeholder(k)
+            let mut l_gagal: i64 = k.panjang_kode
+            mov_rax_imm(k, -1)
+            let mut p_done1: i64 = jmp_placeholder(k)
+            let mut l_selesai: i64 = k.panjang_kode
+            patch_lompat(k, p_le, l_selesai)
+            patch_lompat(k, p_eof, l_selesai)
+            emit8(k, 76)
+            emit8(k, 137)
+            emit8(k, 200)
+            let mut l_done: i64 = k.panjang_kode
+            patch_lompat(k, p_gagal, l_gagal)
+            patch_lompat(k, p_jmp, l_loop)
+            patch_lompat(k, p_done1, l_done)
+            return tipe_i64(k)
+        }
         let mut f: i64 = cari_fungsi(k, nama, panjang)
         if f < 0 { k.galat = 76
  return tipe_i64(k) }
         let mut fcal: *mut Fungsi = k.daftar_fungsi + f
+        if fcal.tidak_aman != 0 and k.dalam_unsafe == 0 {
+            k.galat = 99
+            return fcal.hasil
+        }
+        if hitung_argumen(k, args) != fcal.jumlah_parameter {
+            k.galat = 110
+            return fcal.hasil
+        }
         let mut i: i64 = 0
         let mut q: i64 = args
         while q != 0 {
+            if !cek_nilai(k, (k.node + q).a, (fcal.parameter + i).tipe) {
+                if k.galat == 0 { k.galat = 96 }
+                return fcal.hasil
+            }
             kompilasi_ekspresi(k, (k.node + q).a, (fcal.parameter + i).tipe)
+            if k.galat != 0 { return fcal.hasil }
             push_rax(k)
             i = i + 1
             q = (k.node + q).b
@@ -2610,6 +3861,9 @@ fn lvalue_terkunci(k: *mut Konteks, n: i64) -> bool {
         if td.tag == 5 and td.panjang == 1 { return true }
         return false
     }
+    if jenis == 36 {
+        if varian_ekspresi(k, n) != ke_penunjuk(0) { return true }
+    }
     if jenis == 36 or jenis == 35 {
         let mut t: *mut Tipe = tipe_ekspresi(k, (k.node + n).a)
         if t.tag == 5 {
@@ -2622,44 +3876,66 @@ fn lvalue_terkunci(k: *mut Konteks, n: i64) -> bool {
 }
 
 fn kompilasi_pernyataan(k: *mut Konteks, n: i64) -> void {
+    if k.galat != 0 { return }
+    k.galat_pos = (k.node + n).e
     let mut jenis: i64 = (k.node + n).jenis
     if jenis == 3 or jenis == 4 {
         let mut t: *mut Tipe = ke_penunjuk((k.node + n).c)
         let mut nilai: i64 = (k.node + n).d
         let mut kunci: i64 = 0
         if jenis == 4 { kunci = 1 }
-        if (k.node + n).c == 0 { t = tipe_ekspresi(k, nilai) }
-        if t.tag == 6 and nilai == 0 {
-            let mut ukuran_elemen: i64 = ukuran_data(t.elemen)
-            let mut slot_data: i64 = (ukuran_data(t) + 7) / 8
-            if slot_data == 0 { slot_data = 1 }
-            if k.slot + 1 + slot_data > 512 { k.galat = 87
+        if (k.node + n).c == 0 {
+            if nilai < 0 { k.galat = 112
  return }
-            let mut offset_ptr: i64 = -8 * (k.slot + 1)
-            let mut basis0: i64 = 0 - 8 * (k.slot + 1 + slot_data)
-            lea_rax_rbp(k, basis0)
-            mov_rbp_rax(k, offset_ptr)
-            xor_rax_rax(k)
-            let mut idx0: i64 = 0
-            while idx0 < t.panjang {
-                emit8(k, 72)
-                emit8(k, 141)
-                emit8(k, 141)
-                emit32(k, basis0 + idx0 * ukuran_elemen)
-                simpan_nilai(k, t.elemen, 0)
-                idx0 = idx0 + 1
-            }
-            k.slot = k.slot + 1 + slot_data
-            let mut s0: *mut Simbol = k.simbol + k.jumlah_simbol
-            s0.nama = (k.node + n).a
-            s0.panjang_nama = (k.node + n).b
-            s0.tipe = t
-            s0.offset = offset_ptr
-            s0.konstan = kunci
-            k.jumlah_simbol = k.jumlah_simbol + 1
-            return
+            t = tipe_ekspresi(k, nilai)
+            if k.galat != 0 { return }
         }
-        kompilasi_ekspresi(k, nilai, t)
+        if t.tag == 8 { k.galat = 96
+ return }
+        if nilai >= 0 {
+            if !cek_nilai(k, nilai, t) {
+                if k.galat == 0 { k.galat = 96 }
+                return
+            }
+        }
+        if t.tag == 6 or t.tag == 7 {
+            if nilai >= 0 {
+                kompilasi_ekspresi(k, nilai, t)
+                if k.galat != 0 { return }
+            } else {
+                let mut slot_data: i64 = (ukuran_data(t) + 7) / 8
+                if slot_data == 0 { slot_data = 1 }
+                if k.slot + 1 + slot_data > 512 { k.galat = 87
+ return }
+                let mut offset_ptr: i64 = -8 * (k.slot + 1)
+                let mut basis0: i64 = 0 - 8 * (k.slot + 1 + slot_data)
+                lea_rax_rbp(k, basis0)
+                mov_rbp_rax(k, offset_ptr)
+                let mut z: i64 = 0
+                while z < slot_data {
+                    emit8(k, 72)
+                    emit8(k, 199)
+                    emit8(k, 128)
+                    emit32(k, z * 8)
+                    emit32(k, 0)
+                    z = z + 1
+                }
+                k.slot = k.slot + 1 + slot_data
+                let mut s0: *mut Simbol = k.simbol + k.jumlah_simbol
+                s0.nama = (k.node + n).a
+                s0.panjang_nama = (k.node + n).b
+                s0.tipe = t
+                s0.offset = offset_ptr
+                s0.konstan = kunci
+                k.jumlah_simbol = k.jumlah_simbol + 1
+                return
+            }
+        } else if nilai < 0 {
+            xor_rax_rax(k)
+        } else {
+            kompilasi_ekspresi(k, nilai, t)
+            if k.galat != 0 { return }
+        }
         if k.slot >= 512 { k.galat = 87
  return }
         let mut offset: i64 = -8 * (k.slot + 1)
@@ -2682,6 +3958,10 @@ fn kompilasi_pernyataan(k: *mut Konteks, n: i64) -> void {
         let mut t: *mut Tipe = kompilasi_alamat(k, (k.node + n).a)
         let mut op: i64 = (k.node + n).b
         if op == 26 {
+            if !cek_nilai(k, (k.node + n).c, t) {
+                if k.galat == 0 { k.galat = 96 }
+                return
+            }
             push_rax(k)
             kompilasi_ekspresi(k, (k.node + n).c, t)
             pop_rcx(k)
@@ -2693,6 +3973,17 @@ fn kompilasi_pernyataan(k: *mut Konteks, n: i64) -> void {
         // penunjuk += / -= diskalakan menurut ukuran elemen.
         if t.tag == 6 or t.tag == 7 { k.galat = 86
  return }
+        let mut rt: *mut Tipe = tipe_ekspresi(k, (k.node + n).c)
+        if k.galat != 0 { return }
+        if t.tag == 5 {
+            if op != 42 and op != 43 { k.galat = 113
+ return }
+            if t.elemen.tag == 8 or !tipe_bilangan(rt) { k.galat = 96
+ return }
+        } else {
+            if !tipe_bilangan(t) or !tipe_bilangan(rt) { k.galat = 96
+ return }
+        }
         let mut pintas: bool = false
         if (op == 42 or op == 43 or op == 44) and ekspresi_sederhana(k, (k.node + n).c) { pintas = true }
         push_rax(k)
@@ -2745,6 +4036,10 @@ fn kompilasi_pernyataan(k: *mut Konteks, n: i64) -> void {
         return
     }
     if jenis == 6 {
+        let mut kt: *mut Tipe = tipe_ekspresi(k, (k.node + n).a)
+        if k.galat != 0 { return }
+        if !cocok_tipe(tipe_bool(k), kt) { k.galat = 98
+ return }
         kompilasi_ekspresi(k, (k.node + n).a, tipe_bool(k))
         test_rax(k)
         let mut l_selain: i64 = jcc_placeholder(k, 4)
@@ -2762,6 +4057,10 @@ fn kompilasi_pernyataan(k: *mut Konteks, n: i64) -> void {
         *(k.perulangan_awal_break + d) = k.jumlah_break
         *(k.perulangan_awal_lanjut + d) = k.jumlah_lanjut
         k.jumlah_perulangan = d + 1
+        let mut kt: *mut Tipe = tipe_ekspresi(k, (k.node + n).a)
+        if k.galat != 0 { return }
+        if !cocok_tipe(tipe_bool(k), kt) { k.galat = 98
+ return }
         kompilasi_ekspresi(k, (k.node + n).a, tipe_bool(k))
         test_rax(k)
         let mut l_akhir: i64 = jcc_placeholder(k, 4)
@@ -2797,6 +4096,10 @@ fn kompilasi_pernyataan(k: *mut Konteks, n: i64) -> void {
         k.jumlah_perulangan = d + 1
         let mut l_keluar: i64 = 0
         if (k.node + n).b != 0 {
+            let mut kt: *mut Tipe = tipe_ekspresi(k, (k.node + n).b)
+            if k.galat != 0 { return }
+            if !cocok_tipe(tipe_bool(k), kt) { k.galat = 98
+ return }
             kompilasi_ekspresi(k, (k.node + n).b, tipe_bool(k))
             test_rax(k)
             l_keluar = jcc_placeholder(k, 4)
@@ -2826,9 +4129,19 @@ fn kompilasi_pernyataan(k: *mut Konteks, n: i64) -> void {
         return
     }
     if jenis == 9 {
+        let mut hasil: *mut Tipe = tipe_kosong(k)
+        if k.fungsi_aktif != ke_penunjuk(0) { hasil = k.fungsi_aktif.hasil }
         if (k.node + n).a != 0 {
-            kompilasi_ekspresi(k, (k.node + n).a, ke_penunjuk(0))
+            if hasil.tag == 8 { k.galat = 111
+ return }
+            if !cek_nilai(k, (k.node + n).a, hasil) {
+                if k.galat == 0 { k.galat = 111 }
+                return
+            }
+            kompilasi_ekspresi(k, (k.node + n).a, hasil)
         } else {
+            if hasil.tag != 8 and k.fungsi_aktif != ke_penunjuk(0) { k.galat = 111
+ return }
             xor_rax_rax(k)
         }
         let mut l: i64 = jmp_placeholder(k)
@@ -2847,6 +4160,13 @@ fn kompilasi_pernyataan(k: *mut Konteks, n: i64) -> void {
             kompilasi_pernyataan(k, (k.node + p).a)
             p = (k.node + p).b
         }
+        return
+    }
+    if jenis == 20 {
+        let mut simpan: i64 = k.dalam_unsafe
+        k.dalam_unsafe = 1
+        kompilasi_blok(k, (k.node + n).a)
+        k.dalam_unsafe = simpan
         return
     }
     if jenis == 17 {
@@ -2871,7 +4191,7 @@ fn kompilasi_pernyataan(k: *mut Konteks, n: i64) -> void {
 fn kompilasi_blok(k: *mut Konteks, n: i64) -> void {
     let mut simpan: i64 = k.jumlah_simbol
     let mut p: i64 = (k.node + n).a
-    while p != 0 {
+    while p != 0 and k.galat == 0 {
         kompilasi_pernyataan(k, (k.node + p).a)
         p = (k.node + p).b
     }
@@ -2886,6 +4206,9 @@ fn kompilasi_fungsi(k: *mut Konteks, i: i64) -> void {
     sub_rsp_imm(k, 4096)
     k.jumlah_simbol = 0
     k.slot = 0
+    k.fungsi_aktif = f
+    k.dalam_unsafe = 0
+    if f.tidak_aman != 0 { k.dalam_unsafe = 1 }
     let mut p: i64 = 0
     while p < f.jumlah_parameter {
         let mut parameter: *mut Parameter = f.parameter + p
@@ -3217,7 +4540,7 @@ fn isi_flag_versi(b: *mut u8) -> i64 {
 }
 
 fn isi_versi_teks(b: *mut u8) -> i64 {
-    // "svarac 0.8.0\n"
+    // "svarac 0.9.0\n"
     *(b + 0) = 115
     *(b + 1) = 118
     *(b + 2) = 97
@@ -3227,7 +4550,7 @@ fn isi_versi_teks(b: *mut u8) -> i64 {
     *(b + 6) = 32
     *(b + 7) = 48
     *(b + 8) = 46
-    *(b + 9) = 56
+    *(b + 9) = 57
     *(b + 10) = 46
     *(b + 11) = 48
     *(b + 12) = 10
@@ -3475,6 +4798,10 @@ fn main() -> i64 {
     k.jumlah_break = 0
     k.lanjut_pos = ke_penunjuk(syscall(9, 0, panjang * 8 + 65536, 3, 34, -1, 0))
     k.jumlah_lanjut = 0
+    k.daftar_konstanta = ke_penunjuk(syscall(9, 0, 512 * 32 + 4096, 3, 34, -1, 0))
+    k.jumlah_konstanta = 0
+    k.fungsi_aktif = ke_penunjuk(0)
+    k.dalam_unsafe = 0
     lekser(k)
     if k.galat != 0 {
         lapor_galat_posisi(k, k.galat, k.galat_pos)
@@ -3537,7 +4864,7 @@ fn main() -> i64 {
         i = i + 1
     }
     if k.galat != 0 {
-        lapor_galat(k, k.galat)
+        lapor_galat_posisi(k, k.galat, k.galat_pos)
         return 13
     }
     i = 0

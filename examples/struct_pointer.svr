@@ -9,7 +9,7 @@ fn jumlah(t: *const Titik) -> i64 {
 
 fn main() -> i64 {
     let mut t: Titik = Titik { x: 3, y: 4 }
-    let mut p: *mut Titik = &t
+    let mut p: *mut Titik = &mut t
     p.x += 1
     let q: *const Titik = p
     cetak(jumlah(q))

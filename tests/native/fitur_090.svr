@@ -1,0 +1,48 @@
+// Fitur 0.9.0: enum C-like, const global, cast `as`, `&mut`, `unsafe`,
+// tata letak struct natural, dan zero-init. Sukses mengembalikan 44.
+enum Kode { A, B = 5, C }
+const DUA: i64 = 2
+const LIMA: Kode = Kode.B
+struct Campur { a: u8 b: i64 c: u8 }
+unsafe fn tambah_mentah(p: *const i64) -> i64 { return *p + 1 }
+fn main() -> i64 {
+    let mut x: i64 = 41
+    let mut p: *mut i64 = &mut x
+    if *p != 41 { return 1 }
+    let q: *const i64 = p
+    let mut n: i64 = 0
+    let mut r: *mut i64 = p
+    let mut hasil: i64 = 0
+    unsafe {
+        n = q as i64
+        r = n as *mut i64
+        hasil = tambah_mentah(&mut x)
+    }
+    *r = 60
+    if x != 60 { return 2 }
+    if hasil != 42 { return 3 }
+    let mut c: Campur = Campur { a: 1, b: 258, c: 3 }
+    let pa: *const u8 = &mut c.a
+    let mut pb: *const u8 = pa
+    let mut pc: *const u8 = pa
+    unsafe {
+        pb = (&mut c.b) as *const u8
+        pc = (&mut c.c) as *const u8
+    }
+    let mut d1: i64 = pb - pa
+    let mut d2: i64 = pc - pb
+    if d1 != 8 { return 4 }
+    if d2 != 8 { return 5 }
+    if 300 as u8 != 44 { return 6 }
+    if 0 as bool != false { return 7 }
+    if true as i64 != 1 { return 8 }
+    if Kode.B != LIMA { return 9 }
+    if Kode.C != 6 { return 10 }
+    if DUA + 3 != Kode.B { return 11 }
+    let mut a: [i64; 3] = [10, 20, 30]
+    let mut i: i64 = 2
+    if a[i] != 30 { return 12 }
+    let mut z: [i64; 3]
+    if z[0] != 0 { return 13 }
+    return 44
+}

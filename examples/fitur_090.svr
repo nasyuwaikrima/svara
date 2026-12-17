@@ -1,0 +1,14 @@
+// Contoh fitur 0.9.0: enum C-like, const global, &mut, dan cast `as`.
+enum Warna { Merah, Hijau = 5, Biru }
+const AWAL: i64 = 40
+
+fn main() -> i64 {
+    let mut x: i64 = AWAL
+    let mut p: *mut i64 = &mut x
+    *p = AWAL + Warna.Biru
+    if *p != 46 { return 1 }
+    if 300 as u8 != 44 { return 2 }
+    cetak(*p)
+    cetak("\n")
+    return 0
+}

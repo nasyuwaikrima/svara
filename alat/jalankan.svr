@@ -6,6 +6,7 @@
 //   ./seed/svarac alat/jalankan.svr -o jalankan
 //   ./jalankan bangun            seed -> gen2 -> gen3 + verifikasi
 //   ./jalankan uji               corpus tests/native/ pada gen2/gen3
+//   ./jalankan contoh            examples/ pada gen2/gen3 (kode keluar 0)
 //   ./jalankan pasang <folder>   pasang gen2 sebagai <folder>/svarac
 //   ./jalankan hapus <folder>    hapus <folder>/svarac
 //
@@ -759,71 +760,71 @@ fn isi_mode_hapus(b: *mut u8) -> i64 {
 }
 
 fn isi_hash_seed(b: *mut u8) -> i64 {
-    // "e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b"
-    *(b + 0) = 101
-    *(b + 1) = 50
-    *(b + 2) = 57
-    *(b + 3) = 51
-    *(b + 4) = 54
-    *(b + 5) = 54
-    *(b + 6) = 52
-    *(b + 7) = 55
-    *(b + 8) = 101
-    *(b + 9) = 51
-    *(b + 10) = 99
-    *(b + 11) = 102
-    *(b + 12) = 101
-    *(b + 13) = 97
-    *(b + 14) = 51
-    *(b + 15) = 55
-    *(b + 16) = 51
-    *(b + 17) = 101
+    // "3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354"
+    *(b + 0) = 51
+    *(b + 1) = 100
+    *(b + 2) = 97
+    *(b + 3) = 55
+    *(b + 4) = 101
+    *(b + 5) = 100
+    *(b + 6) = 98
+    *(b + 7) = 57
+    *(b + 8) = 56
+    *(b + 9) = 53
+    *(b + 10) = 57
+    *(b + 11) = 97
+    *(b + 12) = 54
+    *(b + 13) = 98
+    *(b + 14) = 52
+    *(b + 15) = 99
+    *(b + 16) = 49
+    *(b + 17) = 51
     *(b + 18) = 52
-    *(b + 19) = 98
-    *(b + 20) = 49
-    *(b + 21) = 56
-    *(b + 22) = 56
-    *(b + 23) = 53
-    *(b + 24) = 55
-    *(b + 25) = 54
-    *(b + 26) = 102
-    *(b + 27) = 101
-    *(b + 28) = 102
-    *(b + 29) = 98
+    *(b + 19) = 54
+    *(b + 20) = 102
+    *(b + 21) = 102
+    *(b + 22) = 55
+    *(b + 23) = 57
+    *(b + 24) = 97
+    *(b + 25) = 53
+    *(b + 26) = 57
+    *(b + 27) = 53
+    *(b + 28) = 48
+    *(b + 29) = 102
     *(b + 30) = 55
-    *(b + 31) = 98
-    *(b + 32) = 102
-    *(b + 33) = 52
-    *(b + 34) = 102
-    *(b + 35) = 48
-    *(b + 36) = 102
-    *(b + 37) = 102
-    *(b + 38) = 53
-    *(b + 39) = 100
-    *(b + 40) = 98
-    *(b + 41) = 55
-    *(b + 42) = 98
-    *(b + 43) = 49
-    *(b + 44) = 99
-    *(b + 45) = 49
-    *(b + 46) = 99
-    *(b + 47) = 52
-    *(b + 48) = 102
-    *(b + 49) = 101
-    *(b + 50) = 97
-    *(b + 51) = 101
-    *(b + 52) = 101
-    *(b + 53) = 49
-    *(b + 54) = 55
-    *(b + 55) = 57
-    *(b + 56) = 100
-    *(b + 57) = 53
+    *(b + 31) = 52
+    *(b + 32) = 99
+    *(b + 33) = 54
+    *(b + 34) = 50
+    *(b + 35) = 52
+    *(b + 36) = 101
+    *(b + 37) = 48
+    *(b + 38) = 50
+    *(b + 39) = 55
+    *(b + 40) = 48
+    *(b + 41) = 52
+    *(b + 42) = 49
+    *(b + 43) = 101
+    *(b + 44) = 98
+    *(b + 45) = 100
+    *(b + 46) = 54
+    *(b + 47) = 97
+    *(b + 48) = 54
+    *(b + 49) = 55
+    *(b + 50) = 100
+    *(b + 51) = 99
+    *(b + 52) = 98
+    *(b + 53) = 56
+    *(b + 54) = 57
+    *(b + 55) = 52
+    *(b + 56) = 97
+    *(b + 57) = 52
     *(b + 58) = 48
-    *(b + 59) = 100
+    *(b + 59) = 98
     *(b + 60) = 101
-    *(b + 61) = 98
-    *(b + 62) = 51
-    *(b + 63) = 98
+    *(b + 61) = 51
+    *(b + 62) = 53
+    *(b + 63) = 52
     *(b + 64) = 0
     return 64
 }
@@ -1172,7 +1173,7 @@ fn isi_pesan_mode_salah(b: *mut u8) -> i64 {
 }
 
 fn isi_pesan_penggunaan(b: *mut u8) -> i64 {
-    // "Penggunaan: jalankan bangun|uji|pasang <folder>|hapus <folder>\n"
+    // "Penggunaan: jalankan bangun|uji|contoh|pasang <folder>|hapus <folder>\n"
     *(b + 0) = 80
     *(b + 1) = 101
     *(b + 2) = 110
@@ -1205,39 +1206,46 @@ fn isi_pesan_penggunaan(b: *mut u8) -> i64 {
     *(b + 29) = 106
     *(b + 30) = 105
     *(b + 31) = 124
-    *(b + 32) = 112
-    *(b + 33) = 97
-    *(b + 34) = 115
-    *(b + 35) = 97
-    *(b + 36) = 110
-    *(b + 37) = 103
-    *(b + 38) = 32
-    *(b + 39) = 60
-    *(b + 40) = 102
-    *(b + 41) = 111
-    *(b + 42) = 108
-    *(b + 43) = 100
-    *(b + 44) = 101
-    *(b + 45) = 114
-    *(b + 46) = 62
-    *(b + 47) = 124
-    *(b + 48) = 104
-    *(b + 49) = 97
-    *(b + 50) = 112
-    *(b + 51) = 117
-    *(b + 52) = 115
-    *(b + 53) = 32
-    *(b + 54) = 60
-    *(b + 55) = 102
-    *(b + 56) = 111
-    *(b + 57) = 108
-    *(b + 58) = 100
-    *(b + 59) = 101
-    *(b + 60) = 114
-    *(b + 61) = 62
-    *(b + 62) = 10
-    *(b + 63) = 0
-    return 63
+    *(b + 32) = 99
+    *(b + 33) = 111
+    *(b + 34) = 110
+    *(b + 35) = 116
+    *(b + 36) = 111
+    *(b + 37) = 104
+    *(b + 38) = 124
+    *(b + 39) = 112
+    *(b + 40) = 97
+    *(b + 41) = 115
+    *(b + 42) = 97
+    *(b + 43) = 110
+    *(b + 44) = 103
+    *(b + 45) = 32
+    *(b + 46) = 60
+    *(b + 47) = 102
+    *(b + 48) = 111
+    *(b + 49) = 108
+    *(b + 50) = 100
+    *(b + 51) = 101
+    *(b + 52) = 114
+    *(b + 53) = 62
+    *(b + 54) = 124
+    *(b + 55) = 104
+    *(b + 56) = 97
+    *(b + 57) = 112
+    *(b + 58) = 117
+    *(b + 59) = 115
+    *(b + 60) = 32
+    *(b + 61) = 60
+    *(b + 62) = 102
+    *(b + 63) = 111
+    *(b + 64) = 108
+    *(b + 65) = 100
+    *(b + 66) = 101
+    *(b + 67) = 114
+    *(b + 68) = 62
+    *(b + 69) = 10
+    *(b + 70) = 0
+    return 70
 }
 
 fn isi_pesan_uji_awal(b: *mut u8) -> i64 {
@@ -1631,6 +1639,374 @@ fn isi_nama_ptr_konst_gagal(b: *mut u8) -> i64 {
 }
 
 
+fn isi_nama_fitur_090(b: *mut u8) -> i64 {
+    // "fitur_090"
+    *(b + 0) = 102
+    *(b + 1) = 105
+    *(b + 2) = 116
+    *(b + 3) = 117
+    *(b + 4) = 114
+    *(b + 5) = 95
+    *(b + 6) = 48
+    *(b + 7) = 57
+    *(b + 8) = 48
+    *(b + 9) = 0
+    return 9
+}
+
+fn isi_nama_stdlib_bawaan(b: *mut u8) -> i64 {
+    // "stdlib_bawaan"
+    *(b + 0) = 115
+    *(b + 1) = 116
+    *(b + 2) = 100
+    *(b + 3) = 108
+    *(b + 4) = 105
+    *(b + 5) = 98
+    *(b + 6) = 95
+    *(b + 7) = 98
+    *(b + 8) = 97
+    *(b + 9) = 119
+    *(b + 10) = 97
+    *(b + 11) = 97
+    *(b + 12) = 110
+    *(b + 13) = 0
+    return 13
+}
+
+fn isi_nama_batas_array(b: *mut u8) -> i64 {
+    // "batas_array"
+    *(b + 0) = 98
+    *(b + 1) = 97
+    *(b + 2) = 116
+    *(b + 3) = 97
+    *(b + 4) = 115
+    *(b + 5) = 95
+    *(b + 6) = 97
+    *(b + 7) = 114
+    *(b + 8) = 114
+    *(b + 9) = 97
+    *(b + 10) = 121
+    *(b + 11) = 0
+    return 11
+}
+
+fn isi_nama_tipe_gagal(b: *mut u8) -> i64 {
+    // "tipe_gagal"
+    *(b + 0) = 116
+    *(b + 1) = 105
+    *(b + 2) = 112
+    *(b + 3) = 101
+    *(b + 4) = 95
+    *(b + 5) = 103
+    *(b + 6) = 97
+    *(b + 7) = 103
+    *(b + 8) = 97
+    *(b + 9) = 108
+    *(b + 10) = 0
+    return 10
+}
+
+fn isi_nama_arg_gagal(b: *mut u8) -> i64 {
+    // "arg_gagal"
+    *(b + 0) = 97
+    *(b + 1) = 114
+    *(b + 2) = 103
+    *(b + 3) = 95
+    *(b + 4) = 103
+    *(b + 5) = 97
+    *(b + 6) = 103
+    *(b + 7) = 97
+    *(b + 8) = 108
+    *(b + 9) = 0
+    return 9
+}
+
+fn isi_nama_kembali_gagal(b: *mut u8) -> i64 {
+    // "kembali_gagal"
+    *(b + 0) = 107
+    *(b + 1) = 101
+    *(b + 2) = 109
+    *(b + 3) = 98
+    *(b + 4) = 97
+    *(b + 5) = 108
+    *(b + 6) = 105
+    *(b + 7) = 95
+    *(b + 8) = 103
+    *(b + 9) = 97
+    *(b + 10) = 103
+    *(b + 11) = 97
+    *(b + 12) = 108
+    *(b + 13) = 0
+    return 13
+}
+
+fn isi_nama_kondisi_gagal(b: *mut u8) -> i64 {
+    // "kondisi_gagal"
+    *(b + 0) = 107
+    *(b + 1) = 111
+    *(b + 2) = 110
+    *(b + 3) = 100
+    *(b + 4) = 105
+    *(b + 5) = 115
+    *(b + 6) = 105
+    *(b + 7) = 95
+    *(b + 8) = 103
+    *(b + 9) = 97
+    *(b + 10) = 103
+    *(b + 11) = 97
+    *(b + 12) = 108
+    *(b + 13) = 0
+    return 13
+}
+
+fn isi_nama_cast_unsafe_gagal(b: *mut u8) -> i64 {
+    // "cast_unsafe_gagal"
+    *(b + 0) = 99
+    *(b + 1) = 97
+    *(b + 2) = 115
+    *(b + 3) = 116
+    *(b + 4) = 95
+    *(b + 5) = 117
+    *(b + 6) = 110
+    *(b + 7) = 115
+    *(b + 8) = 97
+    *(b + 9) = 102
+    *(b + 10) = 101
+    *(b + 11) = 95
+    *(b + 12) = 103
+    *(b + 13) = 97
+    *(b + 14) = 103
+    *(b + 15) = 97
+    *(b + 16) = 108
+    *(b + 17) = 0
+    return 17
+}
+
+fn isi_nama_call_unsafe_gagal(b: *mut u8) -> i64 {
+    // "call_unsafe_gagal"
+    *(b + 0) = 99
+    *(b + 1) = 97
+    *(b + 2) = 108
+    *(b + 3) = 108
+    *(b + 4) = 95
+    *(b + 5) = 117
+    *(b + 6) = 110
+    *(b + 7) = 115
+    *(b + 8) = 97
+    *(b + 9) = 102
+    *(b + 10) = 101
+    *(b + 11) = 95
+    *(b + 12) = 103
+    *(b + 13) = 97
+    *(b + 14) = 103
+    *(b + 15) = 97
+    *(b + 16) = 108
+    *(b + 17) = 0
+    return 17
+}
+
+fn isi_nama_cast_gagal(b: *mut u8) -> i64 {
+    // "cast_gagal"
+    *(b + 0) = 99
+    *(b + 1) = 97
+    *(b + 2) = 115
+    *(b + 3) = 116
+    *(b + 4) = 95
+    *(b + 5) = 103
+    *(b + 6) = 97
+    *(b + 7) = 103
+    *(b + 8) = 97
+    *(b + 9) = 108
+    *(b + 10) = 0
+    return 10
+}
+
+fn isi_nama_duplikat_gagal(b: *mut u8) -> i64 {
+    // "duplikat_gagal"
+    *(b + 0) = 100
+    *(b + 1) = 117
+    *(b + 2) = 112
+    *(b + 3) = 108
+    *(b + 4) = 105
+    *(b + 5) = 107
+    *(b + 6) = 97
+    *(b + 7) = 116
+    *(b + 8) = 95
+    *(b + 9) = 103
+    *(b + 10) = 97
+    *(b + 11) = 103
+    *(b + 12) = 97
+    *(b + 13) = 108
+    *(b + 14) = 0
+    return 14
+}
+
+fn isi_nama_array_campur_gagal(b: *mut u8) -> i64 {
+    // "array_campur_gagal"
+    *(b + 0) = 97
+    *(b + 1) = 114
+    *(b + 2) = 114
+    *(b + 3) = 97
+    *(b + 4) = 121
+    *(b + 5) = 95
+    *(b + 6) = 99
+    *(b + 7) = 97
+    *(b + 8) = 109
+    *(b + 9) = 112
+    *(b + 10) = 117
+    *(b + 11) = 114
+    *(b + 12) = 95
+    *(b + 13) = 103
+    *(b + 14) = 97
+    *(b + 15) = 103
+    *(b + 16) = 97
+    *(b + 17) = 108
+    *(b + 18) = 0
+    return 18
+}
+
+fn isi_nama_builtin_gagal(b: *mut u8) -> i64 {
+    // "builtin_gagal"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 116
+    *(b + 5) = 105
+    *(b + 6) = 110
+    *(b + 7) = 95
+    *(b + 8) = 103
+    *(b + 9) = 97
+    *(b + 10) = 103
+    *(b + 11) = 97
+    *(b + 12) = 108
+    *(b + 13) = 0
+    return 13
+}
+
+fn isi_awalan_contoh_sumber(b: *mut u8) -> i64 {
+    // "examples/"
+    *(b + 0) = 101
+    *(b + 1) = 120
+    *(b + 2) = 97
+    *(b + 3) = 109
+    *(b + 4) = 112
+    *(b + 5) = 108
+    *(b + 6) = 101
+    *(b + 7) = 115
+    *(b + 8) = 47
+    *(b + 9) = 0
+    return 9
+}
+
+fn isi_awalan_contoh_keluaran(b: *mut u8) -> i64 {
+    // "build/native/contoh/"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 47
+    *(b + 13) = 99
+    *(b + 14) = 111
+    *(b + 15) = 110
+    *(b + 16) = 116
+    *(b + 17) = 111
+    *(b + 18) = 104
+    *(b + 19) = 47
+    *(b + 20) = 0
+    return 20
+}
+
+fn isi_folder_contoh(b: *mut u8) -> i64 {
+    // "build/native/contoh"
+    *(b + 0) = 98
+    *(b + 1) = 117
+    *(b + 2) = 105
+    *(b + 3) = 108
+    *(b + 4) = 100
+    *(b + 5) = 47
+    *(b + 6) = 110
+    *(b + 7) = 97
+    *(b + 8) = 116
+    *(b + 9) = 105
+    *(b + 10) = 118
+    *(b + 11) = 101
+    *(b + 12) = 47
+    *(b + 13) = 99
+    *(b + 14) = 111
+    *(b + 15) = 110
+    *(b + 16) = 116
+    *(b + 17) = 111
+    *(b + 18) = 104
+    *(b + 19) = 0
+    return 19
+}
+
+fn isi_mode_contoh(b: *mut u8) -> i64 {
+    // "contoh"
+    *(b + 0) = 99
+    *(b + 1) = 111
+    *(b + 2) = 110
+    *(b + 3) = 116
+    *(b + 4) = 111
+    *(b + 5) = 104
+    *(b + 6) = 0
+    return 6
+}
+
+fn isi_nama_halo(b: *mut u8) -> i64 {
+    // "halo"
+    *(b + 0) = 104
+    *(b + 1) = 97
+    *(b + 2) = 108
+    *(b + 3) = 111
+    *(b + 4) = 0
+    return 4
+}
+
+fn isi_nama_fibonacci(b: *mut u8) -> i64 {
+    // "fibonacci"
+    *(b + 0) = 102
+    *(b + 1) = 105
+    *(b + 2) = 98
+    *(b + 3) = 111
+    *(b + 4) = 110
+    *(b + 5) = 97
+    *(b + 6) = 99
+    *(b + 7) = 99
+    *(b + 8) = 105
+    *(b + 9) = 0
+    return 9
+}
+
+fn isi_nama_struct_pointer(b: *mut u8) -> i64 {
+    // "struct_pointer"
+    *(b + 0) = 115
+    *(b + 1) = 116
+    *(b + 2) = 114
+    *(b + 3) = 117
+    *(b + 4) = 99
+    *(b + 5) = 116
+    *(b + 6) = 95
+    *(b + 7) = 112
+    *(b + 8) = 111
+    *(b + 9) = 105
+    *(b + 10) = 110
+    *(b + 11) = 116
+    *(b + 12) = 101
+    *(b + 13) = 114
+    *(b + 14) = 0
+    return 14
+}
+
 fn lapor_gagal(nama: *mut u8, pn: i64, tahap: i64) -> void {
     let mut msg: *mut u8 = petakan(512)
     let mut pos: i64 = isi_pesan_gagal(msg)
@@ -1842,6 +2218,32 @@ fn uji() -> i64 {
     if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
     pn = isi_nama_ptr_konst_gagal(nb)
     if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_fitur_090(nb)
+    if uji_satu(nb, pn, 44) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_stdlib_bawaan(nb)
+    if uji_satu(nb, pn, 0) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_batas_array(nb)
+    if uji_satu(nb, pn, 134) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_tipe_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_arg_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_kembali_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_kondisi_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_cast_unsafe_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_call_unsafe_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_cast_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_duplikat_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_array_campur_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_builtin_gagal(nb)
+    if uji_gagal_satu(nb, pn) != 0 { gagal = gagal + 1 }
     let mut msg: *mut u8 = petakan(256)
     let mut pos: i64 = isi_pesan_uji_awal(msg)
     pos = tambah_angka(msg, pos, gagal)
@@ -1857,6 +2259,111 @@ fn uji() -> i64 {
     if gagal != 0 { return 1 }
     return 0
 }
+
+// Kompilasi dan jalankan satu contoh pada gen2 dan gen3; biner kedua
+// generasi harus identik dan kode keluar program harus 0.
+fn contoh_satu(nama: *mut u8, pn: i64) -> i64 {
+    let mut src: *mut u8 = petakan(512)
+    let mut out2: *mut u8 = petakan(512)
+    let mut out3: *mut u8 = petakan(512)
+    let mut pos: i64 = isi_awalan_contoh_sumber(src)
+    pos = salin(src, pos, nama, pn)
+    let mut ujung: *mut u8 = petakan(16)
+    isi_akhiran_sumber(ujung)
+    pos = salin(src, pos, ujung, 4)
+    *(src + pos) = 0
+    let mut aw2: *mut u8 = petakan(32)
+    isi_awalan_contoh_keluaran(aw2)
+    pos = salin(out2, 0, aw2, 19)
+    pos = salin(out2, pos, nama, pn)
+    let mut ak2: *mut u8 = petakan(16)
+    isi_akhiran_gen2(ak2)
+    pos = salin(out2, pos, ak2, 5)
+    *(out2 + pos) = 0
+    pos = salin(out3, 0, aw2, 19)
+    pos = salin(out3, pos, nama, pn)
+    let mut ak3: *mut u8 = petakan(16)
+    isi_akhiran_gen3(ak3)
+    pos = salin(out3, pos, ak3, 5)
+    *(out3 + pos) = 0
+    let mut g2: *mut u8 = petakan(64)
+    isi_jalur_gen2(g2)
+    let mut g3: *mut u8 = petakan(64)
+    isi_jalur_gen3(g3)
+    let mut dasho: *mut u8 = petakan(8)
+    isi_tanda_o(dasho)
+    let mut arrb: *mut u8 = petakan(128)
+    let mut arr: *mut i64 = ke_penunjuk(arrb)
+    argv4(arr, g2, src, dasho, out2)
+    let mut r: i64 = exec_tunggu(g2, arr)
+    if r != 0 {
+        lapor_gagal(nama, pn, 31)
+        return 31
+    }
+    argv4(arr, g3, src, dasho, out3)
+    r = exec_tunggu(g3, arr)
+    if r != 0 {
+        lapor_gagal(nama, pn, 32)
+        return 32
+    }
+    let mut ba: *mut u8 = petakan(1048576)
+    let mut bb: *mut u8 = petakan(1048576)
+    if !sama_berkas(out2, out3, ba, bb, 1048575) {
+        lapor_gagal(nama, pn, 33)
+        return 33
+    }
+    argv1(arr, out2)
+    let mut k2: i64 = exec_tunggu(out2, arr)
+    argv1(arr, out3)
+    let mut k3: i64 = exec_tunggu(out3, arr)
+    if k2 != 0 {
+        lapor_gagal(nama, pn, 34)
+        return 34
+    }
+    if k3 != 0 {
+        lapor_gagal(nama, pn, 34)
+        return 34
+    }
+    lapor_ok(nama, pn, k2)
+    return 0
+}
+
+fn contoh() -> i64 {
+    if !siap_gen() {
+        let mut msg0: *mut u8 = petakan(256)
+        let mut p0: i64 = isi_pesan_gen2_tiada(msg0)
+        tulis_semuanya(1, msg0, p0)
+        return 21
+    }
+    let mut fco: *mut u8 = petakan(32)
+    isi_folder_contoh(fco)
+    mkdir_satu(fco)
+    let mut gagal: i64 = 0
+    let mut nb: *mut u8 = petakan(64)
+    let mut pn: i64 = isi_nama_halo(nb)
+    if contoh_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_fibonacci(nb)
+    if contoh_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_struct_pointer(nb)
+    if contoh_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    pn = isi_nama_fitur_090(nb)
+    if contoh_satu(nb, pn) != 0 { gagal = gagal + 1 }
+    let mut msg: *mut u8 = petakan(256)
+    let mut pos: i64 = isi_pesan_uji_awal(msg)
+    pos = tambah_angka(msg, pos, gagal)
+    *(msg + pos) = 32
+    *(msg + pos + 1) = 103
+    *(msg + pos + 2) = 97
+    *(msg + pos + 3) = 103
+    *(msg + pos + 4) = 97
+    *(msg + pos + 5) = 108
+    *(msg + pos + 6) = 46
+    *(msg + pos + 7) = 10
+    tulis_semuanya(1, msg, pos + 8)
+    if gagal != 0 { return 1 }
+    return 0
+}
+
 
 fn bangun() -> i64 {
     let mut seed: *mut u8 = petakan(64)
@@ -1975,6 +2482,8 @@ fn main() -> i64 {
     if sama_rentang(mode, pm, buf, pb) { return bangun() }
     let mut pj: i64 = isi_mode_uji(buf)
     if sama_rentang(mode, pm, buf, pj) { return uji() }
+    let mut pc2: i64 = isi_mode_contoh(buf)
+    if sama_rentang(mode, pm, buf, pc2) { return contoh() }
     let mut pp: i64 = isi_mode_pasang(buf)
     if sama_rentang(mode, pm, buf, pp) {
         if jumlah_argumen() < 3 { return 2 }
@@ -1992,4 +2501,3 @@ fn main() -> i64 {
     tulis_semuanya(1, ms, ps)
     return 2
 }
-

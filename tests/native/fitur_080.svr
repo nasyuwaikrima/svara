@@ -12,7 +12,7 @@ fn tambah(a: i64, b: i64) -> i64 {
 fn main() -> i64 {
     const K: usize = 4
     let mut t: Titik = Titik { x: 3, y: 4 }
-    let mut p: *mut Titik = &t
+    let mut p: *mut Titik = &mut t
     p.x += 2
     let q: *const Titik = p
     let mut total: isize = 0

@@ -1,0 +1,29 @@
+// Builtin stdlib 0.9.0: salin_memori, isi_memori, panjang_teks,
+// teks_sama, tulis_semua, baca_semua. Sukses mengembalikan 0.
+fn main() -> i64 {
+    let mut a: *mut u8 = mmap(64)
+    let mut b: *mut u8 = mmap(64)
+    isi_memori(a, 65, 10)
+    if panjang_teks(a) != 10 { return 1 }
+    if teks_sama(a, "AAAAAAAAAA") != true { return 2 }
+    salin_memori(b, a, 10)
+    if teks_sama(a, b) != true { return 3 }
+    isi_memori(b + 5, 66, 1)
+    if teks_sama(a, b) != false { return 4 }
+    isi_memori(b, 0, 1)
+    if panjang_teks(b) != 0 { return 5 }
+    let jalur: *const u8 = "build/native/uji/stdlib_hasil.txt"
+    let mut fd: i64 = buka(jalur, 577, 420)
+    if fd < 0 { return 6 }
+    if tulis_semua(fd, a, 10) != 10 { return 7 }
+    if tutup(fd) != 0 { return 8 }
+    let mut c: *mut u8 = mmap(64)
+    isi_memori(c, 0, 64)
+    fd = buka(jalur, 0, 0)
+    if fd < 0 { return 9 }
+    let mut n: i64 = baca_semua(fd, c, 64)
+    tutup(fd)
+    if n != 10 { return 10 }
+    if teks_sama(c, a) != true { return 11 }
+    return 0
+}
