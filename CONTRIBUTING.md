@@ -17,9 +17,13 @@ Terima kasih sudah tertarik ikut mengembangkan Svara!
    ./seed/svarac alat/jalankan.svr -o jalankan
    ./jalankan bangun
    ./jalankan uji
+   ./jalankan contoh
    ```
-   Keduanya harus lulus dan `sha256(gen2) == sha256(gen3)` harus tetap
-   benar. Tidak ada Rust/Cargo di jalur build.
+   Semuanya harus lulus dan `sha256(seed) == sha256(gen2) == sha256(gen3)`
+   harus tetap benar. Sumber `.svr` juga harus lolos
+   `./build/native/svarac-gen2 alat/format.svr -o svara-fmt`
+   lalu `svara-fmt --check` pada berkas yang diubah. Tidak ada Rust/Cargo
+   di jalur build.
 5. Commit dengan pesan yang jelas, lalu buka pull request.
 
 ## Gaya Commit

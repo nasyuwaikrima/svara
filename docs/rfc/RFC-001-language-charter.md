@@ -10,7 +10,7 @@
 | Bergantung pada | Baseline 4 rekomendasi awal (disetujui sebagai dasar diskusi) |
 | Mempengaruhi | RFC-002, RFC-003, RFC-004, RFC-005, RFC-006, RFC-007 |
 
-> **Catatan implementasi 0.8.0:** dokumen ini tetap proposal desain. Irisan 0.8.0 yang sudah diimplementasikan (sintaks inti, pointer mentah, mutability binding, seed rotasi) dicatat di [svara-core.md](../../native/svara-core.md); poin lain belum final dan belum tersedia.
+> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal desain. Irisan 0.8.0/0.9.0 yang sudah diimplementasikan (sintaks inti, pointer mentah, mutability binding, enum C-like, cast/`unsafe` terbatas, seed rotasi 0.9.0) dicatat di [svara-core.md](../../native/svara-core.md); poin lain belum final dan belum tersedia (lihat [roadmap-1.0.md](../roadmap-1.0.md)).
 
 ## 1. Ringkasan
 

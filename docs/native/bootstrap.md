@@ -10,7 +10,7 @@ identik secara byte**.
 
 | Nama | Dibuat oleh | Arti |
 |------|-------------|------|
-| `seed/svarac` | Arsip F5, dirotasi 0.8.0 | Biner seed yang diawetkan. Awalnya gen1 dari kompilator Rust terakhir; kini gen2 hasil rotasi 0.8.0 (lihat §7) |
+| `seed/svarac` | Arsip F5, dirotasi 0.8.0 lalu 0.9.0 | Biner seed yang diawetkan. Awalnya gen1 dari kompilator Rust terakhir; kini `gen2` hasil rotasi 0.9.0 (lihat §7) |
 | `gen1` | `seed/svarac` | Kompilator yang lahir dari sumber Svara Core |
 | `gen2` | `gen1` | Kompilator generasi kedua |
 | `gen3` | `gen2` | Kompilator generasi ketiga |
@@ -63,9 +63,14 @@ tetap tersimpan di histori Git; tidak ada berkas `.rs` di HEAD dan tidak ada
 langkah build yang memanggil Cargo). Pada pematangan 0.7.0 seed dirotasi ke
 `gen2` yang dibangun seed lama dari sumber Svara yang sama (§7). Pada
 redesain 0.8.0 seed dirotasi sekali lagi setelah sumber dimigrasikan ke
-sintaks baru, sehingga seed saat ini juga lahir dari
+sintaks baru, sehingga seed saat itu juga lahir dari
 `compiler_native/utama.svr` dan hash-nya
 `e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`.
+Pada 0.9.0 dilakukan rotasi ketiga yang disengaja (§7): `gen2` 0.9.0
+dipromosikan menjadi `seed/svarac` dan hash yang tercatat di
+`alat/jalankan.svr` (`isi_hash_seed`) diperbarui menjadi
+`3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`;
+dari keadaan bersih kini `sha256(seed) == sha256(gen2) == sha256(gen3)`.
 
 ---
 
@@ -182,7 +187,17 @@ sintaks lama dan tidak dapat mengompilasi sumber yang sudah dimigrasikan ke
 sintaks internasional. Sumber dimigrasikan dengan jembatan transisi,
 `gen2` hasil kompilasi sumber baru diverifikasi dengan corpus 0.8, lalu
 biner tersebut dipromosikan menjadi `seed/svarac`. Seed dan generasi
-berikutnya kini konvergen pada hash
+berikutnya konvergen pada hash
 `e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`.
 Tanpa langkah rotasi ini, perubahan sintaks/emisi tidak bisa melewati
 gerbang generasi kedua.
+
+Rotasi ketiga dilakukan pada 0.9.0 sebagai langkah rilis yang disengaja,
+bukan karena terpaksa oleh perubahan emisi: setelah hardening tipe,
+`unsafe`/cast/enum/`const`, bounds check, layout struct, dan builtin stdlib
+selesai dan `sha256(gen2) == sha256(gen3)` terbukti dari seed 0.8.0, `gen2`
+0.9.0 dipromosikan menjadi `seed/svarac`, hash di `isi_hash_seed`
+diperbarui, lalu seluruh urutan diverifikasi ulang dari keadaan bersih:
+`sha256(seed) == sha256(gen2) == sha256(gen3)` =
+`3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`.
+Seed 0.8.0 yang lama tetap dapat dipulihkan dari histori Git bila perlu.

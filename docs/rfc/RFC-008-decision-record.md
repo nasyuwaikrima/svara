@@ -4,13 +4,13 @@
 |---|---|
 | RFC | 008 |
 | Judul | Decision Record (Prioritas A/B) |
-| Status | **Proposal / Draft; sebagian rekomendasi diadopsi di 0.8.0, keputusan lain belum final** |
+| Status | **Proposal / Draft; sebagian rekomendasi diadopsi di 0.8.0/0.9.0, keputusan lain belum final** |
 | Penulis | Tim desain Svara (draf AI-assisted untuk review) |
 | Tanggal draf | 2026-12-16 |
 | Bergantung pada | RFC-001..007 |
 | Mempengaruhi | Finalisasi RFC-003, RFC-004, RFC-005 |
 
-> **Catatan implementasi 0.8.0:** dokumen ini tetap proposal keputusan. Sebagian rekomendasi diadopsi pada irisan 0.8.0 (`let`/`let mut`/`const`, `*mut`/`*const`, short-circuit); slice, enum, `unsafe`, bounds check, copy-by-value/sret, dan `usize` semantik penuh belum diputuskan/diimplementasikan. Lihat [svara-core.md](../../native/svara-core.md).
+> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal keputusan. Sebagian rekomendasi diadopsi pada 0.8.0 (`let`/`let mut`/`const`, `*mut`/`*const`, short-circuit) dan 0.9.0 (enum C-like tanpa payload, `&mut`, `unsafe` terbatas untuk cast/panggilan `unsafe fn`, bounds check array, layout natural); slice/`str`, tagged union, copy-by-value/sret, dan `usize` semantik penuh belum diputuskan/diimplementasikan. Lihat [svara-core.md](../../native/svara-core.md) dan [roadmap-1.0.md](../roadmap-1.0.md).
 
 ## 1. Tujuan
 
@@ -219,4 +219,4 @@ Tanpa generics.
 - Lanjut RFC-005 detail migrasi mekanis (mapping token/AST).
 - Siapkan template RFC-009 "Implementation Plan" (tetap desain) hanya setelah RFC-005 disetujui.
 
-*Dokumen ini adalah proposal; status implementasi irisan 0.8.0 dicatat di [svara-core.md](../../native/svara-core.md).*
+*Dokumen ini adalah proposal; status implementasi 0.9.0 dicatat di [svara-core.md](../../native/svara-core.md).*

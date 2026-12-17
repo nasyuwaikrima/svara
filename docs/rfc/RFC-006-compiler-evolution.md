@@ -10,7 +10,7 @@
 | Bergantung pada | RFC-001..005 |
 | Mempengaruhi | Backend, optimizer, ABI, portabilitas, determinisme |
 
-> **Catatan implementasi 0.8.0:** dokumen ini tetap proposal evolusi. Kompilator 0.8.0 masih memakai codegen langsung AST→x86-64 tanpa IR, sesuai rekomendasi; optimasi/fitur lain di dokumen ini belum diimplementasikan.
+> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal evolusi. Kompilator 0.9.0 masih memakai codegen langsung AST→x86-64 tanpa IR, sesuai rekomendasi; optimasi/fitur lain di dokumen ini belum diimplementasikan.
 
 ## 1. Ringkasan
 

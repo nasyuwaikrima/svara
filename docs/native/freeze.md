@@ -1,6 +1,6 @@
 # Feature Freeze 0.4.x — Menuju Kompilator Natif (dicabut)
 
-> **Catatan historis:** dokumen ini adalah arsip pembekuan fitur interpreter 0.4.x. Sintaks dan subset Core yang berlaku kini adalah 0.8.0; lihat [svara-core.md](svara-core.md).
+> **Catatan historis:** dokumen ini adalah arsip pembekuan fitur interpreter 0.4.x. Sintaks dan subset Core yang berlaku kini adalah 0.9.0; lihat [svara-core.md](svara-core.md).
 
 Dokumen ini menetapkan pembekuan fitur interpreter selama fondasi kompilator
 natif dibangun. Tujuannya mencegah scope creep: setiap fitur baru di interpreter

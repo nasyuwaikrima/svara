@@ -38,6 +38,21 @@ dirotasi sekali lagi ke hash
 slice/`str`, `unsafe`, enum, bounds check, dan copy-by-value aggregate
 masih proposal ([svara-core.md](svara-core.md)).
 
+**Pematangan 0.9.0 menuju 1.0.0:** enum C-like tanpa payload, `const`
+global compile-time, cast `as`, `&mut`, `unsafe {}`/`unsafe fn` terbatas,
+bounds check array (kode keluar 134), layout struct natural, pemeriksaan
+tipe yang diperluas, builtin stdlib (`salin_memori`, `isi_memori`,
+`panjang_teks`, `teks_sama`, `tulis_semua`, `baca_semua`), mode
+`jalankan contoh`, alat format konservatif `alat/format.svr`
+(`svara-fmt`), serta CI untuk contoh/format/smoke installer. Seed
+dirotasi ketiga kalinya ke `gen2` 0.9.0
+(`3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`;
+`sha256(seed) == sha256(gen2) == sha256(gen3)`). Corpus kini 38 berkas
+(24 positif + 14 negatif). Slice/`str`, tagged union, generics, closure,
+modul/multi-berkas, `defer`, float, dan copy-by-value aggregate tetap
+belum tersedia — lihat [../../docs/roadmap-1.0.md](../../docs/roadmap-1.0.md)
+dan [svara-core.md](svara-core.md).
+
 Tabel audit di §1 adalah potret kondisi awal proyek (F0), bukan kondisi HEAD.
 
 ---
@@ -215,8 +230,9 @@ kompilasinya sendiri. Terpenuhi di `compiler_native/utama.svr` (monolit).
 - [x] Corpus uji lulus pada biner gen2 dan gen3
 
 **Gate:** reproduksibilitas terbukti, bukan sekadar "berhasil compile".
-Hash gen2/gen3 saat ini (0.8.0):
-`e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`.
+Hash gen2/gen3 saat ini (0.9.0, sama dengan seed hasil rotasi):
+`3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`
+(hash 0.8.0 sebelumnya `e2936647…deb3b` tetap ada di histori Git).
 
 ### F5 — Arsip Rust
 
@@ -270,16 +286,21 @@ F3–F5 juga sudah selesai:
 3. F5 mengarsipkan Rust: tidak ada berkas `.rs`/Cargo di HEAD, seed diawetkan
    sebagai biner `seed/svarac`, dan CI hanya menjalankan bootstrap.
 
-Pematangan 0.7.0 dan redesain sintaks/semantik 0.8.0 sudah masuk: sintaks
-internasional, `let`/`let mut`/`const`, pointer `*mut`/`*const`, array
-`[T; N]`, penolakan mutasi binding immutable, short-circuit `and`/`or`, seed
-hasil rotasi, dan corpus 21 positif + 4 negatif — semuanya diuji bootstrap
-dan corpus gen2/gen3. Sisa proposal 0.8 (slice/`str`, `unsafe`, enum, bounds
-check, copy-by-value aggregate) belum diimplementasikan dan dicatat di
+Pematangan 0.7.0, redesain sintaks/semantik 0.8.0, dan pematangan 0.9.0
+sudah masuk: sintaks internasional, `let`/`let mut`/`const`, pointer
+`*mut`/`*const`, array `[T; N]`, penolakan mutasi binding immutable,
+short-circuit `and`/`or`, enum/`const` compile-time, cast `as`, `&mut`,
+`unsafe` terbatas, bounds check, layout struct natural, builtin stdlib,
+seed hasil rotasi ketiga, dan corpus 24 positif + 14 negatif — semuanya
+diuji bootstrap dan corpus gen2/gen3. Sisa menuju 1.0.0 (slice/`str`,
+tagged union, copy-by-value aggregate/sret, modul/multi-berkas, float,
+type checker penuh) dirinci di
+[../../docs/roadmap-1.0.md](../../docs/roadmap-1.0.md) dan
 [svara-core.md](svara-core.md).
 
-Fokus berikutnya adalah dukungan multi-berkas pada driver, lalu memecah
-`utama.svr` menjadi modul, tanpa mengubah kontrak determinisme di atas.
+Fokus berikutnya mengikuti roadmap 1.0: memutuskan model nilai aggregate
+(copy-by-value/sret) dan slice, lalu dukungan multi-berkas pada driver,
+tanpa mengubah kontrak determinisme di atas.
 
 Setiap langkah tetap harus memiliki test yang mengompilasi lalu menjalankan
 biner hasil.

@@ -11,8 +11,8 @@ Status: **selesai dan dapat dibangun sendiri (F3–F5).** Biner seed di
 mengompilasi `utama.svr` lagi menjadi `gen3` dengan hash identik:
 
 ```text
-sha256(gen2) == sha256(gen3)
-e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b
+sha256(seed) == sha256(gen2) == sha256(gen3)
+3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354
 ```
 
 Sejak pematangan 0.7.0 kompilator juga mendukung literal teks, karakter, dan
@@ -26,11 +26,20 @@ Redesain 0.8.0 memigrasikan sumber ke sintaks internasional (`fn`, `struct`,
 `and`/`or`/`not`, komentar `//` dan `/* */`), menegakkan binding immutable
 dan tulis melalui `*const` (galat 95), serta mempertahankan semantik
 short-circuit. Seed dirotasi ke hash
-`e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`.
-Fitur proposal yang belum diimplementasikan (slice/`str`, `unsafe`, enum,
-bounds check, copy-by-value aggregate, `defer`, cast `as`) tidak boleh
-diklaim tersedia; daftar lengkap ada di
-[../docs/native/svara-core.md](../docs/native/svara-core.md).
+`e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b` saat itu.
+
+Pematangan 0.9.0 (menuju 1.0.0) menambahkan enum C-like, `const` global
+compile-time, cast `as`, `&mut`, `unsafe {}`/`unsafe fn` terbatas, bounds
+check array, layout struct natural, pemeriksaan tipe yang diperluas, dan
+builtin stdlib minimal di kompilator; seed dirotasi ketiga kalinya ke
+`gen2` 0.9.0 (hash di atas). Sumber `utama.svr` dan `alat/jalankan.svr`
+sengaja tetap ditulis dalam subset sintaks lama (tanpa sintaks baru di
+sumbernya) agar jalur rotasi dapat diverifikasi dari keadaan bersih.
+Fitur proposal yang belum diimplementasikan (slice/`str`, tagged union,
+generics, closure, modul/multi-berkas, `defer`, float, copy-by-value
+aggregate penuh/sret) tidak boleh diklaim tersedia; daftar lengkap dan
+syarat 1.0.0 ada di [../docs/native/svara-core.md](../docs/native/svara-core.md)
+dan [../docs/roadmap-1.0.md](../docs/roadmap-1.0.md).
 
 Lihat:
 

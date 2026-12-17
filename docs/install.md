@@ -4,7 +4,10 @@ Svara adalah compiler native Linux x86-64. Instalasi default bersifat
 per-user (tanpa `sudo`) dan memasang dua perintah:
 
 - `svarac` — compiler Svara native (ELF64 statis).
-- `svara` — wrapper CLI tipis (`init`, `build`, `run`, `check`, `version`).
+- `svara` — wrapper CLI tipis (`init`, `build`, `run`, `check`, `fmt`, `test`, `version`).
+- `svara-fmt` — formatter konservatif (tab, spasi akhir baris, CRLF, baris
+  kosong berlebih, newline akhir), dikompilasi installer dari
+  `alat/format.svr`.
 
 ## Persyaratan
 
@@ -33,8 +36,8 @@ Installer melakukan:
 1. mengompilasi `alat/jalankan.svr` dengan seed,
 2. `seed → gen2 → gen3` dan verifikasi `sha256(gen2) == sha256(gen3)`,
 3. corpus uji `tests/native/` (kecuali `--no-test`),
-4. memasang `svarac` + wrapper `svara` ke `$HOME/.local/bin`,
-5. smoke test `svara init` dan `svara run`.
+4. memasang `svarac`, `svara-fmt`, dan wrapper `svara` ke `$HOME/.local/bin`,
+5. smoke test `svara init`, `svara run`, dan `svara fmt --check`.
 
 ## Opsi
 
@@ -57,8 +60,9 @@ curl -fsSL https://raw.githubusercontent.com/nasyuwaikrima/svara/main/install.sh
 ## Layout instalasi
 
 ```text
-$PREFIX/bin/svarac   compiler Svara native
-$PREFIX/bin/svara    wrapper CLI
+$PREFIX/bin/svarac    compiler Svara native
+$PREFIX/bin/svara     wrapper CLI
+$PREFIX/bin/svara-fmt formatter konservatif
 ```
 
 Default `$PREFIX` adalah `$HOME/.local` (dapat dioverride dengan
@@ -78,8 +82,9 @@ permanen.
 ## Verifikasi
 
 ```bash
-svarac --version     # svarac 0.8.0
-svara version        # svarac 0.8.0
+svarac --version     # svarac 0.9.0
+svara version        # svarac 0.9.0
+svara fmt --check utama.svr
 ```
 
 Installer juga mencetak `sha256(svarac)` bila `sha256sum` tersedia.
@@ -111,7 +116,7 @@ atau:
 
 ```bash
 ./jalankan hapus "$HOME/.local/bin"
-rm -f "$HOME/.local/bin/svara"
+rm -f "$HOME/.local/bin/svara" "$HOME/.local/bin/svara-fmt"
 ```
 
 ## Keamanan dan kepercayaan

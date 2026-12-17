@@ -11,7 +11,7 @@
 | Bergantung pada | RFC-001 (Language Charter, proposal) |
 | Mempengaruhi | RFC-003, RFC-004, RFC-005, RFC-006, RFC-007 |
 
-> **Catatan implementasi 0.8.0:** dokumen ini tetap proposal desain. Yang sudah diimplementasikan baru irisan pointer mentah, `let`/`let mut`/`const`, penolakan tulis `*const`, dan seed rotasi yang tercatat di [svara-core.md](../../native/svara-core.md); slice/`str`, `unsafe`, `&mut`, copy-by-value, dan ABI proposal lain belum tersedia.
+> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal desain. Yang sudah diimplementasikan baru irisan pointer mentah, `let`/`let mut`/`const`, penolakan tulis `*const`, `&mut`, `unsafe` terbatas (cast/panggilan `unsafe fn`), bounds check array, layout natural, dan seed rotasi 0.9.0 yang tercatat di [svara-core.md](../../native/svara-core.md); slice/`str`, copy-by-value/sret, dan ABI proposal lain belum tersedia.
 
 ## 1. Ringkasan
 

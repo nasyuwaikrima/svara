@@ -10,7 +10,7 @@
 | Bergantung pada | RFC-001 (Language Charter), RFC-002 (Value and Memory Model) |
 | Mempengaruhi | RFC-004 (Syntax & Grammar), RFC-005 (Bootstrap & Migration), RFC-006 (Compiler Evolution), RFC-007 (Core Library) |
 
-> **Catatan implementasi 0.8.0:** dokumen ini tetap proposal desain. Tipe yang sudah diimplementasikan: `i64`, `u8`, `bool`, `usize`/`isize` (alias 64-bit), `*mut T`, `*const T`, `[T; N]`, `struct`, `void`; enum, slice/`str`, cast `as`, dan type checker penuh belum tersedia. Lihat [svara-core.md](../../native/svara-core.md).
+> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal desain. Tipe yang sudah diimplementasikan: `i64`, `u8`, `bool`, `usize`/`isize` (alias 64-bit), `*mut T`, `*const T`, `[T; N]`, `struct`, enum C-like, `void`, dengan cast `as` dan pemeriksaan tipe per-konteks (bukan type checker umum penuh); slice/`str` dan tagged union belum tersedia. Lihat [svara-core.md](../../native/svara-core.md).
 
 ## 1. Ringkasan
 

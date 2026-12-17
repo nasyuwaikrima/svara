@@ -3,6 +3,66 @@
 Semua perubahan penting pada Svara dicatat di berkas ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [0.9.0] - 2026-12-17
+
+Pematangan menuju 1.0.0: semantik inti diperkuat dan stdlib minimal
+ditambahkan, tanpa mengklaim fitur yang belum ada (slice/`str` fat pointer,
+tagged union, generics, closure, modul/multi-berkas, `defer`, float,
+copy-by-value aggregate penuh/sret tetap belum tersedia; lihat
+[docs/roadmap-1.0.md](docs/roadmap-1.0.md)).
+
+### Ditambahkan
+
+- Enum C-like tanpa payload (`enum Warna { Merah, Hijau = 5, Biru }`,
+  akses `Warna.Biru`) dan `const` global compile-time (ekspresi konstan
+  termasuk aritmetika, identitas `const` lain, varian enum, cast skalar).
+- Cast eksplisit `expr as Tipe` (`300 as u8 == 44`, `0 as bool == false`);
+  cast pointer↔integer dan antar-pointer berbeda wajib di dalam `unsafe`.
+- `&x` menghasilkan `*const T` dan `&mut x` menghasilkan `*mut T`;
+  `unsafe { ... }` dan `unsafe fn` (galat 99 bila konteks unsafe kurang).
+- Bounds check indeks array tetap `[T; N]` termasuk indeks negatif:
+  program berhenti dengan kode keluar 134. Indeks pointer tetap unchecked.
+- Layout struct natural dengan padding penyelarasan field dan ukuran data
+  aggregate yang konsisten untuk array-of-struct.
+- Builtin stdlib: `salin_memori`, `isi_memori`, `panjang_teks`,
+  `teks_sama`, `tulis_semua`, `baca_semua`, dengan validasi aritas dan tipe
+  argumen untuk semua builtin.
+- Pemeriksaan tipe yang diperluas: `let`, penugasan, argumen, `return`,
+  kondisi (harus `bool`), elemen array literal, dan literal struct;
+  penolakan deklarasi duplikat lintas fungsi/`const`/struct/enum dan
+  parameter ganda (galat 118); galat codegen dilaporkan dengan posisi.
+- Alat bootstrap: mode `jalankan contoh` untuk `examples/`; alat baru
+  `alat/format.svr` (format konservatif `--check` untuk CI, terpasang
+  sebagai `svara-fmt`).
+- Wrapper `svara fmt` dan `svara test` (test memerlukan pohon sumber);
+  installer memasang `svara-fmt` dan menyertakannya dalam smoke test dan
+  `--uninstall`.
+- CI: uji contoh, cek format seluruh `.svr`, smoke installer ke prefix
+  sementara, dan benchmark bootstrap informasional. Dokumentasi baru:
+  `docs/roadmap-1.0.md` dan `docs/benchmark.md`.
+- Corpus bertambah menjadi 38 berkas (24 positif + 14 negatif), termasuk
+  `fitur_090.svr`, `stdlib_bawaan.svr`, `batas_array.svr` (kode keluar 134),
+  dan negatif tipe/argumen/`return`/kondisi/`unsafe`/cast/duplikat/builtin.
+  Contoh baru `examples/fitur_090.svr`.
+
+### Diubah
+
+- `let` tanpa initializer kini zero-init untuk skalar dan aggregate
+  bertipe jelas; `let` tanpa initializer dan tanpa tipe ditolak (galat 112).
+- Versi kompilator naik menjadi `svarac 0.9.0`; `INSTALLER_VERSION` 0.9.0.
+  Seed `seed/svarac` dirotasi secara eksplisit ke `gen2` 0.9.0 (hash
+  `3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`) dan
+  hash tercatat di `alat/jalankan.svr` diperbarui; dari keadaan bersih
+  `sha256(seed) == sha256(gen2) == sha256(gen3)`. Seed 0.8.0 sebelumnya
+  (`e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b`) tetap
+  ada di histori Git.
+
+### Dibatasi (tetap belum tersedia)
+
+- Slice/`str` fat pointer, tagged union, generics, closure, modul/impor,
+  `defer`, float, optimizer, ARM64, dan copy-by-value aggregate
+  penuh/sret. Model aggregate tetap penunjuk ke data frame.
+
 ## [0.8.0] - 2026-12-16
 
 ### Diubah (breaking) — Redesain sintaks dan semantik inti 0.8.0

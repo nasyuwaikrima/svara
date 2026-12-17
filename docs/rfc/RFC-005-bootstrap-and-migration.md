@@ -10,7 +10,7 @@
 | Bergantung pada | RFC-001, RFC-002, RFC-003, RFC-004 |
 | Mempengaruhi | Implementasi compiler, seed rotation, CI, docs, tests, tooling |
 
-> **Catatan implementasi 0.8.0:** jalur migrasi sintaks dan rotasi seed sudah dieksekusi untuk irisan 0.8.0 (lihat [bootstrap.md](../../native/bootstrap.md) §7); sisa rencana bootstrap tetap proposal dan aturan determinisme/fixpoint tetap berlaku.
+> **Catatan implementasi 0.9.0:** jalur migrasi sintaks dan rotasi seed sudah dieksekusi untuk irisan 0.8.0 dan 0.9.0 (lihat [bootstrap.md](../../native/bootstrap.md) §7); sisa rencana bootstrap tetap proposal dan aturan determinisme/fixpoint tetap berlaku.
 
 ## 1. Ringkasan
 
@@ -183,4 +183,4 @@ Translator harus melaporkan konstruksi yang tidak bisa dipetakan aman.
 - OQ-MIG4 Bagaimana memetakan string `*u8` lama ke `str/[]u8/*const u8` baru secara mekanis.
 - OQ-MIG5 Urutan migrasi: compiler dulu atau tests+alat dulu.
 
-*Dokumen ini adalah proposal desain; status implementasi irisan 0.8.0 dicatat di [svara-core.md](../../native/svara-core.md).*
+*Dokumen ini adalah proposal desain; status implementasi 0.9.0 dicatat di [svara-core.md](../../native/svara-core.md).*

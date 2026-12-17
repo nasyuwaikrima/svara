@@ -23,13 +23,14 @@ rilis 0.6.0 ke bawah dan hanya menjadi catatan sejarah.
    `alat/jalankan.svr`. Fondasi ini kecil dan beku; semua perubahan
    perilaku masuk lewat `utama.svr`. Satu-satunya pengecualian adalah
    rotasi seed yang disengaja bila algoritma emisi atau sintaks sumber
-   berubah (terjadi pada optimasi codegen 0.7.0 dan migrasi sintaks 0.8.0;
-   prosedurnya di `docs/native/bootstrap.md` §7).
+   berubah (terjadi pada optimasi codegen 0.7.0, migrasi sintaks 0.8.0, dan
+   sebagai langkah rilis 0.9.0; prosedurnya di
+   `docs/native/bootstrap.md` §7).
 
 ## Peta Komponen
 
 ```text
-seed/svarac                    Biner seed 0.8.0 (diawetkan, get-only)
+seed/svarac                    Biner seed 0.9.0 (diawetkan, get-only)
    │
    │  mengompilasi compiler_native/utama.svr
    ▼
@@ -48,7 +49,8 @@ Komponen di repo:
 |----------|----------------|
 | `compiler_native/utama.svr` | Lexer, parser, inferensi tipe, code generator x86-64, dan penulis ELF64 — semuanya di Svara Core |
 | `seed/svarac` | Biner seed beku untuk memulai bootstrap tanpa toolchain lain |
-| `alat/jalankan.svr` | Alat bootstrap Svara: verifikasi hash seed (SHA-256), bangun gen2/gen3, uji corpus, pasang/hapus `svarac` |
+| `alat/jalankan.svr` | Alat bootstrap Svara: verifikasi hash seed (SHA-256), bangun gen2/gen3, uji corpus dan contoh, pasang/hapus `svarac` |
+| `alat/format.svr` | Formatter konservatif (`svara-fmt`): normalisasi tab/spasi akhir baris/CRLF/baris kosong/newline akhir, mode `--check` untuk CI |
 | `tests/native/*.svr` | Corpus Svara Core dengan kode keluar harap yang tetap |
 | `docs/native/` | Spesifikasi Core, prosedur bootstrap, dan gerbang fase F0–F5 |
 
@@ -99,13 +101,15 @@ inferensi/codegen menggagalkan kompilasi sebelum emitter ELF dipanggil.
   dinamis, closure, modul `svara:*`, `pilih`, ternary) tidak dikompilasi
   oleh `svarac` saat ini dan ditolak secara eksplisit, bukan diterjemahkan
   diam-diam. Literal teks, array tetap, perulangan `for`, pointer
-  `*mut`/`*const`, binding immutable, dan sintaks internasional 0.8 adalah
-  bagian Core 0.8.0.
+  `*mut`/`*const`, binding immutable, sintaks internasional, enum C-like,
+  `const` compile-time, cast `as`, `&mut`, `unsafe` terbatas, bounds check
+  array, layout struct natural, dan builtin stdlib minimal adalah bagian
+  Core 0.9.0 (lihat `docs/native/svara-core.md`). Model aggregate tetap
+  penunjuk ke data frame — copy-by-value/sret adalah pekerjaan roadmap 1.0.
 - Corpus uji adalah program `fn main() -> i64`: kebenaran mereka pada
   umumnya dinyatakan lewat kode keluar, supaya bisa diperiksa oleh gen2
-  dan gen3 dengan cara yang sama. Empat program negatif (`harus_gagal`,
-  `komentar_jahat`, `immutabel_gagal`, `ptr_konst_gagal`) memeriksa jalur
-  penolakan lekser/parser/tipe/mutability.
+  dan gen3 dengan cara yang sama. Program negatif memeriksa jalur
+  penolakan lekser/parser/tipe/mutability/`unsafe`/cast/duplikat/builtin.
 
 ## Resep Ekstensi
 

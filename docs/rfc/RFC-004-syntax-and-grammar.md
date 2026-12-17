@@ -10,7 +10,7 @@
 | Bergantung pada | RFC-001, RFC-002, RFC-003 |
 | Mempengaruhi | RFC-005 (Bootstrap & Migration), RFC-006, RFC-007, compiler frontend |
 
-> **Catatan implementasi 0.8.0:** dokumen ini tetap proposal desain. Sintaks yang sudah diimplementasikan adalah subset yang tercantum di [svara-core.md](../../native/svara-core.md): `fn`, `let`/`let mut`/`const`, `if`/`else`, `while`, `for`, `return`, `*mut`/`*const`, `[T; N]`, `and`/`or`/`not`; slice, `unsafe`, `&mut`, `defer`, dan enum belum tersedia.
+> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal desain. Sintaks yang sudah diimplementasikan adalah subset yang tercantum di [svara-core.md](../../native/svara-core.md): `fn`, `let`/`let mut`/`const`, `if`/`else`, `while`, `for`, `return`, `*mut`/`*const`, `[T; N]`, `and`/`or`/`not`, `enum` C-like, `&mut`, cast `as`, `unsafe {}`/`unsafe fn`; slice dan `defer` belum tersedia.
 
 ## 1. Ringkasan
 
