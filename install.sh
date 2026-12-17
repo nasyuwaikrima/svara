@@ -14,7 +14,7 @@
 #     CI menolak .sh lain di repo.
 set -u
 
-INSTALLER_VERSION="0.8.0"
+INSTALLER_VERSION="0.9.0"
 DEFAULT_PREFIX="${SVARA_PREFIX:-$HOME/.local}"
 PREFIX="$DEFAULT_PREFIX"
 DO_TEST=1
@@ -94,7 +94,7 @@ BIN_DIR="$PREFIX/bin"
 
 if [ "$DO_UNINSTALL" = 1 ]; then
     removed=0
-    for f in "$BIN_DIR/svarac" "$BIN_DIR/svara"; do
+    for f in "$BIN_DIR/svarac" "$BIN_DIR/svara" "$BIN_DIR/svara-fmt"; do
         if [ -e "$f" ]; then
             rm -f "$f" && removed=1
         fi
@@ -183,6 +183,14 @@ fi
 echo "[4/4] Memasang svarac ke $BIN_DIR ..."
 ./jalankan pasang "$BIN_DIR" || exit 1
 
+# Alat format konservatif (alat/format.svr), dikompilasi gen2 dari sumber.
+mkdir -p "$BIN_DIR" || exit 1
+if [ -f alat/format.svr ] && [ -x build/native/svarac-gen2 ]; then
+    echo "Memasang svara-fmt ke $BIN_DIR ..."
+    ./build/native/svarac-gen2 alat/format.svr -o "$BIN_DIR/svara-fmt" || exit 1
+    chmod 755 "$BIN_DIR/svara-fmt" || exit 1
+fi
+
 # Wrapper CLI `svara` (kenyamanan; compiler tetap svarac).
 mkdir -p "$BIN_DIR" || exit 1
 cat > "$BIN_DIR/svara" <<'WRAPPER'
@@ -208,12 +216,14 @@ Penggunaan:
   svara run <berkas.svr> [arg...]  kompilasi lalu jalankan
   svara build <berkas.svr> [-o <keluaran>]
   svara check <berkas.svr>         kompilasi tanpa menyimpan biner
+  svara fmt [--check] <berkas.svr...>  format konservatif (tab->spasi, spasi akhir baris, newline akhir)
+  svara test                       jalankan corpus repo (butuh pohon sumber: ./jalankan uji)
   svara init <nama>                buat proyek baru
   svara new <nama>                 alias init
   svara version                    versi compiler
   svara help                       bantuan ini
 
-Catatan: compiler saat ini adalah Svara Core 0.8.0 (subset native yang diimplementasikan).
+Catatan: compiler saat ini adalah Svara Core 0.9.0 (subset native yang diimplementasikan).
 Wrapper ini tipis; opsi compiler lain diteruskan ke svarac.
 EOF
 }
@@ -278,6 +288,36 @@ case "$cmd" in
             exit $rc
         fi
         ;;
+    fmt)
+        shift
+        [ $# -ge 1 ] || { usage >&2; exit 2; }
+        if [ ! -x "$SELF_DIR/svara-fmt" ]; then
+            echo "svara: svara-fmt tidak ditemukan di $SELF_DIR (pasang ulang Svara untuk mendapatkannya)" >&2
+            exit 1
+        fi
+        cek=0
+        if [ "$1" = "--check" ]; then
+            cek=1
+            shift
+            [ $# -ge 1 ] || { usage >&2; exit 2; }
+        fi
+        rc=0
+        for f in "$@"; do
+            if [ "$cek" = 1 ]; then
+                "$SELF_DIR/svara-fmt" --check "$f" || rc=$?
+            else
+                "$SELF_DIR/svara-fmt" "$f" || rc=$?
+            fi
+        done
+        exit $rc
+        ;;
+    test)
+        if [ -x ./jalankan ] && [ -f ./alat/jalankan.svr ]; then
+            exec ./jalankan uji
+        fi
+        echo "svara: mode test butuh pohon sumber Svara (./jalankan uji); untuk satu berkas pakai svara check/run" >&2
+        exit 1
+        ;;
     init|new)
         shift
         name="${1:-}"
@@ -320,12 +360,16 @@ if ! "$BIN_DIR/svara" version >/dev/null 2>&1; then
     echo "install.sh: verifikasi wrapper svara gagal." >&2
     exit 1
 fi
+if [ ! -x "$BIN_DIR/svara-fmt" ]; then
+    echo "install.sh: verifikasi svara-fmt gagal." >&2
+    exit 1
+fi
 
 if [ "$DO_TEST" = 1 ]; then
     TMPD="${TMPDIR:-/tmp}/svara-install-$$"
     rm -rf "$TMPD"
-    if "$BIN_DIR/svara" init "$TMPD" >/dev/null 2>&1 && "$BIN_DIR/svara" run "$TMPD/utama.svr" >/dev/null 2>&1; then
-        echo "OK: smoke test svara init/run"
+    if "$BIN_DIR/svara" init "$TMPD" >/dev/null 2>&1 && "$BIN_DIR/svara" run "$TMPD/utama.svr" >/dev/null 2>&1 && "$BIN_DIR/svara" fmt --check "$TMPD/utama.svr" >/dev/null 2>&1; then
+        echo "OK: smoke test svara init/run/fmt"
     else
         rm -rf "$TMPD"
         echo "install.sh: smoke test wrapper gagal." >&2

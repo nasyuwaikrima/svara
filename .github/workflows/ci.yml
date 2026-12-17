@@ -42,6 +42,32 @@ jobs:
       - name: Uji corpus native
         run: ./jalankan uji
 
+      - name: Uji contoh pada gen2 dan gen3
+        run: ./jalankan contoh
+
+      - name: Cek format sumber .svr
+        run: |
+          ./build/native/svarac-gen2 alat/format.svr -o svara-fmt
+          gagal=0
+          for f in $(find compiler_native alat tests examples -name '*.svr' | sort); do
+            ./svara-fmt --check "$f" || gagal=1
+          done
+          exit $gagal
+
+      - name: Smoke test installer
+        run: |
+          ./install.sh --prefix "$RUNNER_TEMP/svara-prefix" --no-build
+          "$RUNNER_TEMP/svara-prefix/bin/svarac" --version
+          "$RUNNER_TEMP/svara-prefix/bin/svara" version
+          "$RUNNER_TEMP/svara-prefix/bin/svara" fmt --check examples/halo.svr
+          "$RUNNER_TEMP/svara-prefix/bin/svara" run examples/halo.svr
+
+      - name: Benchmark bootstrap (informasional)
+        run: |
+          time ./jalankan bangun
+          wc -c build/native/svarac-gen2 build/native/svarac-gen3 seed/svarac
+          sha256sum build/native/svarac-gen2 build/native/svarac-gen3
+
       - name: Biner hasil statis
         run: |
           file build/native/svarac-gen2
