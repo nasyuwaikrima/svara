@@ -10,7 +10,7 @@
 | Bergantung pada | RFC-001..008 |
 | Mempengaruhi | Eksekusi migrasi 0.8 (hanya setelah approval) |
 
-> **Catatan implementasi 0.9.0:** dokumen ini tetap rencana desain. Sebagian fase sudah dijalankan untuk irisan 0.8.0 (migrasi sintaks source/tool/corpus, bootstrap fixpoint, rotasi seed, pembersihan dokumen) dan 0.9.0 (`unsafe` terbatas, bounds check, layout natural, stdlib minimal); fase slice/`str`, ABI aggregate penuh, dan sisa roadmap 1.0 belum dijalankan (lihat [roadmap-1.0.md](../roadmap-1.0.md)).
+> **Catatan implementasi 0.10.0:** dokumen ini tetap rencana desain. Sebagian fase sudah dijalankan untuk irisan 0.8.0 (migrasi sintaks source/tool/corpus, bootstrap fixpoint, rotasi seed, pembersihan dokumen), 0.9.0 (`unsafe` terbatas, bounds check, layout natural, stdlib minimal), dan 0.10.0 (pengetatan tipe, diagnostik berposisi, driver multi-berkas, sumber kompilator modular, rotasi seed); fase slice/`str`, ABI aggregate penuh, gating `unsafe` pointer, dan sisa roadmap 1.0 belum dijalankan (lihat [roadmap-1.0.md](../roadmap-1.0.md)).
 
 ## 1. Tujuan
 

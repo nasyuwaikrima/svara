@@ -1,0 +1,23 @@
+// Pengetatan tipe: pelebaran aman u8/enum ke i64, cast eksplisit untuk
+// penyempitan, literal u8 diperiksa rentangnya, dan pointer sejenis dapat
+// dibandingkan.
+enum Warna { Merah = 1, Hijau = 2 }
+const BATAS: u8 = 200
+
+fn nilai(x: u8) -> i64 {
+    return x
+}
+
+fn main() -> i64 {
+    let kecil: u8 = 20
+    let lebar: i64 = kecil
+    let w: Warna = Warna.Hijau
+    let wi: i64 = w
+    let sempit: u8 = lebar as u8
+    let batas: u8 = BATAS
+    let mut x: i64 = 7
+    let p: *mut i64 = &mut x
+    let q: *mut i64 = p
+    if p != q { return 1 }
+    return nilai(sempit) + wi + lebar - 0 + (batas - batas)
+}

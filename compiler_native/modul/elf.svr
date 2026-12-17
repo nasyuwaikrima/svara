@@ -1,0 +1,60 @@
+// Modul ELF64: penulisan biner statis satu PT_LOAD.
+
+fn tulis8(buf: *mut u8, posisi: i64, nilai: i64) -> void { *(buf + posisi) = (nilai & 255) as u8 }
+fn tulis16(buf: *mut u8, posisi: i64, nilai: i64) -> void {
+    tulis8(buf, posisi, nilai)
+    tulis8(buf, posisi + 1, nilai >> 8)
+}
+fn tulis32(buf: *mut u8, posisi: i64, nilai: i64) -> void {
+    tulis16(buf, posisi, nilai)
+    tulis16(buf, posisi + 2, nilai >> 16)
+}
+fn tulis64(buf: *mut u8, posisi: i64, nilai: i64) -> void {
+    tulis32(buf, posisi, nilai)
+    tulis32(buf, posisi + 4, nilai >> 32)
+}
+
+fn tulis_elf(k: *mut Konteks, keluar: *mut u8) -> i64 {
+    let mut kode_padat: i64 = (k.panjang_kode + 7) & 4294967288
+    let mut total: i64 = 128 + kode_padat + 16 + k.panjang_teks
+    let mut berkas: *mut u8 = petakan(total)
+    let mut i: i64 = 0
+    while i < k.panjang_kode {
+        *(berkas + 128 + i) = *(k.kode + i)
+        i = i + 1
+    }
+    i = 0
+    while i < k.panjang_teks {
+        *(berkas + 128 + kode_padat + 16 + i) = *(k.teks + i)
+        i = i + 1
+    }
+    tulis8(berkas, 0, 127)
+    tulis8(berkas, 1, 69)
+    tulis8(berkas, 2, 76)
+    tulis8(berkas, 3, 70)
+    tulis8(berkas, 4, 2)
+    tulis8(berkas, 5, 1)
+    tulis8(berkas, 6, 1)
+    tulis16(berkas, 16, 2)
+    tulis16(berkas, 18, 62)
+    tulis32(berkas, 20, 1)
+    tulis64(berkas, 24, 4194432)
+    tulis64(berkas, 32, 64)
+    tulis16(berkas, 52, 64)
+    tulis16(berkas, 54, 56)
+    tulis16(berkas, 56, 1)
+    tulis32(berkas, 64, 1)
+    tulis32(berkas, 68, 7)
+    tulis64(berkas, 72, 0)
+    tulis64(berkas, 80, 4194304)
+    tulis64(berkas, 88, 4194304)
+    tulis64(berkas, 96, total)
+    tulis64(berkas, 104, total)
+    tulis64(berkas, 112, 4096)
+    let mut fd: i64 = syscall(2, keluar, 577, 493, 0, 0, 0)
+    if fd < 0 { return 3 }
+    syscall(1, fd, berkas, total, 0, 0, 0)
+    syscall(3, fd, 0, 0, 0, 0, 0)
+    syscall(90, keluar, 493, 0, 0, 0, 0)
+    return 0
+}

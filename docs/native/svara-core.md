@@ -1,8 +1,9 @@
-# Spesifikasi Svara Core 0.9 (Subset yang Diimplementasikan)
+# Spesifikasi Svara Core 0.10 (Subset yang Diimplementasikan)
 
 Dokumen ini adalah kontrak untuk subset bahasa yang **benar-benar
-diimplementasikan** oleh kompilator self-hosted `compiler_native/utama.svr`
-pada HEAD (`svarac 0.9.0`). Desain yang lebih luas tetap berstatus proposal
+diimplementasikan** oleh kompilator self-hosted di `compiler_native/`
+(`utama.svr` beserta modul di `compiler_native/modul/`) pada HEAD
+(`svarac 0.10.0`). Desain yang lebih luas tetap berstatus proposal
 di [../rfc/README.md](../rfc/README.md); fitur proposal yang belum masuk daftar
 di sini tidak boleh dianggap tersedia. Kriteria menuju 1.0.0 ada di
 [../roadmap-1.0.md](../roadmap-1.0.md).
@@ -17,7 +18,7 @@ Tujuan desain:
 
 ---
 
-## 1. Batas implementasi 0.9.0
+## 1. Batas implementasi 0.10.0
 
 Sudah tersedia di kompilator self-hosted:
 
@@ -30,18 +31,44 @@ Sudah tersedia di kompilator self-hosted:
 - `const` global compile-time: ekspresi konstan dievaluasi saat kompilasi
   (literal, identitas `const` lain, varian `enum`, aritmetika, dan cast
   skalar) dan nilainya dipakai inline.
-- Enum C-like tanpa payload, diakses `Nama.Varian`, bernilai `i64`.
+- Enum C-like tanpa payload, diakses `Nama.Varian`, bertipe enum `Nama` (melebar implisit ke `i64` dalam konteks numerik).
 - Cast eksplisit `expr as Tipe` untuk skalar; cast pointer↔integer dan
   antar-pointer berbeda memerlukan konteks `unsafe`.
 - `&x` menghasilkan `*const T`; `&mut x` menghasilkan `*mut T`.
 - `unsafe { ... }` dan `unsafe fn`: pemanggilan fungsi `unsafe fn` serta
   cast pointer yang disebutkan di atas wajib berada dalam konteks `unsafe`;
   badan `unsafe fn` adalah konteks unsafe penuh.
-- Pemeriksaan tipe saat kompilasi: initializer `let`, penugasan, argumen
-  (fungsi pengguna dan builtin), `return`, kondisi (harus `bool`), elemen
-  array literal, dan literal struct. Deklarasi duplikat lintas
+- Pemeriksaan tipe saat kompilasi: initializer `let`, penugasan (termasuk
+  penugasan majemuk), argumen (fungsi pengguna dan builtin), `return`,
+  kondisi (harus `bool`), elemen dan jumlah elemen array literal, literal
+  struct, operator aritmetika/bitwise/perbandingan/logika, serta ekspresi
+  yang berdiri sebagai pernyataan. Deklarasi duplikat lintas
   fungsi/`const`/struct/enum dan parameter ganda ditolak (galat 118).
-  Galat codegen dilaporkan dengan posisi (baris, kolom).
+- Pengetatan kompatibilitas tipe: pelebaran aman `u8`→`i64` dan enum→`i64`
+  diizinkan; penyempitan implisit `i64`→`u8`, `i64`→enum, dan campuran dua
+  enum berbeda ditolak (galat 96/113). Penyempitan wajib memakai cast `as`.
+  Literal untuk konteks `u8` harus dalam rentang 0..255; literal untuk
+  konteks enum harus cocok dengan salah satu nilai varian yang terdaftar.
+- Pembagian atau modulo dengan nol konstan (termasuk `/=`, `%=`) ditolak
+  saat kompilasi dengan galat 122.
+- Diagnostik kaya: `GAGAL: <pesan> (galat N)`, posisi `--> berkas:baris:kolom`
+  per berkas masukan, potongan baris sumber dengan caret `^`, baris
+  `= diharapkan: ...` dan `= didapat: ...` (tipe) untuk galat tipe dan
+  operator, serta `= petunjuk: ...` untuk kode umum. Galat lexer (kode
+  keluar 10), parser (11), `main` hilang (12), dan codegen (13) memakai
+  format yang sama bila posisi tersedia.
+- Driver multi-berkas: `svarac <masuk.svr>... -o <keluar>` membaca satu
+  atau lebih berkas (masing-masing maksimal 1 MiB), menggabungkan isinya
+  dengan newline menjadi **satu unit kompilasi**, dan tetap menghasilkan satu
+  biner ELF64 statis. Semua berkas berbagi ruang nama deklarasi; deklarasi
+  ganda lintas berkas ditolak (galat 118), dan posisi galat dipetakan kembali
+  ke berkas serta baris/kolom asal. Ini **bukan** sistem modul/impor bahasa:
+  tidak ada `import`, namespace terpisah, atau kompilasi terpisah per berkas.
+- Sumber kompilator dipecah menjadi berkas modular di
+  `compiler_native/modul/` (inti, lekser, parser, tipe, emitor, kode, ELF,
+  diagnostik) dan `compiler_native/utama.svr` (CLI/driver). Pemecahan ini
+  adalah organisasi sumber yang dikompilasi bersama oleh driver multi-berkas,
+  bukan fitur modul untuk program pengguna.
 - Bounds check indeks array tetap `[T; N]` (termasuk indeks negatif):
   indeks di luar rentang menghentikan program dengan kode keluar 134.
 - Layout struct natural dengan padding per penyelarasan field (lihat §2).
@@ -68,11 +95,14 @@ Belum diimplementasikan (tetap proposal/tunda, jangan diklaim tersedia):
 - Copy-by-value aggregate penuh/sret: variabel struct/array lokal tetap
   berupa penunjuk ke data di frame; argumen aggregate diteruskan sebagai
   penunjuk itu. Assignment menyalin penunjuk (alias), bukan isi aggregate.
-- Gating `unsafe` untuk dereference/indeks/field pointer biasa: pada 0.9.0
+- Gating `unsafe` untuk dereference/indeks/field pointer biasa: pada 0.10.0
   konteks `unsafe` hanya diwajibkan untuk cast pointer dan pemanggilan
-  `unsafe fn` (lihat §6).
-- Type checker penuh, optimizer, float/floating-point, dan target ARM64.
-- Multi-berkas: driver mengompilasi satu unit `.svr`.
+  `unsafe fn` (lihat §6). Dereference/indeks/field pointer dan konversi
+  implisit `*void` masih belum digating dan tetap menjadi batas keamanan
+  yang diketahui.
+- Type checker umum penuh (inferensi dan kompatibilitas menyeluruh), optimizer,
+  float/floating-point, dan target ARM64.
+- Modul/impor bahasa: dukungan multi-berkas driver bukan modul bahasa.
 - Keyword lama masih diterima sebagai alias transisi oleh lexer/parser
   (`fungsi`, `variabel`, `tetap`, `jika`, `selainnya`, `selama`, `untuk`,
   `kembali`, `hentikan`, `lanjut`, `benar`, `salah`, `kosong`, `dan`, `atau`,
@@ -94,14 +124,20 @@ Belum diimplementasikan (tetap proposal/tunda, jangan diklaim tersedia):
 | `*const T` | alamat 64-bit | Pointer mentah; penulisan melalui pointer ditolak |
 | `[T; N]` | `N` elemen berurutan | Panjang dari literal bilangan atau ekspresi konstan positif |
 | `struct` | field dengan padding | Offset field mengikuti penyelarasan alami (lihat bawah) |
-| `enum` (C-like) | `i`64 | Varian berharga bilangan; tanpa payload |
+| `enum` (C-like) | 64-bit | Varian berharga bilangan; tipe nominal, melebar implisit ke `i64`; tanpa payload |
 | `void` | tidak ada nilai | Return type fungsi tanpa hasil |
 
 Tidak ada floating-point, `i8/i16/i32/u16/u32/u64`, `char`, atau slice
-sebagai tipe bahasa pada 0.9.0. Operasi `/` dan `%` bertanda memakai
+sebagai tipe bahasa pada 0.10.0. Operasi `/` dan `%` bertanda memakai
 pembagian bulat x86-64 (`idiv`, truncating ke arah nol). `bool` dan integer
 tidak memiliki konversi implisit; gunakan cast `as` yang eksplisit
 (misalnya `300 as u8 == 44`, `0 as bool == false`).
+
+Kompatibilitas implisit yang diizinkan hanya pelebaran aman `u8`→`i64`,
+enum→`i64`, dan `*mut T`→`*const T` untuk `T` yang sama. Penyempitan
+`i64`→`u8`, `i64`→enum, enum→enum berbeda, dan pointer ke tipe elemen
+berbeda wajib memakai cast eksplisit (cast pointer yang berbahaya juga wajib
+`unsafe`).
 
 Penyelarasan dan layout struct:
 
@@ -170,14 +206,18 @@ Aturan yang berlaku:
     pointer ditolak (galat 103). `const` lokal tetap binding immutable.
 - Variabel lokal tanpa anotasi tipe mengikuti tipe ekspresi/inisialisasinya;
   parameter dan tipe return tetap eksplisit.
-- Tidak ada shadowing/scope global atau modul; satu berkas = satu unit.
+- Tidak ada shadowing/scope global atau modul/impor bahasa. Satu berkas
+  atau beberapa berkas yang diberikan ke driver digabung menjadi satu unit
+  kompilasi; semua deklarasi berbagi satu ruang nama.
 - Tipe yang dirujuk sebelum deklarasi (referensi maju struct/enum)
   didukung; tipe rekursif tak berhingga dan tipe yang tidak pernah
   dideklarasikan ditolak (galat 108/109).
 - Enum: `enum Nama { A, B = 5, C }` — varian tanpa nilai eksplisit
   melanjutkan nilai sebelumnya + 1 (pertama = 0). Varian diakses
-  `Nama.Varian` dan bernilai `i64`; nilai enum dibandingkan/ditugaskan
-  terhadap bilangan dalam konteks numerik yang kompatibel.
+  `Nama.Varian` dan bertipe enum `Nama`; enum dapat melebar implisit ke
+  `i64`, tetapi dua tipe enum berbeda tidak dapat dicampur tanpa cast.
+  Literal bilangan hanya diterima untuk konteks enum bila nilainya sama
+  dengan salah satu varian terdaftar.
 
 ### Literal
 
@@ -198,6 +238,9 @@ let juta: i64 = 1_000_000
   `'ab'` dan `''` ditolak.
 - Angka: desimal, heks `0x`/`0X`, biner `0b`/`0B`, dengan `_` sebagai
   pemisah digit. Bentuk cacat seperti `0b102` atau `123abc` ditolak lekser.
+- Literal bilangan pada konteks `u8` diperiksa berada di rentang 0..255;
+  nilai seperti `let x: u8 = 300` ditolak (galat 96). Literal pada konteks
+  enum harus cocok dengan salah satu nilai varian.
 
 ### Array tetap
 
@@ -268,14 +311,23 @@ cast: expr as Tipe
 ```
 
 - `and`/`&&` dan `or`/`||` wajib short-circuit: operan kanan tidak
-  dievaluasi bila hasil sudah ditentukan.
+  dievaluasi bila hasil sudah ditentukan; kedua operan dan `not`/`!` wajib
+  bertipe `bool` (galat 113 bila bukan).
+- `-`/`~` unary hanya untuk bilangan; hasilnya `i64` kecuali input sudah
+  `i64`. `+`, `-`, `*`, `/`, `%`, bitwise, dan perbandingan memeriksa
+  kecocokan tipe operan (galat 113). Perbandingan pointer hanya boleh antara
+  pointer dengan tipe elemen sama (kecuali wildcard `*void`).
+- Pembagian dan modulo dengan nol konstan ditolak saat kompilasi (galat
+  122); ini berlaku untuk `/`, `%`, `/=`, dan `%=`.
 - `&x` mengambil alamat lokasi (`x`, `s.field`, `a[i]`, atau aggregate) dan
   menghasilkan `*const T`; `&mut x` menghasilkan `*mut T`.
 - `*p` membaca/menulis nilai yang ditunjuk. Menulis melalui pointer bertipe
   `*const T` ditolak saat kompilasi (galat 95).
 - Penugasan majemuk `+=`, `-=`, `*=`, `/=`, `%=` membaca nilai lama,
-  menerapkan operator, lalu menyimpan hasil. Pada pointer, `+=`/`-=`
-  diskalakan menurut ukuran elemen.
+  menerapkan operator, lalu menyimpan hasil; nilai kanan tetap harus
+  kompatibel dengan tipe target (misalnya `x: u8` dengan `x += y` dimana
+  `y: i64` ditolak, sedangkan `x += 2` dengan literal 2 dalam rentang
+  diterima). Pada pointer, `+=`/`-=` diskalakan menurut ukuran elemen.
 - Pointer `+`/`-` bilangan dan `p - q` (jarak elemen) didukung; `&` bitwise
   tetap tersedia untuk integer.
 - Cast `as` berlaku pada operand di sebelah kirinya: `300 as u8`,
@@ -335,11 +387,13 @@ for let mut j: i64 = 0; j < 3; j += 1 {
     mutabilitas `*mut`→`*const`, boleh tanpa `unsafe`. Cast pointer↔integer
     dan antar-pointer berbeda wajib di dalam `unsafe`.
   - Di konteks konstan, cast ke/dari pointer ditolak (galat 103).
-- `unsafe` pada 0.9.0 membatasi tepat: (a) cast pointer↔integer dan
+- `unsafe` pada 0.10.0 membatasi tepat: (a) cast pointer↔integer dan
   antar-pointer berbeda, (b) pemanggilan `unsafe fn`. Dereference pointer,
-  indeks pointer, dan akses field melalui pointer **tidak** digating
-  `unsafe` pada versi ini — batasan yang disengaja agar sumber kompilator
-  lama tetap kompilabel, dan didokumentasikan apa adanya di sini.
+  indeks pointer, akses field melalui pointer, dan konversi implisit `*void`
+  **tidak** digating `unsafe` pada versi ini — celah keamanan yang diketahui
+  dan disengaja untuk sementara agar sumber kompilator tetap kompilabel;
+  jangan mengandalkan `unsafe` sebagai batas keamanan penuh sebelum butir
+  roadmap 1.0 terkait selesai.
 - Pointer null direpresentasikan dengan `ke_penunjuk(0)` (atau `0` hasil
   konversi). Dereference null dan pointer dangling adalah undefined behavior.
 - Tidak ada ownership/borrow checker, GC, atau validasi lifetime. Semua
@@ -355,7 +409,8 @@ for let mut j: i64 = 0; j < 3; j += 1 {
 Linux x86-64 menjadi satu-satunya target. Syscall Linux dipanggil langsung;
 tidak ada libc, interpreter, atau runtime bersama pada biner hasil.
 Semua builtin divalidasi aritas dan tipe argumennya saat kompilasi di
-`tipe_ekspresi` maupun codegen (galat 96 untuk tipe argumen tidak cocok).
+`tipe_ekspresi` maupun codegen; galat argumen menyertakan posisi argumen yang
+salah serta tipe `diharapkan`/`didapat` (kode 96/77/81–88/110).
 
 | Builtin | Tanda tangan | Keterangan |
 |---------|--------------|------------|
@@ -381,8 +436,9 @@ Semua builtin divalidasi aritas dan tipe argumennya saat kompilasi di
 Argumen `*u8` pada builtin di atas menerima `*const u8` maupun `*mut u8`
 (termasuk elemen `u8`); argumen bilangan menerima `i64`/`u8`/enum.
 Pustaka inti tingkat tinggi lain (arena, string builder, map deterministik)
-masih berupa fungsi di dalam `compiler_native/utama.svr` dan
-`alat/jalankan.svr`, bukan modul bahasa terpisah — modul/impor belum ada.
+masih berupa fungsi di dalam modul kompilator (`compiler_native/modul/`) dan
+`alat/jalankan.svr`, bukan modul bahasa terpisah — modul/impor bahasa belum
+ada.
 
 ---
 
@@ -411,25 +467,44 @@ Aturan wajib:
 5. Build ID dihapus atau dihitung deterministik.
 6. Bootstrap diverifikasi dengan `sha256(gen2) == sha256(gen3)`.
 
-Nilai yang dicapai pada 0.9.0:
+Nilai yang dicapai pada 0.10.0:
 
 ```text
-sha256(seed/svarac) = 3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354  (seed 0.9.0, hasil rotasi dari gen2)
-sha256(gen2)        = 3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354  (svarac 0.9.0)
-sha256(gen3)        = 3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354  (svarac 0.9.0)
+sha256(seed/svarac) = 9cd65ea02f2872d35ee0c644843380189388c4c1d66beda6a900923b4c4fc815  (seed 0.10.0, hasil rotasi dari gen2)
+sha256(gen2)        = 9cd65ea02f2872d35ee0c644843380189388c4c1d66beda6a900923b4c4fc815  (svarac 0.10.0)
+sha256(gen3)        = 9cd65ea02f2872d35ee0c644843380189388c4c1d66beda6a900923b4c4fc815  (svarac 0.10.0)
 ```
 
-Seed 0.9.0 adalah hasil rotasi eksplisit `gen2` setelah fixpoint dan corpus
-terverifikasi; seed 0.8.0 sebelumnya (`e2936647…deb3b`) tetap ada di histori
-Git. `compiler_native/utama.svr` dan `alat/jalankan.svr` tetap ditulis dalam
-subset sintaks lama (tanpa `unsafe`/`as`/enum di sumbernya) sehingga dapat
-dikompilasi seed mana pun selama transisi; lihat `bootstrap.md`.
+Seed 0.10.0 adalah hasil rotasi eksplisit `gen2` setelah fixpoint dan corpus
+terverifikasi; seed 0.9.0 sebelumnya
+(`3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`) dan
+0.8.0 sebelumnya (`e2936647…deb3b`) tetap ada di histori Git. Sumber
+kompilator dipecah menjadi beberapa berkas dan dikompilasi bersama oleh
+driver multi-berkas; beberapa helper memakai literal teks dan cast `as`
+eksplisit, sehingga bootstrap HEAD membutuhkan seed 0.10.0 (bukan seed 0.9.0).
+Lihat `bootstrap.md` untuk urutan berkas dan prosedur rotasi.
 
 ---
 
 ## 10. Diagnostik dan status implementasi
 
-Kode galat codegen (kode keluar 13) yang relevan pada 0.9.0:
+Format diagnostik (stabil mulai 0.10.0, dapat berubah pada rilis pra-1.0):
+
+```text
+GAGAL: <pesan> (galat N)
+  --> <berkas>:<baris>:<kolom>
+  <baris> | <potongan baris sumber>
+          | <spasi...>^
+  = diharapkan: `<tipe>`        (bila relevan)
+  = didapat: `<tipe>`           (bila relevan)
+  = petunjuk: <saran>           (untuk kode umum)
+```
+
+Kode keluar: 0 sukses, 2 penggunaan CLI salah, 3 berkas tidak bisa dibuka,
+4 berkas kosong/terlalu besar (>1 MiB), 10 galat lexer, 11 galat parser,
+12 `main` tidak ditemukan, 13 galat codegen/pemeriksaan tipe, dan 134
+pelanggaran bounds check array saat runtime. Kode galat codegen (kode keluar
+13) yang relevan pada 0.10.0:
 
 | Kode | Makna |
 |------|-------|
@@ -437,10 +512,10 @@ Kode galat codegen (kode keluar 13) yang relevan pada 0.9.0:
 | 76 | Simbol/fungsi tidak dikenal |
 | 81–88 | Aritas builtin salah (per builtin) |
 | 95 | Penugasan ke binding immutable / bukan lvalue / tulis via `*const` |
-| 96 | Tipe tidak cocok (let, penugasan, argumen, builtin) |
+| 96 | Tipe tidak cocok (let, penugasan, argumen, builtin, literal `u8`/enum di luar rentang) |
 | 97 | Cast tidak sah (dari/ke aggregate, `void`, array) |
 | 98 | Kondisi bukan `bool` |
-| 99 | Butuh konteks `unsafe` (cast pointer / panggilan `unsafe fn`) |
+| 99 | Butuh konteks `unsafe` (cast pointer / panggilan `unsafe fn`; deref/indeks/field pointer belum digating) |
 | 100–103 | Sintaks/kesalahan `const` global, ekspresi konstan tidak valid, pembagian nol konstan, cast konstan terlarang |
 | 105–107 | Kesalahan deklarasi enum/`const` |
 | 108 | Tipe belum selesai/tidak berhingga saat layout |
@@ -450,10 +525,13 @@ Kode galat codegen (kode keluar 13) yang relevan pada 0.9.0:
 | 112 | `let` tanpa tipe dan tanpa initializer yang valid |
 | 113 | Operator/tipe operan tidak cocok (termasuk elemen array literal tercampur) |
 | 115 | Akses bidang pada nilai enum |
-| 118 | Deklarasi atau nama ganda (lintas fungsi/`const`/struct/enum, parameter) |
+| 118 | Deklarasi atau nama ganda (lintas fungsi/`const`/struct/enum, parameter, lintas berkas) |
+| 119–121 | Kesalahan sintaks `enum`/`unsafe` |
+| 122 | Pembagian atau modulo dengan nol konstan (termasuk `/=`, `%=`) |
 
-Galat lexer memakai kode keluar 10 dan parser 11; diagnostik menyertakan
-posisi (baris, kolom) bila tersedia.
+Galat lexer memakai kode keluar 10 dan parser 11; posisi menunjuk ke berkas
+asal, baris, dan kolom. Galat tipe/operator/argumen/cast/return menyertakan
+`diharapkan` dan `didapat`; kode umum menyertakan `petunjuk`.
 
 | Fitur | Status |
 |-------|--------|
@@ -470,7 +548,10 @@ posisi (baris, kolom) bila tersedia.
 | Bounds check array | Selesai: indeks array tetap di luar rentang berhenti dengan 134; indeks pointer unchecked |
 | Copy-by-value aggregate | Belum: penunjuk/alias (lihat roadmap 1.0) |
 | Slice/str, tagged union, generics, closure, modul, `defer`, float | Belum (proposal RFC) |
-| Type checker penuh | Belum: pemeriksaan menyeluruh untuk konteks di §1, bukan checker umum |
-| Bootstrap `seed -> gen2 -> gen3` | Selesai deterministik; seed 0.9.0 dirotasi dari gen2, semua generasi identik (lihat §9) |
-| Corpus native | Selesai: 38 berkas (24 positif + 14 negatif) di `tests/native/` pada gen2 dan gen3; `examples/` 4 berkas via mode `contoh` |
+| Pengetatan tipe & diagnostik | Selesai untuk konteks di §1: pelebaran/narrowing eksplisit, literal `u8`/enum, operator, div/mod nol 122, diagnostik berposisi dengan `diharapkan`/`didapat`/`petunjuk` |
+| Driver multi-berkas | Selesai tahap awal: `svarac a.svr b.svr ... -o out` menggabungkan berkas sebagai satu unit; belum ada `import`/modul bahasa |
+| Sumber kompilator modular | Selesai: `compiler_native/utama.svr` + 8 modul di `compiler_native/modul/`; semua dikompilasi bersama lewat driver multi-berkas |
+| Type checker penuh | Belum: pemeriksaan per-konteks yang diperketat di §1, bukan checker umum penuh |
+| Bootstrap `seed -> gen2 -> gen3` | Selesai deterministik; seed 0.10.0 dirotasi dari gen2, semua generasi identik (lihat §9) |
+| Corpus native | Selesai: 49 berkas (27 positif + 22 negatif) di `tests/native/` pada gen2 dan gen3, ditambah uji multi-berkas (`tests/multiberkas/`: 2 berkas sukses + 2 berkas duplikat lintas berkas); `examples/` 4 berkas via mode `contoh` |
 | Emitter ELF64 statis | Selesai: internal, deterministik, tanpa assembler/linker eksternal |

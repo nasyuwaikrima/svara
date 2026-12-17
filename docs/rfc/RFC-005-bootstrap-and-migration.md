@@ -10,7 +10,7 @@
 | Bergantung pada | RFC-001, RFC-002, RFC-003, RFC-004 |
 | Mempengaruhi | Implementasi compiler, seed rotation, CI, docs, tests, tooling |
 
-> **Catatan implementasi 0.9.0:** jalur migrasi sintaks dan rotasi seed sudah dieksekusi untuk irisan 0.8.0 dan 0.9.0 (lihat [bootstrap.md](../../native/bootstrap.md) §7); sisa rencana bootstrap tetap proposal dan aturan determinisme/fixpoint tetap berlaku.
+> **Catatan implementasi 0.10.0:** jalur migrasi sintaks dan rotasi seed sudah dieksekusi untuk irisan 0.8.0, 0.9.0, dan 0.10.0, termasuk bootstrap sumber kompilator modular lewat driver multi-berkas (lihat [bootstrap.md](../../native/bootstrap.md) §7); sisa rencana bootstrap tetap proposal dan aturan determinisme/fixpoint tetap berlaku.
 
 ## 1. Ringkasan
 
@@ -89,7 +89,7 @@ Jika A1 tidak mungkin untuk fitur tertentu, evaluasi B secara terbatas dan ekspl
 - Diuji pada fixture kecil (golden tests).
 
 ### Fase 2 — Port compiler ke sintaks baru (source)
-- `compiler_native/utama.svr` ditulis ulang ke sintaks baru (di branch kerja desain/implementasi).
+- `compiler_native/` (`utama.svr` + `modul/*.svr`, modular sejak 0.10.0) ditulis ulang ke sintaks baru (di branch kerja desain/implementasi).
 - `alat/jalankan.svr` ikut ditulis ulang.
 - Tests native ikut dimigrasikan.
 
@@ -131,7 +131,7 @@ sha256(gen2) == sha256(gen3)
 
 | Artefak | Aksi |
 |---|---|
-| `compiler_native/utama.svr` | Migrasi sintaks/semantik ke 0.8 |
+| `compiler_native/` (`utama.svr` + `modul/*.svr`) | Migrasi sintaks/semantik ke 0.8; modular sejak 0.10.0 |
 | `alat/jalankan.svr` | Migrasi; tetap verifikasi seed hash + fixpoint |
 | `tests/native/*.svr` | Migrasi sintaks; pertahankan maksud test; tambah test baru |
 | `examples/*` | Pisahkan arsip lama; buat contoh 0.8 baru |
@@ -183,4 +183,4 @@ Translator harus melaporkan konstruksi yang tidak bisa dipetakan aman.
 - OQ-MIG4 Bagaimana memetakan string `*u8` lama ke `str/[]u8/*const u8` baru secara mekanis.
 - OQ-MIG5 Urutan migrasi: compiler dulu atau tests+alat dulu.
 
-*Dokumen ini adalah proposal desain; status implementasi 0.9.0 dicatat di [svara-core.md](../../native/svara-core.md).*
+*Dokumen ini adalah proposal desain; status implementasi 0.10.0 dicatat di [svara-core.md](../../native/svara-core.md).*

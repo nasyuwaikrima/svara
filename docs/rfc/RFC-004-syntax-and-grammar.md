@@ -10,7 +10,7 @@
 | Bergantung pada | RFC-001, RFC-002, RFC-003 |
 | Mempengaruhi | RFC-005 (Bootstrap & Migration), RFC-006, RFC-007, compiler frontend |
 
-> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal desain. Sintaks yang sudah diimplementasikan adalah subset yang tercantum di [svara-core.md](../../native/svara-core.md): `fn`, `let`/`let mut`/`const`, `if`/`else`, `while`, `for`, `return`, `*mut`/`*const`, `[T; N]`, `and`/`or`/`not`, `enum` C-like, `&mut`, cast `as`, `unsafe {}`/`unsafe fn`; slice dan `defer` belum tersedia.
+> **Catatan implementasi 0.10.0:** dokumen ini tetap proposal desain. Sintaks yang sudah diimplementasikan adalah subset yang tercantum di [svara-core.md](../../native/svara-core.md): `fn`, `let`/`let mut`/`const`, `if`/`else`, `while`, `for`, `return`, `*mut`/`*const`, `[T; N]`, `and`/`or`/`not`, `enum` C-like, `&mut`, cast `as`, `unsafe {}`/`unsafe fn`; driver menerima beberapa berkas `.svr` sebagai satu unit kompilasi (tanpa `import`/modul bahasa), dan diagnostik berposisi per berkas tersedia; slice, `defer`, dan sintaks modul tetap belum tersedia.
 
 ## 1. Ringkasan
 

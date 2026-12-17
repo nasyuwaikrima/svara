@@ -9,9 +9,12 @@ Terima kasih sudah tertarik ikut mengembangkan Svara!
    git checkout -b feat/nama-fitur
    ```
 2. Tulis perubahan sekecil dan sefokus mungkin.
-3. Perubahan kompilator hanya masuk lewat `compiler_native/utama.svr`;
-   perubahan perilaku program uji masuk sebagai berkas di `tests/native/`
-   (beserta kode keluar harapnya di dalam `alat/jalankan.svr`).
+3. Perubahan kompilator masuk lewat berkas modul yang relevan di
+   `compiler_native/modul/*.svr` atau driver/CLI di
+   `compiler_native/utama.svr`; perubahan perilaku program uji masuk sebagai
+   berkas di `tests/native/` (beserta kode keluar harapnya di dalam
+   `alat/jalankan.svr`), atau pasangan berkas di `tests/multiberkas/` untuk
+   driver multi-berkas.
 4. Jalankan pemeriksaan lokal:
    ```bash
    ./seed/svarac alat/jalankan.svr -o jalankan
@@ -44,8 +47,9 @@ Contoh scope: `compiler`, `native`, `bootstrap`, `build`, `docs`.
 
 ## Gaya Kode
 
-- Kode kompilator ditulis di Svara Core (`compiler_native/utama.svr`);
-  jangan menambah berkas implementasi berbahasa lain.
+- Kode kompilator ditulis di Svara Core (`compiler_native/utama.svr` dan
+  `compiler_native/modul/*.svr`); jangan menambah berkas implementasi
+  berbahasa lain.
 - Pertahankan pesan galat dan dokumentasi dalam bahasa Indonesia.
 - Jaga agar setiap commit tetap bisa dibangun dari seed dan lolos
   mode `uji` pada `alat/jalankan.svr`.

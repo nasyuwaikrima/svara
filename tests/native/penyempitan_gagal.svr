@@ -1,0 +1,6 @@
+// Penyempitan i64 -> u8 tanpa cast harus ditolak (galat 96).
+fn main() -> i64 {
+    let lebar: i64 = 42
+    let sempit: u8 = lebar
+    return sempit
+}

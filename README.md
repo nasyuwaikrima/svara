@@ -30,7 +30,7 @@ svarac program.svr -o program
 
 ## Status
 
-- Versi kompilator: **0.9.0** (`svarac --version`).
+- Versi kompilator: **0.10.0** (`svarac --version`).
 - Model eksekusi: kompilator self-hosted → ELF64 x86-64 statis.
 - Sintaks kanonik: `fn`, `struct`, `enum`, `let`, `let mut`, `const` (global
   compile-time), `if`/`else`, `while`, `for`, `return`, `break`, `continue`,
@@ -42,17 +42,17 @@ svarac program.svr -o program
 - Lisensi: MIT.
 
 > **Status jujur:** kompilator sudah self-hosting dan deterministik.
-> `seed/svarac` (0.9.0, hasil rotasi eksplisit dari `gen2` 0.9.0, hash
-> `3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`)
-> mengompilasi `compiler_native/utama.svr` menjadi `gen2`, lalu `gen2`
-> mengompilasi sumber yang sama menjadi `gen3` dengan
-> `sha256(seed) == sha256(gen2) == sha256(gen3)`. Seed 0.8.0 sebelumnya
-> (`e2936647…deb3b`) tetap tersedia di histori Git. Sumber kompilator dan
-> alat bootstrap sengaja tetap ditulis dalam subset sintaks lama agar jalur
-> rotasi selalu dapat diverifikasi dari keadaan bersih (lihat
-> [docs/native/bootstrap.md](docs/native/bootstrap.md)). 0.9.0 adalah
+> `seed/svarac` (0.10.0, hasil rotasi eksplisit dari `gen2` 0.10.0, hash
+> `9cd65ea02f2872d35ee0c644843380189388c4c1d66beda6a900923b4c4fc815`)
+> mengompilasi seluruh sumber kompilator (9 berkas `.svr` di
+> `compiler_native/`) menjadi `gen2`, lalu `gen2` mengompilasi sumber yang
+> sama menjadi `gen3` dengan
+> `sha256(seed) == sha256(gen2) == sha256(gen3)`. Seed 0.9.0 sebelumnya
+> (`3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`) dan
+> 0.8.0 (`e2936647…deb3b`) tetap tersedia di histori Git (lihat
+> [docs/native/bootstrap.md](docs/native/bootstrap.md)). 0.10.0 adalah
 > **irisan sintaks/semantik yang diimplementasikan**, bukan seluruh proposal
-> RFC dan belum 1.0.0; lihat [Batas 0.9.0](#batas-090) di bawah,
+> RFC dan belum 1.0.0; lihat [Batas 0.10.0](#batas-0100) di bawah,
 > [docs/native/svara-core.md](docs/native/svara-core.md), dan
 > [docs/roadmap-1.0.md](docs/roadmap-1.0.md).
 
@@ -80,11 +80,28 @@ svarac program.svr -o program
 - Pointer mentah: `&x`/`&aggregate`, `*p`, auto-deref bidang `p.x`, indeks
   `p[i]`, aritmetika pointer yang diskalakan ukuran elemen, serta penolakan
   tulis melalui `*const T`.
-- Pemeriksaan tipe saat kompilasi untuk: initializer `let`, penugasan,
-  argumen (fungsi pengguna dan builtin), `return`, elemen array literal,
-  kondisi `if`/`while`/`for` (harus `bool`), dan literal struct. Deklarasi
-  duplikat lintas fungsi/`const`/struct/enum dan parameter ganda ditolak
-  (galat 118). Galat codegen kini dilaporkan dengan posisi (baris, kolom).
+- Pemeriksaan tipe saat kompilasi untuk: initializer `let`, penugasan dan
+  penugasan majemuk, argumen (fungsi pengguna dan builtin), `return`,
+  elemen dan jumlah elemen array literal, kondisi `if`/`while`/`for`
+  (harus `bool`), literal struct, operator aritmetika/bitwise/perbandingan/
+  logika, serta ekspresi yang berdiri sebagai pernyataan. Deklarasi duplikat
+  lintas fungsi/`const`/struct/enum dan parameter ganda ditolak (galat 118).
+- Pengetatan tipe ala TypeScript: pelebaran aman `u8`→`i64` dan enum→`i64`
+  diizinkan; penyempitan implisit `i64`→`u8`, `i64`→enum, campuran enum
+  berbeda, dan pointer ke tipe elemen berbeda ditolak (galat 96/113). Cast
+  eksplisit `as` wajib untuk penyempitan. Literal untuk konteks `u8` harus
+  dalam rentang 0..255; literal enum harus cocok dengan varian terdaftar.
+  Pembagian/modulo dengan nol konstan ditolak saat kompilasi (galat 122).
+- Diagnostik kaya ke stderr: `GAGAL: <pesan> (galat N)`, posisi
+  `--> berkas:baris:kolom` per berkas masukan, potongan baris sumber dengan
+  caret `^`, baris `= diharapkan`/`= didapat` untuk galat tipe/operator/
+  argumen/cast/`return`, dan `= petunjuk` untuk kode umum. Galat lexer (10),
+  parser (11), `main` hilang (12), dan codegen (13) memakai format yang sama.
+- Driver multi-berkas: `svarac a.svr b.svr ... -o out` membaca satu atau
+  lebih berkas (maks 1 MiB per berkas), menggabungkannya dengan newline
+  sebagai satu unit kompilasi, dan memetakan posisi galat kembali ke berkas
+  asal. Ini belum sistem modul/impor bahasa; semua deklarasi berbagi satu
+  ruang nama dan deklarasi ganda lintas berkas ditolak (galat 118).
 - Bounds check indeks array tetap `[T; N]`: indeks di luar rentang (termasuk
   negatif) menghentikan program dengan kode keluar 134. Indeks pointer tetap
   tidak diperiksa (unsafe).
@@ -98,7 +115,7 @@ svarac program.svr -o program
 - Struct, array tetap, perulangan C-style, penugasan majemuk (`+=`, `-=`,
   `*=`, `/=`, `%=`), serta builtin `cetak`, `baca`, `tulis`, `buka`, `tutup`,
   `keluar`, `mmap`, `syscall`, `ke_penunjuk`, `ke_bilangan`,
-  `jumlah_argumen`, `argumen_mentah`, dan builtin stdlib 0.9.0
+  `jumlah_argumen`, `argumen_mentah`, dan builtin stdlib minimal
   `salin_memori`, `isi_memori`, `panjang_teks`, `teks_sama`, `tulis_semua`,
   `baca_semua` (dengan validasi aritas dan tipe argumen).
 - ELF64 statis dibuat langsung oleh kompilator tanpa `as`, `ld`, atau libc.
@@ -107,20 +124,26 @@ svarac program.svr -o program
   (terpasang sebagai `svara-fmt`), installer `install.sh`, dan wrapper
   `svara` (`run`, `build`, `check`, `fmt`, `test`, `init`/`new`, `version`).
 
-### Batas 0.9.0
+### Batas 0.10.0
 
 Belum diimplementasikan; jangan dianggap tersedia:
 
 - Slice/fat pointer `[]T`, `[]mut T`, dan tipe `str`; literal teks saat ini
   berupa pointer byte (dapat dianotasi `*const u8`).
-- Tagged union/enum berpayload, generics, closure, modul/impor, dan `defer`.
+- Tagged union/enum berpayload, generics, closure, dan `defer`.
+- Modul/impor bahasa: driver multi-berkas menggabungkan isi berkas menjadi
+  satu unit kompilasi; tidak ada `import`, namespace terpisah, atau
+  kompilasi per modul.
+- Gating `unsafe` untuk dereference/indeks/field pointer biasa dan konversi
+  implisit `*void`: `unsafe` saat ini hanya diwajibkan untuk cast pointer
+  berbahaya dan pemanggilan `unsafe fn`. Ini celah keamanan yang diketahui,
+  bukan jaminan keamanan penuh sebelum 1.0.
 - Copy-by-value aggregate penuh/sret: variabel struct/array tetap berupa
   penunjuk ke data frame dan argumen aggregate diteruskan sebagai penunjuk
   tersebut. Ini batasan model nilai yang diketahui, bukan detail tersembunyi.
-- Type checker penuh (misalnya deteksi siklus/aliasing canggih, inference
-  umum) dan optimizer.
-- Float/floating-point, ARM64, dan multi-berkas: driver mengompilasi satu
-  unit `.svr`; sisipan berkas lain lewat `#` tidak didukung.
+- Type checker umum penuh (misalnya deteksi siklus/aliasing canggih,
+  inference umum) dan optimizer.
+- Float/floating-point, ARM64, dan sisipan berkas lewat `#`.
 
 Alias kata kunci lama (`fungsi`, `variabel`, `tetap`, `jika`, `selainnya`,
 `selama`, `untuk`, `kembali`, `hentikan`, `lanjut`, `benar`, `salah`,
@@ -191,10 +214,15 @@ Contoh pemakaian langsung:
 ## Pemakaian CLI
 
 ```bash
-svarac <input.svr> -o <output>
+svarac <input.svr>... -o <output>
 svarac --help
 svarac --version
 ```
+
+Lebih dari satu berkas masukan dibaca berurutan dan digabung dengan newline
+menjadi satu unit kompilasi (maksimal 1 MiB per berkas); deklarasi lintas
+berkas saling terlihat dan deklarasi ganda ditolak. Ini bukan `import`/modul
+bahasa.
 
 Wrapper `svara` (dihasilkan installer):
 
@@ -231,30 +259,42 @@ adalah biner native mandiri.
 
 Mode `uji` mengompilasi setiap berkas terdaftar di `tests/native/` dengan
 `gen2` dan `gen3`, memeriksa binernya identik byte demi byte, menjalankannya,
-dan membandingkan kode keluar dengan nilai harap. Corpus saat ini 38 berkas:
-24 program positif (termasuk contoh bounds-check yang berhenti dengan kode
-134) dan 14 program negatif (penolakan sintaks/tipe/mutability/`unsafe`/cast/
-duplikat/builtin). Mode `contoh` melakukan hal yang sama untuk
-`examples/` (4 berkas, kode keluar 0). CI menjalankan langkah yang sama,
-cek format seluruh `.svr` dengan `svara-fmt --check`, smoke test installer ke
-prefix sementara, menolak berkas `.rs`, `.sh` selain `install.sh`, atau
-`Makefile`, dan mencatat benchmark bootstrap informasional
-(lihat [docs/benchmark.md](docs/benchmark.md)).
+dan membandingkan kode keluar dengan nilai harap. Corpus saat ini 49 berkas:
+27 program positif (termasuk contoh bounds-check yang berhenti dengan kode
+134) dan 22 program negatif (penolakan sintaks/tipe/mutability/`unsafe`/cast/
+duplikat/builtin/operator/pembagian nol). Mode `uji` juga menjalankan uji
+multi-berkas di `tests/multiberkas/`: pasangan `bantu.svr` + `utama.svr`
+harus menghasilkan biner identik dengan kode keluar 42, dan pasangan
+`ganda_a.svr` + `ganda_b.svr` harus ditolak dengan kode keluar 11. Mode
+`contoh` melakukan hal yang sama untuk `examples/` (4 berkas, kode keluar 0).
+CI menjalankan langkah yang sama, cek format seluruh `.svr` dengan
+`svara-fmt --check`, smoke test installer ke prefix sementara, menolak
+berkas `.rs`, `.sh` selain `install.sh`, atau `Makefile`, dan mencatat
+benchmark bootstrap informasional (lihat [docs/benchmark.md](docs/benchmark.md)).
 
 ## Struktur Proyek
 
 ```text
 seed/
-  svarac               Biner seed 0.9.0 (diawetkan, trust anchor bootstrap)
+  svarac               Biner seed 0.10.0 (diawetkan, trust anchor bootstrap)
 compiler_native/
-  utama.svr            Kompilator self-hosted: lexer, parser, inferensi tipe,
-                       codegen x86-64, penulis ELF64
+  utama.svr            Antarmuka CLI dan driver multi-berkas
+  modul/
+    inti.svr           Struct data, arena/mmap, helper dasar
+    lekser.svr         Tokenisasi sumber Svara Core
+    urai.svr           Parser tipe, deklarasi, pernyataan, ekspresi
+    tipe.svr           Pemeriksaan tipe, kompatibilitas, cast, validasi builtin
+    emitor.svr         Emitor x86-64: byte kode, instruksi, relokasi
+    kode.svr           Codegen AST→x86-64: alamat, ekspresi, pernyataan, fungsi
+    elf.svr            Penulis ELF64 statis
+    diagnostik.svr     Pesan/petunjuk dan format diagnostik berposisi
   README.md            Kontrak direktori kompilator
 alat/
   jalankan.svr         Alat bootstrap Svara: bangun, uji, contoh, pasang, hapus
   format.svr           Formatter konservatif: tab, spasi akhir baris, CRLF,
                        baris kosong, newline akhir (--check untuk CI)
-tests/native/          Corpus Svara Core (24 positif + 14 negatif)
+tests/native/          Corpus Svara Core (27 positif + 22 negatif)
+tests/multiberkas/     Uji driver multi-berkas (2 sukses + 2 duplikat lintas berkas)
 examples/              Contoh program yang dapat dikompilasi (4 berkas)
 docs/
   native/              Spesifikasi Core, bootstrap, arsitektur fase
@@ -275,7 +315,7 @@ HEAD.
 ## Dokumentasi
 
 - [docs/native/svara-core.md](docs/native/svara-core.md) — spesifikasi subset
-  0.9.0 yang diimplementasikan.
+  0.10.0 yang diimplementasikan.
 - [docs/native/bootstrap.md](docs/native/bootstrap.md) — prosedur
   `seed → gen2 → gen3`, verifikasi hash, dan rotasi seed.
 - [docs/native/README.md](docs/native/README.md) — peta jalan dan gerbang

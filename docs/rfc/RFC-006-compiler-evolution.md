@@ -10,7 +10,7 @@
 | Bergantung pada | RFC-001..005 |
 | Mempengaruhi | Backend, optimizer, ABI, portabilitas, determinisme |
 
-> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal evolusi. Kompilator 0.9.0 masih memakai codegen langsung AST→x86-64 tanpa IR, sesuai rekomendasi; optimasi/fitur lain di dokumen ini belum diimplementasikan.
+> **Catatan implementasi 0.10.0:** dokumen ini tetap proposal evolusi. Kompilator 0.10.0 masih memakai codegen langsung AST→x86-64 tanpa IR, sesuai rekomendasi; sumbernya sudah dipecah menjadi `utama.svr` + `modul/*.svr` (organisasi internal, bukan modul bahasa) dan driver mendukung multi-berkas, tetapi optimasi/fitur lain di dokumen ini belum diimplementasikan.
 
 ## 1. Ringkasan
 
@@ -18,7 +18,7 @@ RFC ini mendefinisikan arah evolusi compiler Svara. Rekomendasi 0.8: **pertahank
 
 ## 2. Kondisi saat ini (baseline)
 
-- 1 berkas compiler: `compiler_native/utama.svr` (~3.5k baris).
+- Sumber compiler modular: `compiler_native/utama.svr` + `compiler_native/modul/*.svr` (~5.2k baris total; dipisah sejak 0.10.0).
 - Pipeline: lexer -> parser -> AST -> type infer/check ringan -> x86-64 codegen -> ELF writer.
 - Kelebihan: kecil, self-hosted, deterministik, cepat, tanpa dependensi.
 - Kekurangan: sulit menambah optimasi/target baru; ABI/type/layout logic tersebar.

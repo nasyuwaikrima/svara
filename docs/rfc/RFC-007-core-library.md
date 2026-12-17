@@ -10,7 +10,7 @@
 | Bergantung pada | RFC-001..006 |
 | Mempengaruhi | stdlib, syscall wrappers, tooling, examples, self-hosting |
 
-> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal desain. Yang tersedia saat ini adalah builtin compiler (`cetak`, `baca`, `tulis`, `buka`, `tutup`, `keluar`, `mmap`, `syscall`, konversi pointer/argumen) dan builtin stdlib minimal (`salin_memori`, `isi_memori`, `panjang_teks`, `teks_sama`, `tulis_semua`, `baca_semua`) yang tercantum di [svara-core.md](../../native/svara-core.md), belum pustaka standar sebagai modul bahasa terpisah.
+> **Catatan implementasi 0.10.0:** dokumen ini tetap proposal desain. Yang tersedia saat ini adalah builtin compiler (`cetak`, `baca`, `tulis`, `buka`, `tutup`, `keluar`, `mmap`, `syscall`, konversi pointer/argumen) dan builtin stdlib minimal (`salin_memori`, `isi_memori`, `panjang_teks`, `teks_sama`, `tulis_semua`, `baca_semua`) yang tercantum di [svara-core.md](../../native/svara-core.md) dengan validasi argumen berposisi; belum ada pustaka standar sebagai modul/impor bahasa terpisah.
 
 ## 1. Ringkasan
 
@@ -108,4 +108,4 @@ Core library 0.8 harus cukup untuk menulis ulang `compiler_native/utama.svr` dan
 - OQ-CL4 Panic/abort mechanism.
 - OQ-CL5 Apakah `print`/format masuk 0.8.
 
-*Dokumen ini adalah proposal desain; status implementasi 0.9.0 dicatat di [svara-core.md](../../native/svara-core.md).*
+*Dokumen ini adalah proposal desain; status implementasi 0.10.0 dicatat di [svara-core.md](../../native/svara-core.md).*

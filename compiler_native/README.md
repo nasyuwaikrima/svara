@@ -1,21 +1,23 @@
 # compiler_native — Kompilator Svara di Svara
 
 Direktori ini berisi **kompilator self-hosted** yang ditulis sepenuhnya di
-Svara Core. Kompilator ini membaca satu berkas sumber `.svr`, lalu menulis
-biner ELF64 x86-64 statis secara langsung lewat syscall. Tidak ada libc,
-interpreter, runtime bersama, assembler eksternal, Rust, atau Cargo yang
-terlibat.
+Svara Core. Kompilator membaca satu atau lebih berkas sumber `.svr` (driver
+multi-berkas menggabungkannya sebagai satu unit kompilasi; belum ada
+`import`/modul bahasa), lalu menulis biner ELF64 x86-64 statis secara langsung
+lewat syscall. Tidak ada libc, interpreter, runtime bersama, assembler
+eksternal, Rust, atau Cargo yang terlibat.
 
 Status: **selesai dan dapat dibangun sendiri (F3–F5).** Biner seed di
-`../seed/svarac` mengompilasi `utama.svr` menjadi `gen2`, lalu `gen2`
-mengompilasi `utama.svr` lagi menjadi `gen3` dengan hash identik:
+`../seed/svarac` (0.10.0) mengompilasi seluruh berkas sumber kompilator
+menjadi `gen2`, lalu `gen2` mengompilasi sumber yang sama menjadi `gen3`
+dengan hash identik:
 
 ```text
 sha256(seed) == sha256(gen2) == sha256(gen3)
-3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354
+9cd65ea02f2872d35ee0c644843380189388c4c1d66beda6a900923b4c4fc815
 ```
 
-Sejak pematangan 0.7.0 kompilator juga mendukung literal teks, karakter, dan
+Sejak pematangan 0.7.0 kompilator mendukung literal teks, karakter, dan
 angka (hex/biner), literal array tetap, perulangan `for` gaya-C, penugasan
 majemuk yang benar, dan builtin `cetak`, `baca`, `tulis`, `buka`, `tutup`,
 `keluar`, serta `mmap`.
@@ -28,18 +30,25 @@ dan tulis melalui `*const` (galat 95), serta mempertahankan semantik
 short-circuit. Seed dirotasi ke hash
 `e2936647e3cfea373e4b188576fefb7bf4f0ff5db7b1c1c4feaee179d50deb3b` saat itu.
 
-Pematangan 0.9.0 (menuju 1.0.0) menambahkan enum C-like, `const` global
-compile-time, cast `as`, `&mut`, `unsafe {}`/`unsafe fn` terbatas, bounds
-check array, layout struct natural, pemeriksaan tipe yang diperluas, dan
-builtin stdlib minimal di kompilator; seed dirotasi ketiga kalinya ke
-`gen2` 0.9.0 (hash di atas). Sumber `utama.svr` dan `alat/jalankan.svr`
-sengaja tetap ditulis dalam subset sintaks lama (tanpa sintaks baru di
-sumbernya) agar jalur rotasi dapat diverifikasi dari keadaan bersih.
-Fitur proposal yang belum diimplementasikan (slice/`str`, tagged union,
-generics, closure, modul/multi-berkas, `defer`, float, copy-by-value
-aggregate penuh/sret) tidak boleh diklaim tersedia; daftar lengkap dan
-syarat 1.0.0 ada di [../docs/native/svara-core.md](../docs/native/svara-core.md)
-dan [../docs/roadmap-1.0.md](../docs/roadmap-1.0.md).
+Pematangan 0.9.0 menambahkan enum C-like, `const` global compile-time, cast
+`as`, `&mut`, `unsafe {}`/`unsafe fn` terbatas, bounds check array, layout
+struct natural, pemeriksaan tipe yang diperluas, dan builtin stdlib minimal;
+seed dirotasi ketiga kalinya ke `gen2` 0.9.0
+(`3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`).
+
+Pematangan 0.10.0 memperketat sistem tipe (pelebaran aman `u8`/enum→`i64`,
+narrowing wajib cast, validasi literal `u8`/enum, validasi operator dan
+penugasan majemuk, penolakan pembagian/modulo nol kode 122), menambahkan
+diagnostik berposisi per berkas dengan potongan baris/caret/`diharapkan`/
+`didapat`/`petunjuk`, menambahkan driver multi-berkas
+(`svarac a.svr b.svr ... -o out`), dan memecah sumber monolit menjadi modul
+logis di `modul/` yang dikompilasi bersama. Seed dirotasi keempat kalinya ke
+hash di atas. Fitur proposal yang belum diimplementasikan (slice/`str`,
+tagged union, generics, closure, modul/impor bahasa, `defer`, float,
+copy-by-value aggregate penuh/sret, gating `unsafe` untuk deref/indeks/field
+pointer) tidak boleh diklaim tersedia; daftar lengkap dan syarat 1.0.0 ada di
+[../docs/native/svara-core.md](../docs/native/svara-core.md) dan
+[../docs/roadmap-1.0.md](../docs/roadmap-1.0.md).
 
 Lihat:
 
@@ -51,24 +60,57 @@ Lihat:
 
 ## Isi direktori
 
+Sumber kompilator dipecah menurut tanggung jawab. Driver multi-berkas
+menggabungkan berkas-berkas ini sesuai urutan dependensi; semuanya adalah satu
+unit kompilasi dan berbagi satu ruang nama:
+
 ```text
 compiler_native/
-  utama.svr          Seluruh kompilator: lexer, parser, inferensi tipe,
-                     code generator x86-64, dan penulis ELF64
-  README.md          Dokumen ini
+  utama.svr              Antarmuka CLI dan driver multi-berkas: argumen,
+                         status keluar, pembacaan berkas (maks 1 MiB/berkas),
+                         penggabungan sumber, inisialisasi konteks, orkestrasi
+  modul/
+    inti.svr             Struct data (Token, Node, Tipe, Fungsi, Konteks,
+                         Berkas, dll.), arena/mmap, hash nama, helper dasar
+    lekser.svr           Tokenisasi sumber Svara Core
+    urai.svr             Parser tipe, deklarasi, pernyataan, dan ekspresi
+    tipe.svr             Pemeriksaan tipe, kompatibilitas, cast, validasi
+                         builtin, pengetatan operator/penugasan
+    emitor.svr           Emitor x86-64: byte kode, instruksi, lompatan,
+                         relokasi
+    kode.svr             Codegen AST→x86-64: alamat, ekspresi, pernyataan,
+                         fungsi, layout/offset
+    elf.svr              Penulis ELF64 statis satu PT_LOAD
+    diagnostik.svr       Tabel pesan/petunjuk, pemetaan posisi ke berkas,
+                         format diagnostik GAGAL/--> /potongan baris/caret
+  README.md              Dokumen ini
 ```
 
-Kompilator masih berupa satu berkas monolit karena driver saat ini hanya
-membaca satu unit kompilasi. Memecahnya menjadi beberapa modul menanti
-dukungan multi-berkas pada driver; sampai saat itu, `utama.svr` adalah
-sumber kebenaran tunggal dan diuji lewat prosedur bootstrap.
+Dokumen peta file lengkap ada di [../ARCHITECTURE.md](../ARCHITECTURE.md) dan
+[../README.md](../README.md#struktur-proyek).
 
 Bangun dan ujinya:
 
 ```bash
 ./seed/svarac alat/jalankan.svr -o jalankan
 ./jalankan bangun   # seed -> gen2 -> gen3, verifikasi hash
-./jalankan uji      # corpus tests/native/ pada gen2 dan gen3
+./jalankan uji      # corpus tests/native/ + tests/multiberkas/
+./jalankan contoh   # examples/ pada gen2 dan gen3
+```
+
+`jalankan bangun` memanggil kompilator dengan daftar berkas di atas secara
+berurutan (multi-berkas). Untuk kompilasi manual dengan seed:
+
+```bash
+./seed/svarac compiler_native/modul/inti.svr \
+  compiler_native/modul/lekser.svr \
+  compiler_native/modul/urai.svr \
+  compiler_native/modul/tipe.svr \
+  compiler_native/modul/emitor.svr \
+  compiler_native/modul/kode.svr \
+  compiler_native/modul/elf.svr \
+  compiler_native/modul/diagnostik.svr \
+  compiler_native/utama.svr -o build/native/svarac-gen2
 ```
 
 ---
@@ -83,7 +125,10 @@ Bangun dan ujinya:
 5. Output harus deterministik: tanpa timestamp, path absolut, atau alamat
    alokasi yang tertanam.
 6. Setiap perubahan harus menjaga `sha256(gen2) == sha256(gen3)` dan corpus
-   di `tests/native/` harus tetap lulus pada gen2 dan gen3.
+   di `tests/native/` serta `tests/multiberkas/` harus tetap lulus pada gen2
+   dan gen3.
+7. Semua berkas `.svr` di direktori ini harus lolos
+   `./svara-fmt --check <berkas>`.
 
 Pelanggaran aturan ini membuat bootstrap gagal, meskipun program berjalan di
 interpreter lama.
@@ -93,31 +138,12 @@ interpreter lama.
 ## Antarmuka driver
 
 ```text
-svarac <input.svr> -o <output>
+svarac <input.svr>... -o <output>
 svarac --help
 svarac --version
 ```
 
-Kode keluar: `0` sukses/help/version, `2` argumen salah, `3` berkas masuk
-tidak bisa dibuka, `4` berkas masuk kosong/terlalu besar, `10` galat
-lekser, `11` galat parser, `12` tidak ada `fn main`, `13` galat
-tipe/codegen atau mutability. Galat lekser/parser/codegen ditulis ke stderr;
-galat lekser/parser menyertakan baris dan kolom.
-
-Satu unit kompilasi sudah cukup untuk bootstrap. Dukungan banyak file dan
-modul ditambahkan setelah pemisahan modul pasca-bootstrap.
-
----
-
-## Definisi selesai
-
-Direktori ini dinyatakan selesai ketika:
-
-1. `seed/svarac` dapat mengompilasi `utama.svr` menjadi `gen2`.
-2. `gen2` dapat mengompilasi `utama.svr` menjadi `gen3`.
-3. `sha256(gen2) == sha256(gen3)`.
-4. Corpus di `tests/native/` lulus pada gen2 dan gen3 dengan keluaran
-   identik.
-
-Keempatnya sudah terpenuhi dan dijaga oleh mode `bangun` dan `uji`
-pada `alat/jalankan.svr`.
+Setiap berkas masukan boleh sampai 1 MiB; semua digabung dengan newline menjadi
+satu unit kompilasi. Deklarasi ganda lintas berkas ditolak (galat 118), dan
+diagnostik menunjuk ke berkas/baris/kolom asal. Tidak ada sintaks `import` atau
+isolasi modul.

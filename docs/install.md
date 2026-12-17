@@ -34,8 +34,10 @@ curl -fsSL https://raw.githubusercontent.com/nasyuwaikrima/svara/main/install.sh
 Installer melakukan:
 
 1. mengompilasi `alat/jalankan.svr` dengan seed,
-2. `seed → gen2 → gen3` dan verifikasi `sha256(gen2) == sha256(gen3)`,
-3. corpus uji `tests/native/` (kecuali `--no-test`),
+2. `seed → gen2 → gen3` dari sembilan berkas sumber di `compiler_native/`
+   (modul + driver) dan verifikasi `sha256(gen2) == sha256(gen3)`,
+3. corpus uji `tests/native/` (49 berkas) dan uji multi-berkas
+   `tests/multiberkas/` (kecuali `--no-test`),
 4. memasang `svarac`, `svara-fmt`, dan wrapper `svara` ke `$HOME/.local/bin`,
 5. smoke test `svara init`, `svara run`, dan `svara fmt --check`.
 
@@ -45,7 +47,7 @@ Installer melakukan:
 ./install.sh --prefix "$HOME/.svara"   # lokasi lain
 ./install.sh --no-test                 # lewati corpus (lebih cepat)
 ./install.sh --no-build                # pakai build/native/svarac-gen2 yang ada
-./install.sh --uninstall               # hapus svarac dan svara
+./install.sh --uninstall               # hapus svarac, svara, dan svara-fmt
 ./install.sh --help
 ./install.sh --version
 ```
@@ -82,8 +84,8 @@ permanen.
 ## Verifikasi
 
 ```bash
-svarac --version     # svarac 0.9.0
-svara version        # svarac 0.9.0
+svarac --version     # svarac 0.10.0
+svara version        # svarac 0.10.0
 svara fmt --check utama.svr
 ```
 
@@ -104,6 +106,13 @@ svara check utama.svr
 ```bash
 svarac utama.svr -o utama
 ./utama
+```
+
+Driver juga menerima beberapa berkas sumber sekaligus (digabung menjadi satu
+unit kompilasi; bukan `import`/modul bahasa):
+
+```bash
+svarac bantu.svr utama.svr -o utama
 ```
 
 ## Uninstall

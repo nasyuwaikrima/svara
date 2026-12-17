@@ -14,7 +14,7 @@
 #     CI menolak .sh lain di repo.
 set -u
 
-INSTALLER_VERSION="0.9.0"
+INSTALLER_VERSION="0.10.0"
 DEFAULT_PREFIX="${SVARA_PREFIX:-$HOME/.local}"
 PREFIX="$DEFAULT_PREFIX"
 DO_TEST=1
@@ -110,7 +110,7 @@ fi
 # --- 1. Temukan repo ---------------------------------------------------------
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd || pwd)
 
-if [ -f "$SCRIPT_DIR/seed/svarac" ] && [ -f "$SCRIPT_DIR/compiler_native/utama.svr" ]; then
+if [ -f "$SCRIPT_DIR/seed/svarac" ] && [ -f "$SCRIPT_DIR/compiler_native/utama.svr" ] && [ -f "$SCRIPT_DIR/compiler_native/modul/inti.svr" ]; then
     ROOT="$SCRIPT_DIR"
 else
     # Mode remote: clone repo (installer dijalankan lewat curl | sh).
@@ -223,7 +223,7 @@ Penggunaan:
   svara version                    versi compiler
   svara help                       bantuan ini
 
-Catatan: compiler saat ini adalah Svara Core 0.9.0 (subset native yang diimplementasikan).
+Catatan: compiler saat ini adalah Svara Core 0.10.0 (subset native yang diimplementasikan).
 Wrapper ini tipis; opsi compiler lain diteruskan ke svarac.
 EOF
 }

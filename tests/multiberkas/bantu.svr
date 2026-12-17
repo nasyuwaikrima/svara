@@ -1,0 +1,4 @@
+// Berkas pendamping untuk uji driver multi-berkas.
+fn tambah_dua(x: i64) -> i64 {
+    return x + 2
+}

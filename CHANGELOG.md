@@ -3,6 +3,77 @@
 Semua perubahan penting pada Svara dicatat di berkas ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [0.10.0] - 2026-12-17
+
+Pematangan menuju 1.0.0: sistem tipe diperketat, diagnostik dibuat kaya dan
+berposisi per berkas, driver mendukung multi-berkas, dan sumber kompilator
+dipecah menjadi modul logis. Belum 1.0.0: slice/`str`, tagged union, generics,
+closure, modul/impor bahasa, `defer`, float, copy-by-value aggregate
+penuh/sret, dan gating `unsafe` untuk deref/indeks/field pointer tetap belum
+tersedia (lihat [docs/roadmap-1.0.md](docs/roadmap-1.0.md)).
+
+### Ditambahkan
+
+- Diagnostik kaya ke stderr: `GAGAL: <pesan> (galat N)`, posisi
+  `--> berkas:baris:kolom` yang dipetakan ke berkas asal, potongan baris
+  sumber dengan caret `^`, `= diharapkan`/`= didapat` untuk galat tipe,
+  operator, argumen, cast, dan `return`, serta `= petunjuk` untuk kode umum.
+  Berlaku untuk galat lexer (10), parser (11), `main` hilang (12), dan
+  codegen/tipe (13), termasuk validasi argumen builtin yang menunjuk ke
+  argumen salah.
+- Driver multi-berkas: `svarac <masuk.svr>... -o <keluar>` membaca satu atau
+  lebih berkas (maks 1 MiB per berkas), menggabungkannya dengan newline
+  menjadi satu unit kompilasi, dan menghasilkan satu biner ELF64 statis.
+  Deklarasi lintas berkas berbagi satu ruang nama; duplikat lintas berkas
+  ditolak (galat 118). Belum ada `import`/modul bahasa.
+- Sumber kompilator modular di `compiler_native/modul/`: `inti.svr`,
+  `lekser.svr`, `urai.svr`, `tipe.svr`, `emitor.svr`, `kode.svr`,
+  `elf.svr`, `diagnostik.svr`, plus `compiler_native/utama.svr` sebagai
+  CLI/driver; `alat/jalankan.svr` mengompilasi daftar berkas berurutan.
+- Pengetatan tipe: pelebaran aman `u8`→`i64` dan enum→`i64`; narrowing
+  implisit `i64`→`u8`, `i64`→enum, campuran enum berbeda, dan pointer beda
+  tipe elemen ditolak; cast `as` wajib untuk narrowing. Literal `u8`
+  divalidasi 0..255, literal enum harus cocok varian terdaftar, jumlah
+  elemen array literal diperiksa, operator logika/unary/perbandingan
+  pointer divalidasi, ekspresi pernyataan diperiksa, dan penugasan majemuk
+  memeriksa tipe kanan.
+- Penolakan pembagian/modulo dengan nol konstan (galat 122), termasuk `/=`
+  dan `%=`.
+- Corpus bertambah menjadi 49 berkas di `tests/native/` (27 positif + 22
+  negatif) dengan kasus pelebaran/narrowing, literal `u8`, enum berbeda,
+  operator, pembagian/modulo nol, penugasan majemuk, dan ekspresi
+  pernyataan; ditambah uji multi-berkas di `tests/multiberkas/` (pasangan
+  sukses kode 42 dan pasangan duplikat lintas berkas kode 11) yang
+  dijalankan mode `uji`.
+
+### Diubah
+
+- Versi kompilator naik menjadi `svarac 0.10.0`; `INSTALLER_VERSION` 0.10.0;
+  catatan versi wrapper `svara` diselaraskan.
+- Seed `seed/svarac` dirotasi keempat kalinya ke `gen2` 0.10.0 (hash
+  `9cd65ea02f2872d35ee0c644843380189388c4c1d66beda6a900923b4c4fc815`);
+  hash di `alat/jalankan.svr` diperbarui dan dari keadaan bersih
+  `sha256(seed) == sha256(gen2) == sha256(gen3)`. Seed 0.9.0 sebelumnya
+  (`3da7edb9859a6b4c1346ff79a5950f74c624e027041ebd6a67dcb894a40be354`) tetap
+  ada di histori Git.
+- `alat/format.svr` dan `alat/jalankan.svr` memakai cast `as` eksplisit
+  untuk memenuhi aturan pengetatan tipe; helper `salin_cstr` dan literal
+  teks dipakai di `alat/jalankan.svr`.
+- Dokumentasi (`svara-core.md`, `bootstrap.md`, `roadmap-1.0.md`,
+  `benchmark.md`, `ARCHITECTURE.md`, `README.md`, `compiler_native/README.md`,
+  `docs/native/README.md`, `docs/install.md`) dan peta file/direktori
+  diperbarui untuk struktur modular dan batasan yang berlaku.
+
+### Dibatasi (tetap belum tersedia)
+
+- Slice/`str` fat pointer, tagged union, generics, closure, modul/impor
+  bahasa, `defer`, float, optimizer, ARM64, dan copy-by-value aggregate
+  penuh/sret. Model aggregate tetap penunjuk ke data frame.
+- `unsafe` belum menggating dereference/indeks/field pointer maupun konversi
+  implisit `*void`; `unsafe` saat ini hanya untuk cast pointer berbahaya dan
+  pemanggilan `unsafe fn`. Ini celah keamanan yang diketahui dan tercatat
+  sebagai syarat 1.0.0.
+
 ## [0.9.0] - 2026-12-17
 
 Pematangan menuju 1.0.0: semantik inti diperkuat dan stdlib minimal

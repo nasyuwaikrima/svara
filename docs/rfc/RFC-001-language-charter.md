@@ -10,7 +10,7 @@
 | Bergantung pada | Baseline 4 rekomendasi awal (disetujui sebagai dasar diskusi) |
 | Mempengaruhi | RFC-002, RFC-003, RFC-004, RFC-005, RFC-006, RFC-007 |
 
-> **Catatan implementasi 0.9.0:** dokumen ini tetap proposal desain. Irisan 0.8.0/0.9.0 yang sudah diimplementasikan (sintaks inti, pointer mentah, mutability binding, enum C-like, cast/`unsafe` terbatas, seed rotasi 0.9.0) dicatat di [svara-core.md](../../native/svara-core.md); poin lain belum final dan belum tersedia (lihat [roadmap-1.0.md](../roadmap-1.0.md)).
+> **Catatan implementasi 0.10.0:** dokumen ini tetap proposal desain. Irisan 0.8.0/0.9.0/0.10.0 yang sudah diimplementasikan (sintaks inti, pointer mentah, mutability binding, enum C-like, cast/`unsafe` terbatas, pengetatan tipe dan diagnostik berposisi, driver multi-berkas, sumber kompilator modular, seed rotasi 0.10.0) dicatat di [svara-core.md](../../native/svara-core.md); poin lain belum final dan belum tersedia (lihat [roadmap-1.0.md](../roadmap-1.0.md)).
 
 ## 1. Ringkasan
 
@@ -19,7 +19,7 @@ RFC ini menetapkan identitas Svara sebagai **systems programming language** ber-
 ## 2. Konteks (anchor realitas)
 
 Kondisi Svara HEAD (0.7.0, terverifikasi):
-- Kompilator self-hosted: `compiler_native/utama.svr` (monolitik, direct AST→x86-64, tanpa IR).
+- Kompilator self-hosted: `compiler_native/utama.svr` + `compiler_native/modul/*.svr` (modular sejak 0.10.0, direct AST→x86-64, tanpa IR).
 - Seed beku: `seed/svarac`; fixpoint `sha256(gen2)==sha256(gen3)`.
 - Target: Linux x86-64, ELF64 statis, tanpa libc/runtime.
 - Bootstrap/uji via `alat/jalankan.svr` (program Svara).
@@ -175,7 +175,7 @@ Kebijakan perubahan sintaks/bahasa:
 
 | Komponen saat ini | Dampak |
 |---|---|
-| `compiler_native/utama.svr` | Migrasi sintaks/semantik besar; tetap harus bisa dibangun lewat jalur bootstrap transisi |
+| `compiler_native/` (`utama.svr` + `modul/*.svr`) | Migrasi sintaks/semantik besar; tetap harus bisa dibangun lewat jalur bootstrap transisi (sumber modular sejak 0.10.0) |
 | Lexer/parser | Diganti total sesuai grammar baru; token/kata kunci lama tidak dipertahankan |
 | Type checker/inferensi | Diperluas untuk model tipe/memori baru, bertahap sesuai cut-list |
 | Codegen x86-64 langsung | Dipertahankan sebagai strategi awal; perubahan harus menjaga determinisme output |
