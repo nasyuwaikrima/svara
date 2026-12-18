@@ -1,0 +1,17 @@
+fn main() -> i64 {
+    let path: *const u8 = "build/native/tests/io_result.txt"
+    let mut fd: i64 = open(path, 577, 493)
+    if fd < 0 { return 1 }
+    let message: *const u8 = "12345"
+    if write(fd, message, 5) != 5 { return 2 }
+    if close(fd) != 0 { return 3 }
+    fd = open(path, 0, 0)
+    if fd < 0 { return 4 }
+    let mut buf: *mut u8 = mmap(4096)
+    if read(fd, buf, 5) != 5 { return 5 }
+    close(fd)
+    write(1, buf, 5)
+    if buf[0] != 49 { return 6 }
+    if buf[4] != 53 { return 7 }
+    return buf[0] + buf[4]
+}

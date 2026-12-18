@@ -1,90 +1,74 @@
-# RFC-010 — Installation & Distribution
+# RFC-010 — Installation and Distribution
 
-| Bidang | Isi |
+| Field | Value |
 |---|---|
 | RFC | 010 |
-| Judul | Installation & Distribution |
-| Status | **Tooling instalasi diimplementasikan; roadmap distribusi masih proposal** |
-| Penulis | Tim desain Svara (draf AI-assisted untuk review) |
-| Tanggal draf | 2026-12-16 |
-| Bergantung pada | RFC-001, RFC-005 |
-| Mempengaruhi | README, `install.sh`, `alat/jalankan.svr`, CI, docs |
+| Title | Installation and Distribution |
+| Status | **Historical proposal; current installer implemented in `install.sh`** |
+| Draft date | 2026-12-16 |
+| Depends on | RFC-005, RFC-006 |
+| Affects | Release/docs/tooling |
 
-> **Batas:** RFC ini tidak mengubah compiler, grammar, lexer, seed, atau semantik bahasa. Tooling instalasi (`install.sh`, `docs/install.md`) sudah diimplementasikan; roadmap distribusi lanjutan di bawah masih proposal.
+> **Implementation note (0.11.0):** `install.sh` builds `bootstrap` with `seed/svarac`, runs `bootstrap build` (seed -> gen2 -> gen3 verification), runs tests unless `--no-test`, installs `svarac`/`svara`/`svara-fmt`, and supports `--prefix`, `--no-build`, `--no-test`, `--uninstall`. See [../install.md](../install.md).
 
-## 1. Ringkasan
+## 1. Summary
 
-Svara harus bisa dipasang semudah bahasa besar: satu perintah, per-user,
-tanpa `sudo`, dengan verifikasi bootstrap dan uninstall yang jelas.
+RFC-010 describes installer and distribution expectations for Svara binaries, prioritizing deterministic bootstrap and auditable artifacts.
 
-## 2. Tujuan
+## 2. Goals
 
-- Instalasi satu perintah dari repo (`./install.sh`).
-- Instalasi remote (`curl | sh`) yang mengambil source dan membangun dari seed.
-- Default per-user (`$HOME/.local/bin`), prefix dapat dikonfigurasi.
-- Verifikasi fixpoint `sha256(gen2)==sha256(gen3)` sebelum pasang.
-- Perintah `svara` yang familier (`init`, `build`, `run`, `check`, `version`).
-- Uninstall bersih.
+- Simple install flow from repo or remote `curl | sh` (requires git).
+- Install `svarac` and convenience wrapper `svara` (+ formatter) to a configurable prefix.
+- Support uninstall/no-test/no-build options.
+- Preserve self-hosted bootstrap verification and seed hash checks.
+- Keep `install.sh` as the sole allowed shell script.
 
-## 3. Non-goal (0.7/0.8)
+## 3. Non-goals (initial)
 
-- Package manager/dependency resolver.
-- Auto-update.
-- Instalasi Windows/macOS.
-- Biner prakompilasi untuk semua distro.
-- Signature kriptografis release (direncanakan, belum).
+- Native packages (deb/rpm/brew) and registry publishing.
+- Cross-platform binaries beyond Linux x86-64.
+- Auto-update daemons.
+- Signed release infrastructure (still desirable later).
 
-## 4. Komponen
+## 4. Components (proposal -> implemented shape)
 
-| Komponen | Peran |
-|---|---|
-| `install.sh` | Bootstrap installer (satu-satunya shell yang diizinkan) |
-| `alat/jalankan.svr` | Build/uji/pasang native (Svara) |
-| `seed/svarac` | Trust anchor bootstrap |
-| `$PREFIX/bin/svarac` | Compiler terpasang |
-| `$PREFIX/bin/svara` | Wrapper CLI (dihasilkan installer) |
+- Bootstrap tool (`tools/bootstrap.svr` compiled by seed to `bootstrap`).
+- Compiler artifacts (`build/native/svarac-gen2`, `svarac-gen3`).
+- Wrapper `svara` (`run`, `build`, `check`, `fmt`, `test`, `init`/`new`, `version`, `help`).
+- Formatter `svara-fmt` (`tools/format.svr`).
+- Installer `install.sh` with prefix/options/smoke checks.
 
-## 5. Alur installer
+## 5. Installer flow (implemented outline)
 
-```text
-install.sh
-  -> cari repo (lokal atau clone)
-  -> seed/svarac -> jalankan
-  -> jalankan bangun   (gen2/gen3 + fixpoint)
-  -> jalankan uji      (opsional)
-  -> jalankan pasang $PREFIX/bin
-  -> tulis wrapper svara
-  -> verifikasi + smoke test
-  -> PATH guidance
-```
+1. Locate repo or clone source for remote mode (requires `git`).
+2. Verify `seed/svarac` is executable.
+3. Compile `bootstrap` with seed if missing/outdated.
+4. Run `bootstrap build` unless `--no-build`; verify gen2==gen3 when skipping build.
+5. Run `bootstrap test` unless `--no-test`.
+6. Run `bootstrap install <BIN_DIR>` to install `svarac`.
+7. Compile/install `svara-fmt` with gen2.
+8. Generate `svara` wrapper script (English CLI/help/init template).
+9. Verify versions, formatter presence, and wrapper smoke test (`init`/`run`/`fmt`).
+10. Print PATH instructions and SHA-256 of installed `svarac`.
 
-## 6. Keamanan/trust
+## 6. Security/trust (proposal)
 
-- Seed hash diverifikasi oleh `alat/jalankan.svr`.
-- Fixpoint gen2==gen3 adalah gate instalasi.
-- Mode remote memakai `git` branch/tag; commit dapat diaudit.
-- Tidak ada `sudo` default.
-- Tidak ada download biner compiler dari jaringan; yang diambil adalah source.
+- Prefer auditing source and running from repo; remote `curl | sh` trusts GitHub content + git.
+- Recorded seed hash verifies the committed seed; future releases should add signed checksums/artifacts.
+- Installer should fail on gen2 != gen3 fixpoint mismatch.
 
-## 7. Pengecualian CI
+## 7. CI exceptions
 
-Repo menolak `.sh` selain `install.sh`. Alasannya: installer adalah
-bootstrap/distribusi, bukan implementasi bahasa. Aturan ini harus tetap
-sempit: jangan menambah skrip shell lain tanpa RFC.
+CI permits `install.sh` as the only `.sh` file in the repo and rejects other `.sh`, `.rs`, and `Makefile` files.
 
-## 8. Roadmap distribusi
+## 8. Distribution roadmap
 
-| Fase | Isi |
-|---|---|
-| Sekarang | `install.sh` lokal/remote, pasang per-user |
-| Berikutnya | Release tarball + `SHA256SUMS` + verifikasi checksum |
-| Nanti | Signature release, package manager, version manager |
-| Jangka panjang | Paket distro (deb/rpm/apk), Windows/macOS |
+- Future: release tarballs, checksums, release notes, maybe versioned remote refs (`SVARA_VERSION`), eventually signed releases.
+- Current: source + committed seed binary.
 
-## 9. Open Questions
+## 9. Open questions (historical)
 
-- OQ-INST1 Format release: tarball source vs biner per-target.
-- OQ-INST2 Checksum/signature release.
-- OQ-INST3 Version manager (`svaraup`?) dan multi-versi.
-- OQ-INST4 Dukungan shell completion.
-- OQ-INST5 Kebijakan update/rollback.
+- Binary release packaging/signing.
+- Versioned installer URLs/refs and checksum verification.
+- Additional installer options (quiet, custom install targets, etc.).
+- Whether to ship `svara-fmt` as part of core release artifacts.

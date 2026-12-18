@@ -1,0 +1,12 @@
+fn main() -> i64 {
+    print("print text\n")
+    print(12345)
+    print(0 - 42)
+    print(0)
+    print(1000000)
+    let mut b: bool = true
+    print(b)
+    let mut u: u8 = 200
+    print(u)
+    return 0
+}

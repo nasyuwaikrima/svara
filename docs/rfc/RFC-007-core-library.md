@@ -1,111 +1,85 @@
 # RFC-007 — Core Library
 
-| Bidang | Isi |
+| Field | Value |
 |---|---|
 | RFC | 007 |
-| Judul | Core Library |
-| Status | **Proposal / Draft; builtin compiler + stdlib minimal tersedia, modul pustaka belum** |
-| Penulis | Tim desain Svara (draf AI-assisted untuk review) |
-| Tanggal draf | 2026-12-16 |
-| Bergantung pada | RFC-001..006 |
-| Mempengaruhi | stdlib, syscall wrappers, tooling, examples, self-hosting |
+| Title | Core Library |
+| Status | **Historical proposal / draft; only builtins implemented** |
+| Draft date | 2026-12-16 |
+| Depends on | RFC-002, RFC-003, RFC-004, RFC-006 |
 
-> **Catatan implementasi 0.10.0:** dokumen ini tetap proposal desain. Yang tersedia saat ini adalah builtin compiler (`cetak`, `baca`, `tulis`, `buka`, `tutup`, `keluar`, `mmap`, `syscall`, konversi pointer/argumen) dan builtin stdlib minimal (`salin_memori`, `isi_memori`, `panjang_teks`, `teks_sama`, `tulis_semua`, `baca_semua`) yang tercantum di [svara-core.md](../../native/svara-core.md) dengan validasi argumen berposisi; belum ada pustaka standar sebagai modul/impor bahasa terpisah.
+> **Implementation note (0.11.0):** There is no separate standard library package system yet. Implemented builtins: `print`, `read`, `write`, `open`, `close`, `exit`, `int_to_ptr`, `ptr_to_int`, `arg_count`, `raw_arg`, `syscall`, `mmap`, `memcpy`, `memset`, `strlen`, `str_eq`, `write_all`, `read_all`. See [../stdlib.md](../stdlib.md).
 
-## 1. Ringkasan
+## 1. Summary
 
-RFC ini mendefinisikan batas core library Svara 0.8. Fokus: API minimum untuk systems programming dan self-hosting, di atas Linux x86-64 syscall, dengan boundary `unsafe` yang jelas.
+RFC-007 sketches minimum core library layers for the native compiler ecosystem: OS/file/memory/text/error helpers with explicit unsafe boundaries.
 
-## 2. Tujuan
+## 2. Goals
 
-- Menyediakan fondasi memory, bytes/str, I/O, proses, dan syscall.
-- Menjaga API kecil, deterministik, dapat diaudit.
-- Memungkinkan compiler/alat Svara ditulis dengan model 0.8.
+- Provide enough low-level functionality for self-hosting compiler/tooling.
+- Keep APIs explicit about pointers, lengths, and failure codes.
+- Avoid building a large standard library before language semantics stabilize.
+- Keep unsafe operations visible and reviewable.
 
-## 3. Non-goal 0.8
+## 3. Non-goals (initial)
 
-- Networking stack lengkap.
-- Filesystem abstraction lintas platform penuh.
-- Async runtime.
-- Package manager ecosystem.
-- Format/print kaya.
-- Collections kaya (map generik, dll) sebelum generics.
+- Rich collections/generics-based containers (deferred until generics).
+- Async/concurrency runtime.
+- Full POSIX/Win32 portability layer.
+- Package manager/module registry.
+- High-level formatted I/O or JSON/networking libraries.
 
-## 4. Lapisan
+## 4. Layers (proposal)
 
-| Lapisan | Isi |
-|---|---|
-| `core` | tipe dasar, mem intrinsics, slice/str helpers, panic/abort |
-| `sys` | syscall Linux x86-64 constants/wrappers unsafe |
-| `io` | read/write/open/close file descriptor helpers |
-| `mem` | arena/alloc primitives |
-| `os` | exit, args, env (minimal) |
-| `text` | UTF-8/bytes helpers minimal |
+- Sys/OS layer: process exit, args, file descriptors, read/write/open/close, mmap, raw syscall.
+- Memory layer: memory copy/set, allocation helpers, pointer conversions.
+- Bytes/text layer: C-string length/equality, byte read/write helpers, later safe bytes/str views.
+- Error layer: integer error codes/concrete error structs, later tagged/Result-based APIs.
 
-Nama modul final tergantung sistem module (belum ada; 0.8 mungkin masih single-namespace).
+## 5. Minimum API (proposal)
 
-## 5. API minimum (proposal)
+### Sys/OS
 
-### 5.1 Sys/OS
+- `syscall(...)`, `exit`, `arg_count`, `raw_arg`, `read`, `write`, `open`, `close`, `mmap`.
+- Current implementations are direct builtins/Linux syscalls rather than a wrapped library.
 
-- `syscall6(num, a1..a6) -> isize` (**unsafe**)
-- `exit(code: i32) -> never` (atau noreturn convention)
-- `write(fd: i32, buf: []u8) -> IoResult` (wrapper safe di atas unsafe syscall) — OQ
-- `read(fd: i32, buf: []mut u8) -> IoResult`
-- `open(path_cstr: *const u8, flags: i32, mode: i32) -> IoResult`
-- `close(fd: i32) -> IoResult`
+### Memory
 
-### 5.2 Memory
+- `memcpy`, `memset`, `int_to_ptr`, `ptr_to_int`, plus allocator helpers (`mmap` now; general alloc/free open).
 
-- `mem_copy(dst: *mut u8, src: *const u8, len: usize)` (**unsafe**)
-- `mem_set(dst: *mut u8, value: u8, len: usize)` (**unsafe**)
-- `arena_alloc(arena: *mut Arena, size: usize, align: usize) -> *mut u8` (unsafe/internal)
+### Bytes/Text
 
-### 5.3 Bytes/str
+- C-string helpers `strlen`, `str_eq`; write/read loops `write_all`, `read_all`; `print` output helper.
+- Safe `[]u8`/`str` APIs were proposed but are not implemented yet.
 
-- `str.as_bytes(self) -> []u8`
-- `str.ptr(self) -> *const u8` (NUL-terminated backing, documented)
-- `str.len(self) -> usize`
-- `slice<T>.ptr/len`
-- `bytes_eq(a: []u8, b: []u8) -> bool`
+### Errors
 
-### 5.4 Error
+- Builtins traditionally return integer results; e.g., `-1` on syscall/file errors.
+- Concrete error structs and `Result`-like types were proposed but not implemented as a standard library.
 
-- `struct Error { code: i32 }`
-- `fn is_ok(e: Error) -> bool`
-- result struct konkret per operasi I/O.
+## 6. Unsafe boundary
 
-## 6. Boundary unsafe
+- Builtins that touch raw memory/syscalls are low-level and unsafe-by-nature (`int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, `memset`).
+- Current compiler does not require `unsafe` to call these builtins; this is a known gap to revisit with stronger safety gating.
+- Compiler validates builtin arity and argument types at compile time.
 
-- Syscall/raw pointer/mem_copy/mem_set: unsafe.
-- Wrapper high-level boleh safe jika kontrak divalidasi (fd valid bukan tanggung jawab compiler, tapi API dapat mendefinisikan precondition; OQ).
-- Pembuatan `str` dari bytes butuh validasi atau unsafe assert.
+## 7. Impact on self-hosting
 
-## 7. Dampak ke self-hosting
+- Bootstrap/test tool and formatter are written in Svara using these builtins.
+- Direct Linux syscalls avoid libc dependency.
+- Additional core library features must remain implementable in the small self-hosted compiler.
 
-Compiler/alat butuh:
-- argumen proses,
-- baca file,
-- tulis file/stdout/stderr,
-- exit code,
-- arena/mmap,
-- manipulasi bytes.
+## 8. Acceptance criteria (historical)
 
-Core library 0.8 harus cukup untuk menulis ulang `compiler_native/utama.svr` dan `alat/jalankan.svr`.
+- Bootstrap/tools/tests compile using only compiler builtins and language features.
+- Builtin arity/type validation exists.
+- Docs accurately list builtins and their limits.
+- No claim of safe slices/str/error library before implemented.
 
-## 8. Kriteria penerimaan
+## 9. Open questions (historical)
 
-- Daftar API minimum untuk self-hosting disetujui.
-- Setiap API diberi kelas safe/unsafe.
-- Error convention konsisten.
-- Tidak bergantung pada generics.
-
-## 9. Open Questions
-
-- OQ-CL1 Syscall wrapper aman vs unsafe.
-- OQ-CL2 Bentuk args/env API.
-- OQ-CL3 `mmap` wrapper masuk core.
-- OQ-CL4 Panic/abort mechanism.
-- OQ-CL5 Apakah `print`/format masuk 0.8.
-
-*Dokumen ini adalah proposal desain; status implementasi 0.10.0 dicatat di [svara-core.md](../../native/svara-core.md).*
+- API names/signatures and error code conventions.
+- Safe byte/slice/str API design.
+- Allocation API (`alloc`/`free` vs arena/bump).
+- Error struct/Result design and module/package layout.
+- Whether syscall/memory builtins should require `unsafe`.

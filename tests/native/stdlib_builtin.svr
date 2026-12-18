@@ -1,0 +1,29 @@
+// Builtin stdlib 0.9.0: memcpy, memset, strlen,
+// str_eq, write_all, read_all. Success returns 0.
+fn main() -> i64 {
+    let mut a: *mut u8 = mmap(64)
+    let mut b: *mut u8 = mmap(64)
+    memset(a, 65, 10)
+    if strlen(a) != 10 { return 1 }
+    if str_eq(a, "AAAAAAAAAA") != true { return 2 }
+    memcpy(b, a, 10)
+    if str_eq(a, b) != true { return 3 }
+    memset(b + 5, 66, 1)
+    if str_eq(a, b) != false { return 4 }
+    memset(b, 0, 1)
+    if strlen(b) != 0 { return 5 }
+    let path: *const u8 = "build/native/tests/stdlib_result.txt"
+    let mut fd: i64 = open(path, 577, 420)
+    if fd < 0 { return 6 }
+    if write_all(fd, a, 10) != 10 { return 7 }
+    if close(fd) != 0 { return 8 }
+    let mut c: *mut u8 = mmap(64)
+    memset(c, 0, 64)
+    fd = open(path, 0, 0)
+    if fd < 0 { return 9 }
+    let mut n: i64 = read_all(fd, c, 64)
+    close(fd)
+    if n != 10 { return 10 }
+    if str_eq(c, a) != true { return 11 }
+    return 0
+}

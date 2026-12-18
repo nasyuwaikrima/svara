@@ -1,0 +1,14 @@
+fn main() -> i64 {
+    let mut p: *mut i64 = int_to_ptr(syscall(9, 0, 4096, 3, 34, -1, 0))
+    p[0] = 30
+    p[1] = 12
+    p[1] += 8
+    p[2] = 7
+    let mut distance: i64 = 0
+    let mut i: i64 = 0
+    while i < 3 {
+        distance = distance + p[i] * (i + 1)
+        i = i + 1
+    }
+    return p[0] + distance
+}

@@ -1,0 +1,48 @@
+// 0.9.0 features: C-like enum, global const, `as` cast, `&mut`, `unsafe`,
+// natural struct layout, and zero-init. Success returns 44.
+enum Code { A, B = 5, C }
+const TWO: i64 = 2
+const FIVE: Code = Code.B
+struct Mixed { a: u8 b: i64 c: u8 }
+unsafe fn add_raw(p: *const i64) -> i64 { return *p + 1 }
+fn main() -> i64 {
+    let mut x: i64 = 41
+    let mut p: *mut i64 = &mut x
+    if *p != 41 { return 1 }
+    let q: *const i64 = p
+    let mut n: i64 = 0
+    let mut r: *mut i64 = p
+    let mut result: i64 = 0
+    unsafe {
+        n = q as i64
+        r = n as *mut i64
+        result = add_raw(&mut x)
+    }
+    *r = 60
+    if x != 60 { return 2 }
+    if result != 42 { return 3 }
+    let mut c: Mixed = Mixed { a: 1, b: 258, c: 3 }
+    let pa: *const u8 = &mut c.a
+    let mut pb: *const u8 = pa
+    let mut pc: *const u8 = pa
+    unsafe {
+        pb = (&mut c.b) as *const u8
+        pc = (&mut c.c) as *const u8
+    }
+    let mut d1: i64 = pb - pa
+    let mut d2: i64 = pc - pb
+    if d1 != 8 { return 4 }
+    if d2 != 8 { return 5 }
+    if 300 as u8 != 44 { return 6 }
+    if 0 as bool != false { return 7 }
+    if true as i64 != 1 { return 8 }
+    if Code.B != FIVE { return 9 }
+    if Code.C != 6 { return 10 }
+    if TWO + 3 != Code.B { return 11 }
+    let mut a: [i64; 3] = [10, 20, 30]
+    let mut i: i64 = 2
+    if a[i] != 30 { return 12 }
+    let mut z: [i64; 3]
+    if z[0] != 0 { return 13 }
+    return 44
+}

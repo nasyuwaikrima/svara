@@ -1,4 +1,0 @@
-fn main() -> i64 {
-    tulis(1, 2, 3)
-    return 0
-}

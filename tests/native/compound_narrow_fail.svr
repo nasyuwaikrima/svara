@@ -1,0 +1,7 @@
+// Compound assignment still checks types: u8 += i64 is rejected (error 96).
+fn main() -> i64 {
+    let mut x: u8 = 1
+    let y: i64 = 2
+    x += y
+    return 0
+}

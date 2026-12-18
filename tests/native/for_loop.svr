@@ -1,0 +1,16 @@
+fn main() -> i64 {
+    let mut total: i64 = 0
+    for let mut i: i64 = 0; i < 6; i += 1 {
+        if i == 2 { continue }
+        if i == 5 { break }
+        total += i * 3
+    }
+    let mut sum: i64 = 0
+    for let mut j: i64 = 10; j > 0; j -= 3 {
+        sum += j
+    }
+    let mut iteration: i64 = 0
+    for ; iteration < 3; iteration += 1 {
+    }
+    return (total + sum * 7 + iteration * 50) % 251
+}

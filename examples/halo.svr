@@ -1,4 +1,0 @@
-fn main() -> i64 {
-    cetak("Halo, Svara\n")
-    return 0
-}

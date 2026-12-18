@@ -1,5 +1,0 @@
-// Literal di luar rentang u8 harus ditolak (galat 96).
-fn main() -> i64 {
-    let kecil: u8 = 300
-    return 0
-}

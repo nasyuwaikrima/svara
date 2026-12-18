@@ -1,0 +1,9 @@
+// Different enum types cannot be assigned without a cast (error 96).
+enum A { X = 1 }
+enum B { Y = 1 }
+
+fn main() -> i64 {
+    let a: A = A.X
+    let b: B = a
+    return 0
+}

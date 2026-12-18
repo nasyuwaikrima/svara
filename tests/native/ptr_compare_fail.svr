@@ -1,0 +1,8 @@
+// Comparing two pointers with different element types must be rejected.
+fn equal(a: *const i64, b: *const u8) -> bool {
+    return a == b
+}
+
+fn main() -> i64 {
+    return 0
+}

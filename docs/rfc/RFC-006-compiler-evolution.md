@@ -1,105 +1,73 @@
 # RFC-006 — Compiler Evolution
 
-| Bidang | Isi |
+| Field | Value |
 |---|---|
 | RFC | 006 |
-| Judul | Compiler Evolution |
-| Status | **Proposal / Draft; codegen langsung dipertahankan di 0.8.0** |
-| Penulis | Tim desain Svara (draf AI-assisted untuk review) |
-| Tanggal draf | 2026-12-16 |
-| Bergantung pada | RFC-001..005 |
-| Mempengaruhi | Backend, optimizer, ABI, portabilitas, determinisme |
+| Title | Compiler Evolution |
+| Status | **Historical proposal / draft; direct codegen retained** |
+| Draft date | 2026-12-16 |
+| Depends on | RFC-002, RFC-003, RFC-004, RFC-005 |
 
-> **Catatan implementasi 0.10.0:** dokumen ini tetap proposal evolusi. Kompilator 0.10.0 masih memakai codegen langsung AST→x86-64 tanpa IR, sesuai rekomendasi; sumbernya sudah dipecah menjadi `utama.svr` + `modul/*.svr` (organisasi internal, bukan modul bahasa) dan driver mendukung multi-berkas, tetapi optimasi/fitur lain di dokumen ini belum diimplementasikan.
+> **Implementation note (0.11.0):** The compiler still uses direct AST-to-x86-64 code generation with no IR/optimizer, modular source under `compiler/main.svr` + `compiler/modules/*`. See [../roadmap.md](../roadmap.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
 
-## 1. Ringkasan
+## 1. Summary
 
-RFC ini mendefinisikan arah evolusi compiler Svara. Rekomendasi 0.8: **pertahankan direct codegen AST→x86-64** dengan perbaikan bertahap pada representasi internal, sambil menyiapkan jalur IR opsional bila terbukti perlu.
+RFC-006 compares compiler architecture options for the native self-hosted compiler: continue direct codegen, introduce a thin IR, or move to a full SSA/backend framework.
 
-## 2. Kondisi saat ini (baseline)
+## 2. Baseline condition (at drafting time)
 
-- Sumber compiler modular: `compiler_native/utama.svr` + `compiler_native/modul/*.svr` (~5.2k baris total; dipisah sejak 0.10.0).
-- Pipeline: lexer -> parser -> AST -> type infer/check ringan -> x86-64 codegen -> ELF writer.
-- Kelebihan: kecil, self-hosted, deterministik, cepat, tanpa dependensi.
-- Kekurangan: sulit menambah optimasi/target baru; ABI/type/layout logic tersebar.
+- Self-hosted compiler in Svara with lexer/parser/type checking and direct AST-to-x86-64 codegen.
+- Native static ELF output without libc; codegen writes machine code bytes directly.
+- Deterministic bootstrap fixpoint from seed.
+- Multi-file support added later (0.10.0) as concatenated compilation unit.
 
-## 3. Tujuan
+## 3. Goals
 
-- Menjaga self-hosting dan determinisme.
-- Menambah kemampuan untuk tipe 0.8 (fat pointer, ABI, bounds check, casts).
-- Mengurangi risiko spaghetti saat bahasa berkembang.
-- Menunda IR besar sampai manfaatnya nyata.
+- Keep bootstrap deterministic and self-hostable.
+- Make correctness/diagnostics improvements feasible.
+- Improve ABI/layout support incrementally.
+- Avoid premature optimizer complexity.
 
-## 4. Non-goal 0.8
+## 4. Non-goals (initial)
 
-- IR SSA penuh.
-- Optimizer agresif.
-- Multi-target backend produksi.
-- Register allocator global kompleks.
-- Linker/object format umum.
+- Full optimizing compiler early.
+- LLVM/Cranelift or external codegen backend.
+- Multiple targets simultaneously.
+- IR framework with complex passes.
 
-## 5. Opsi arsitektur
+## 5. Architecture options
 
-### Opsi A — Direct codegen (lanjutkan, rekomendasi 0.8)
+- **Option A — direct codegen (continue)**: simplest, keeps self-hosted compiler small, deterministic output; harder optimization and complex ABI handling.
+- **Option B — thin IR**: structured/lowered intermediate representation for better checking/layout/ABI and modest optimizations; moderate complexity.
+- **Option C — full SSA/backend framework**: strong optimization/multi-target potential, but very large scope incompatible with near-term bootstrap simplicity.
 
-Tetap AST->x86-64, tetapi modularisasi logis internal (meski masih 1 file sampai module system ada).
+## 6. Recommendation (initial)
 
-Pro: perubahan minimal, bootstrap aman, determinisme mudah.
-Kontra: optimasi sulit, portabilitas terbatas.
+Continue Option A for the stabilization line; add targeted helper layers (type/layout/emission) as needed. Consider a thin IR (Option B) after semantics/ABI stabilize and before serious optimization work.
 
-### Opsi B — IR tipis (pasca-0.8)
+## 7. Anticipated technical changes (proposal)
 
-Tambahkan IR linear/tiga-alamat sederhana sebelum codegen.
+- More systematic type/layout validation and diagnostics.
+- Clear aggregate ABI rules and tests.
+- Optional basic peephole/constant optimizations later.
+- Structured module layout for maintainability (done in 0.10.0/0.11.0).
 
-Pro: optimasi lokal/ABI/lowering lebih rapi.
-Kontra: menambah ukuran compiler, beban bootstrap.
+## 8. Determinism
 
-### Opsi C — SSA penuh / backend framework
+- Generated ELF must avoid nondeterministic metadata (timestamps/paths/build IDs).
+- Bootstrap fixpoint must remain verifiable.
+- Codegen changes require seed rotation evidence when they change output.
 
-Ditolak untuk horizon dekat.
+## 9. Verification criteria
 
-## 6. Rekomendasi 0.8
+- Deterministic `gen2 == gen3`.
+- Corpus tests catch semantic regressions.
+- New features covered by positive/negative tests and docs.
+- No external toolchain dependency.
 
-- Tetap **Opsi A**.
-- Rapikan batas internal (konseptual): lexer, parser, type/layout, codegen, elf, driver.
-- Standarkan representasi tipe/layout/ABI di satu tempat.
-- Tambah internal helper untuk:
-  - fat pointer `{ptr,len}`;
-  - call ABI Svara internal;
-  - bounds-check emission;
-  - integer cast/width ops.
+## 10. Open questions (historical)
 
-## 7. Perubahan teknis yang diantisipasi
-
-| Area | Perubahan 0.8 |
-|---|---|
-| Type repr | fixed-width ints, `usize/isize`, ptr mutability, slices/str, struct layout |
-| Layout engine | fungsi ukuran/align/offset deterministik |
-| Call lowering | scalar + fat pointer + struct return strategy |
-| Control flow | bounds-check fail path, `unsafe` tidak memengaruhi runtime kecuali gating |
-| Data section | string literal NUL-terminated + length metadata (sesuai model) |
-| Diagnostics | error posisi tetap; pesan safe/unsafe/cast |
-
-## 8. Determinisme
-
-Harus dipertahankan:
-- no timestamps/paths/randomness;
-- stable layout decisions;
-- stable emission order;
-- fixedpoint gen2==gen3 gate.
-
-## 9. Kriteria penerimaan
-
-- Rencana mempertahankan direct codegen disetujui.
-- Daftar perubahan codegen untuk tipe 0.8 jelas.
-- ABI/layout logic punya titik spesifikasi tunggal.
-- Tidak ada ketergantungan IR/optimizer besar.
-
-## 10. Open Questions
-
-- OQ-CE1 Kapan IR tipis layak dievaluasi?
-- OQ-CE2 Apakah compiler tetap satu berkas sampai modul Svara matang?
-- OQ-CE3 Strategi register allocation tetap sederhana atau ditingkatkan?
-- OQ-CE4 Bagaimana bounds-check trap diimplementasikan (call/inline/ud2)?
-
-*Dokumen ini adalah proposal desain; status implementasi irisan 0.8.0 dicatat di [svara-core.md](../../native/svara-core.md).*
+- When to introduce a thin IR.
+- Optimization scope/benchmarking.
+- Multi-target strategy (deferred).
+- Whether to expose more low-level builtins vs library code.

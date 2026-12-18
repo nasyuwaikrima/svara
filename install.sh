@@ -1,20 +1,20 @@
 #!/bin/sh
-# Svara installer — bootstrap dari seed, build, uji, lalu pasang.
+# Svara installer — bootstrap from seed, build, test, then install.
 #
-# Penggunaan:
+# Usage:
 #   ./install.sh [--prefix DIR] [--no-test] [--no-build] [--uninstall] [--help]
 #   curl -fsSL https://raw.githubusercontent.com/nasyuwaikrima/svara/main/install.sh | sh
 #
-# Default:
-#   PREFIX=$HOME/.local  ->  $PREFIX/bin/svarac dan $PREFIX/bin/svara
+# Defaults:
+#   PREFIX=$HOME/.local  ->  $PREFIX/bin/svarac, svara, and svara-fmt
 #
-# Catatan:
-#   - Compiler tetap 100% Svara native (seed -> gen2 -> gen3).
-#   - install.sh adalah satu-satunya skrip shell bootstrap yang diizinkan;
-#     CI menolak .sh lain di repo.
+# Notes:
+#   - The compiler remains 100% native Svara (seed -> gen2 -> gen3).
+#   - install.sh is the only bootstrap shell script allowed in the repo;
+#     CI rejects other .sh files.
 set -u
 
-INSTALLER_VERSION="0.10.0"
+INSTALLER_VERSION="0.11.0"
 DEFAULT_PREFIX="${SVARA_PREFIX:-$HOME/.local}"
 PREFIX="$DEFAULT_PREFIX"
 DO_TEST=1
@@ -27,25 +27,25 @@ usage() {
     cat <<EOF
 Svara installer $INSTALLER_VERSION
 
-Penggunaan:
-  ./install.sh [opsi]
+Usage:
+  ./install.sh [options]
 
-Opsi:
-  --prefix DIR     folder instalasi (default: \$HOME/.local)
-                   biner dipasang ke DIR/bin/svarac dan DIR/bin/svara
-  --no-test        lewati corpus uji (lebih cepat)
-  --no-build       pakai build/native/svarac-gen2 yang sudah ada
-  --uninstall      hapus svarac dan svara dari DIR/bin
-  -h, --help       tampilkan bantuan ini
-  --version        tampilkan versi installer
+Options:
+  --prefix DIR     install directory (default: \$HOME/.local)
+                   binaries are installed to DIR/bin/svarac and DIR/bin/svara
+  --no-test        skip the test corpus (faster)
+  --no-build       use an existing build/native/svarac-gen2
+  --uninstall      remove svarac, svara, and svara-fmt from DIR/bin
+  -h, --help       show this help
+  --version        show installer version
 
-Contoh:
+Examples:
   ./install.sh
   ./install.sh --prefix "\$HOME/.svara"
   ./install.sh --no-test
   ./install.sh --uninstall
 
-Instalasi remote (butuh git):
+Remote install (requires git):
   curl -fsSL https://raw.githubusercontent.com/nasyuwaikrima/svara/main/install.sh | sh
   curl -fsSL .../install.sh | sh -s -- --prefix "\$HOME/.svara"
 EOF
@@ -54,7 +54,7 @@ EOF
 while [ $# -gt 0 ]; do
     case "$1" in
         --prefix)
-            [ $# -ge 2 ] || { echo "install.sh: --prefix butuh argumen" >&2; exit 2; }
+            [ $# -ge 2 ] || { echo "install.sh: --prefix requires an argument" >&2; exit 2; }
             PREFIX="$2"
             shift 2
             ;;
@@ -83,7 +83,7 @@ while [ $# -gt 0 ]; do
             exit 0
             ;;
         *)
-            echo "install.sh: opsi tidak dikenal: $1" >&2
+            echo "install.sh: unknown option: $1" >&2
             usage >&2
             exit 2
             ;;
@@ -100,27 +100,27 @@ if [ "$DO_UNINSTALL" = 1 ]; then
         fi
     done
     if [ "$removed" = 1 ]; then
-        echo "OK: Svara dihapus dari $BIN_DIR"
+        echo "OK: Svara removed from $BIN_DIR"
     else
-        echo "Tidak ada instalasi Svara di $BIN_DIR"
+        echo "No Svara installation found in $BIN_DIR"
     fi
     exit 0
 fi
 
-# --- 1. Temukan repo ---------------------------------------------------------
+# --- 1. Locate the repo ------------------------------------------------------
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd || pwd)
 
-if [ -f "$SCRIPT_DIR/seed/svarac" ] && [ -f "$SCRIPT_DIR/compiler_native/utama.svr" ] && [ -f "$SCRIPT_DIR/compiler_native/modul/inti.svr" ]; then
+if [ -f "$SCRIPT_DIR/seed/svarac" ] && [ -f "$SCRIPT_DIR/compiler/main.svr" ] && [ -f "$SCRIPT_DIR/compiler/modules/core.svr" ]; then
     ROOT="$SCRIPT_DIR"
 else
-    # Mode remote: clone repo (installer dijalankan lewat curl | sh).
+    # Remote mode: clone the repo (installer is run via curl | sh).
     if ! command -v git >/dev/null 2>&1; then
-        echo "install.sh: git dibutuhkan untuk instalasi remote." >&2
-        echo "Clone repo secara manual lalu jalankan ./install.sh dari dalam repo." >&2
+        echo "install.sh: git is required for remote installation." >&2
+        echo "Clone the repo manually and run ./install.sh from inside it." >&2
         exit 1
     fi
     SRC="${SVARA_SRC:-$HOME/.svara/src}"
-    echo "Mengambil sumber Svara ($REF) ke $SRC ..."
+    echo "Fetching Svara source ($REF) to $SRC ..."
     if [ -d "$SRC/.git" ]; then
         git -C "$SRC" fetch --depth 1 origin "$REF" || exit 1
         git -C "$SRC" checkout -q FETCH_HEAD || exit 1
@@ -134,7 +134,7 @@ fi
 cd "$ROOT" || exit 1
 
 if [ ! -x seed/svarac ]; then
-    echo "install.sh: seed/svarac tidak ditemukan atau tidak executable." >&2
+    echo "install.sh: seed/svarac was not found or is not executable." >&2
     exit 1
 fi
 
@@ -143,67 +143,68 @@ echo "  repo   : $ROOT"
 echo "  prefix : $PREFIX"
 echo ""
 
-# --- 2. Bangun alat bootstrap ------------------------------------------------
-if [ ! -x ./jalankan ] || [ ./alat/jalankan.svr -nt ./jalankan ]; then
-    echo "[1/4] Mengompilasi alat bootstrap dengan seed ..."
-    ./seed/svarac alat/jalankan.svr -o jalankan || exit 1
+# --- 2. Build the bootstrap tool ---------------------------------------------
+if [ ! -x ./bootstrap ] || [ tools/bootstrap.svr -nt ./bootstrap ]; then
+    echo "[1/4] Compiling bootstrap tool with seed ..."
+    ./seed/svarac tools/bootstrap.svr -o bootstrap || exit 1
+    chmod 755 bootstrap || exit 1
 else
-    echo "[1/4] Alat bootstrap sudah ada."
+    echo "[1/4] Bootstrap tool is ready."
 fi
 
-# --- 3. Bangun gen2/gen3 -----------------------------------------------------
+# --- 3. Build gen2/gen3 ------------------------------------------------------
 if [ "$DO_BUILD" = 1 ]; then
     echo "[2/4] Bootstrap seed -> gen2 -> gen3 ..."
-    ./jalankan bangun || exit 1
+    ./bootstrap build || exit 1
 else
-    echo "[2/4] Lewati build (--no-build)."
+    echo "[2/4] Skipping build (--no-build)."
     if [ ! -f build/native/svarac-gen2 ]; then
-        echo "install.sh: build/native/svarac-gen2 tidak ada; jalankan tanpa --no-build." >&2
+        echo "install.sh: build/native/svarac-gen2 does not exist; run without --no-build." >&2
         exit 1
     fi
     if [ -f build/native/svarac-gen3 ]; then
         if cmp -s build/native/svarac-gen2 build/native/svarac-gen3; then
             echo "      fixpoint OK: gen2 == gen3"
         else
-            echo "install.sh: gen2 != gen3 (fixpoint gagal)." >&2
+            echo "install.sh: gen2 != gen3 (fixpoint failed)." >&2
             exit 1
         fi
     fi
 fi
 
-# --- 4. Uji corpus -----------------------------------------------------------
+# --- 4. Test corpus ----------------------------------------------------------
 if [ "$DO_TEST" = 1 ]; then
-    echo "[3/4] Menjalankan corpus uji ..."
-    ./jalankan uji || exit 1
+    echo "[3/4] Running test corpus ..."
+    ./bootstrap test || exit 1
 else
-    echo "[3/4] Lewati uji (--no-test)."
+    echo "[3/4] Skipping tests (--no-test)."
 fi
 
-# --- 5. Pasang ---------------------------------------------------------------
-echo "[4/4] Memasang svarac ke $BIN_DIR ..."
-./jalankan pasang "$BIN_DIR" || exit 1
+# --- 5. Install --------------------------------------------------------------
+echo "[4/4] Installing svarac to $BIN_DIR ..."
+./bootstrap install "$BIN_DIR" || exit 1
 
-# Alat format konservatif (alat/format.svr), dikompilasi gen2 dari sumber.
+# Conservative formatter (tools/format.svr), compiled with gen2.
 mkdir -p "$BIN_DIR" || exit 1
-if [ -f alat/format.svr ] && [ -x build/native/svarac-gen2 ]; then
-    echo "Memasang svara-fmt ke $BIN_DIR ..."
-    ./build/native/svarac-gen2 alat/format.svr -o "$BIN_DIR/svara-fmt" || exit 1
+if [ -f tools/format.svr ] && [ -x build/native/svarac-gen2 ]; then
+    echo "Installing svara-fmt to $BIN_DIR ..."
+    ./build/native/svarac-gen2 tools/format.svr -o "$BIN_DIR/svara-fmt" || exit 1
     chmod 755 "$BIN_DIR/svara-fmt" || exit 1
 fi
 
-# Wrapper CLI `svara` (kenyamanan; compiler tetap svarac).
+# `svara` CLI wrapper (convenience; the actual compiler is svarac).
 mkdir -p "$BIN_DIR" || exit 1
 cat > "$BIN_DIR/svara" <<'WRAPPER'
 #!/bin/sh
-# Svara CLI wrapper (dihasilkan oleh install.sh).
-# Compiler sebenarnya: svarac (Svara native).
+# Svara CLI wrapper (generated from install.sh).
+# The actual compiler is: svarac (native Svara).
 set -u
 
 SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 SVARAC="$SELF_DIR/svarac"
 
 if [ ! -x "$SVARAC" ]; then
-    echo "svara: svarac tidak ditemukan di $SELF_DIR" >&2
+    echo "svara: svarac was not found in $SELF_DIR" >&2
     exit 1
 fi
 
@@ -211,20 +212,20 @@ usage() {
     cat <<EOF
 Svara CLI
 
-Penggunaan:
-  svara <berkas.svr> [arg...]      kompilasi lalu jalankan
-  svara run <berkas.svr> [arg...]  kompilasi lalu jalankan
-  svara build <berkas.svr> [-o <keluaran>]
-  svara check <berkas.svr>         kompilasi tanpa menyimpan biner
-  svara fmt [--check] <berkas.svr...>  format konservatif (tab->spasi, spasi akhir baris, newline akhir)
-  svara test                       jalankan corpus repo (butuh pohon sumber: ./jalankan uji)
-  svara init <nama>                buat proyek baru
-  svara new <nama>                 alias init
-  svara version                    versi compiler
-  svara help                       bantuan ini
+Usage:
+  svara <file.svr> [args...]        compile and run
+  svara run <file.svr> [args...]    compile and run
+  svara build <file.svr> [-o <out>]
+  svara check <file.svr>            compile without keeping the binary
+  svara fmt [--check] <file.svr...> conservative format (whitespace outside literals/comments)
+  svara test                        run the repo test corpus (needs source tree: ./bootstrap test)
+  svara init <name>                 create a new project
+  svara new <name>                  alias for init
+  svara version                     compiler version
+  svara help                        show this help
 
-Catatan: compiler saat ini adalah Svara Core 0.10.0 (subset native yang diimplementasikan).
-Wrapper ini tipis; opsi compiler lain diteruskan ke svarac.
+Note: the current compiler is Svara Core 0.11.0 (implemented native subset).
+This wrapper is thin; other compiler options are forwarded to svarac.
 EOF
 }
 
@@ -232,7 +233,7 @@ run_file() {
     src="$1"
     shift
     if [ ! -f "$src" ]; then
-        echo "svara: berkas tidak ditemukan: $src" >&2
+        echo "svara: file not found: $src" >&2
         exit 2
     fi
     out="${TMPDIR:-/tmp}/svara-run-$$"
@@ -292,18 +293,18 @@ case "$cmd" in
         shift
         [ $# -ge 1 ] || { usage >&2; exit 2; }
         if [ ! -x "$SELF_DIR/svara-fmt" ]; then
-            echo "svara: svara-fmt tidak ditemukan di $SELF_DIR (pasang ulang Svara untuk mendapatkannya)" >&2
+            echo "svara: svara-fmt was not found in $SELF_DIR (reinstall Svara to get it)" >&2
             exit 1
         fi
-        cek=0
+        check=0
         if [ "$1" = "--check" ]; then
-            cek=1
+            check=1
             shift
             [ $# -ge 1 ] || { usage >&2; exit 2; }
         fi
         rc=0
         for f in "$@"; do
-            if [ "$cek" = 1 ]; then
+            if [ "$check" = 1 ]; then
                 "$SELF_DIR/svara-fmt" --check "$f" || rc=$?
             else
                 "$SELF_DIR/svara-fmt" "$f" || rc=$?
@@ -312,10 +313,10 @@ case "$cmd" in
         exit $rc
         ;;
     test)
-        if [ -x ./jalankan ] && [ -f ./alat/jalankan.svr ]; then
-            exec ./jalankan uji
+        if [ -x ./bootstrap ] && [ -f ./tools/bootstrap.svr ]; then
+            exec ./bootstrap test
         fi
-        echo "svara: mode test butuh pohon sumber Svara (./jalankan uji); untuk satu berkas pakai svara check/run" >&2
+        echo "svara: test mode needs the Svara source tree (./bootstrap test); for a single file use svara check/run" >&2
         exit 1
         ;;
     init|new)
@@ -326,17 +327,17 @@ case "$cmd" in
             exit 2
         fi
         mkdir -p "$name" || exit $?
-        if [ -e "$name/utama.svr" ]; then
-            echo "svara: $name/utama.svr sudah ada" >&2
+        if [ -e "$name/main.svr" ]; then
+            echo "svara: $name/main.svr already exists" >&2
             exit 1
         fi
-        cat > "$name/utama.svr" <<'PROG'
+        cat > "$name/main.svr" <<'PROG'
 fn main() -> i64 {
-    cetak("Halo, Svara\n")
+    print("Hello, Svara\n")
     return 0
 }
 PROG
-        echo "Proyek dibuat: $name/utama.svr"
+        echo "Project created: $name/main.svr"
         ;;
     *)
         if [ -f "$cmd" ]; then
@@ -350,29 +351,29 @@ esac
 WRAPPER
 chmod 755 "$BIN_DIR/svara"
 
-# --- 6. Verifikasi -----------------------------------------------------------
+# --- 6. Verify ---------------------------------------------------------------
 echo ""
 if ! "$BIN_DIR/svarac" --version; then
-    echo "install.sh: verifikasi svarac gagal." >&2
+    echo "install.sh: svarac verification failed." >&2
     exit 1
 fi
 if ! "$BIN_DIR/svara" version >/dev/null 2>&1; then
-    echo "install.sh: verifikasi wrapper svara gagal." >&2
+    echo "install.sh: svara wrapper verification failed." >&2
     exit 1
 fi
 if [ ! -x "$BIN_DIR/svara-fmt" ]; then
-    echo "install.sh: verifikasi svara-fmt gagal." >&2
+    echo "install.sh: svara-fmt verification failed." >&2
     exit 1
 fi
 
 if [ "$DO_TEST" = 1 ]; then
     TMPD="${TMPDIR:-/tmp}/svara-install-$$"
     rm -rf "$TMPD"
-    if "$BIN_DIR/svara" init "$TMPD" >/dev/null 2>&1 && "$BIN_DIR/svara" run "$TMPD/utama.svr" >/dev/null 2>&1 && "$BIN_DIR/svara" fmt --check "$TMPD/utama.svr" >/dev/null 2>&1; then
-        echo "OK: smoke test svara init/run/fmt"
+    if "$BIN_DIR/svara" init "$TMPD" >/dev/null 2>&1 && "$BIN_DIR/svara" run "$TMPD/main.svr" >/dev/null 2>&1 && "$BIN_DIR/svara" fmt --check "$TMPD/main.svr" >/dev/null 2>&1; then
+        echo "OK: svara init/run/fmt smoke test"
     else
         rm -rf "$TMPD"
-        echo "install.sh: smoke test wrapper gagal." >&2
+        echo "install.sh: wrapper smoke test failed." >&2
         exit 1
     fi
     rm -rf "$TMPD"
@@ -384,18 +385,18 @@ fi
 
 case ":$PATH:" in
     *":$BIN_DIR:"*)
-        echo "PATH sudah mencakup $BIN_DIR"
+        echo "PATH already includes $BIN_DIR"
         ;;
     *)
         echo ""
-        echo "Tambahkan ke PATH:"
+        echo "Add to PATH:"
         echo "  export PATH=\"$BIN_DIR:\$PATH\""
-        echo "Untuk permanen, tambahkan baris itu ke ~/.profile, ~/.bashrc, atau ~/.zshrc."
+        echo "To make it permanent, add that line to ~/.profile, ~/.bashrc, or ~/.zshrc."
         ;;
 esac
 
 echo ""
-echo "Selesai. Coba:"
+echo "Done. Try:"
 echo "  svara version"
-echo "  svara init proyek-saya"
-echo "  svara run proyek-saya/utama.svr"
+echo "  svara init my-project"
+echo "  svara run my-project/main.svr"

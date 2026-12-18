@@ -1,0 +1,60 @@
+// ELF64 module: writes a static binary with a single PT_LOAD.
+
+fn write8(buf: *mut u8, position: i64, value: i64) -> void { *(buf + position) = (value & 255) as u8 }
+fn write16(buf: *mut u8, position: i64, value: i64) -> void {
+    write8(buf, position, value)
+    write8(buf, position + 1, value >> 8)
+}
+fn write32(buf: *mut u8, position: i64, value: i64) -> void {
+    write16(buf, position, value)
+    write16(buf, position + 2, value >> 16)
+}
+fn write64(buf: *mut u8, position: i64, value: i64) -> void {
+    write32(buf, position, value)
+    write32(buf, position + 4, value >> 32)
+}
+
+fn write_elf(k: *mut Context, output: *mut u8) -> i64 {
+    let mut padded_code: i64 = (k.code_length + 7) & 4294967288
+    let mut total: i64 = 128 + padded_code + 16 + k.text_length
+    let mut file: *mut u8 = map_memory(total)
+    let mut i: i64 = 0
+    while i < k.code_length {
+        *(file + 128 + i) = *(k.code + i)
+        i = i + 1
+    }
+    i = 0
+    while i < k.text_length {
+        *(file + 128 + padded_code + 16 + i) = *(k.text + i)
+        i = i + 1
+    }
+    write8(file, 0, 127)
+    write8(file, 1, 69)
+    write8(file, 2, 76)
+    write8(file, 3, 70)
+    write8(file, 4, 2)
+    write8(file, 5, 1)
+    write8(file, 6, 1)
+    write16(file, 16, 2)
+    write16(file, 18, 62)
+    write32(file, 20, 1)
+    write64(file, 24, 4194432)
+    write64(file, 32, 64)
+    write16(file, 52, 64)
+    write16(file, 54, 56)
+    write16(file, 56, 1)
+    write32(file, 64, 1)
+    write32(file, 68, 7)
+    write64(file, 72, 0)
+    write64(file, 80, 4194304)
+    write64(file, 88, 4194304)
+    write64(file, 96, total)
+    write64(file, 104, total)
+    write64(file, 112, 4096)
+    let mut fd: i64 = syscall(2, output, 577, 493, 0, 0, 0)
+    if fd < 0 { return 3 }
+    syscall(1, fd, file, total, 0, 0, 0)
+    syscall(3, fd, 0, 0, 0, 0, 0)
+    syscall(90, output, 493, 0, 0, 0, 0)
+    return 0
+}

@@ -1,4 +1,4 @@
-fn jumlah(a: [i64; 3]) -> i64 {
+fn sum(a: [i64; 3]) -> i64 {
     return a[0] + a[1] + a[2]
 }
 fn main() -> i64 {
@@ -8,5 +8,5 @@ fn main() -> i64 {
     z[0] = 5
     z[1] = 7
     a[1] += 8
-    return a[0] + a[1] + a[2] + jumlah(b) + jumlah([4, 5, 6]) + z[0] + z[1]
+    return a[0] + a[1] + a[2] + sum(b) + sum([4, 5, 6]) + z[0] + z[1]
 }

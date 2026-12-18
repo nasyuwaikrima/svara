@@ -7,68 +7,165 @@ on:
 
 jobs:
   test:
-    name: Bootstrap dan uji native
+    name: Bootstrap and native tests
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Pastikan tidak ada bahasa luar
+      - name: Ensure no external languages
         run: |
-          gagal=0
+          failed=0
           if find . -name '*.rs' -not -path './.git/*' | grep -q .; then
-            echo "Galat: masih ada berkas .rs di repo"
+            echo "Error: .rs files are still present"
             find . -name '*.rs' -not -path './.git/*'
-            gagal=1
+            failed=1
           fi
           if find . -name '*.sh' -not -path './.git/*' -not -path './install.sh' | grep -q .; then
-            echo "Galat: berkas .sh selain install.sh tidak diizinkan"
+            echo "Error: .sh files other than install.sh are not allowed"
             find . -name '*.sh' -not -path './.git/*' -not -path './install.sh'
-            gagal=1
+            failed=1
           fi
           if [ -f Makefile ]; then
-            echo "Galat: Makefile masih ada di repo"
-            gagal=1
+            echo "Error: Makefile is still present"
+            failed=1
           fi
-          exit $gagal
+          sh -n install.sh
+          exit $failed
 
-      - name: Kompilasi alat bootstrap dengan seed
-        run: ./seed/svarac alat/jalankan.svr -o jalankan
+      - name: Compile bootstrap tool with seed
+        run: ./seed/svarac tools/bootstrap.svr -o bootstrap
 
-      - name: Bangun gen2 dan gen3
-        run: ./jalankan bangun
+      - name: Build gen2 and gen3
+        run: ./bootstrap build
 
-      - name: Uji corpus native
-        run: ./jalankan uji
+      - name: Run native test corpus
+        run: ./bootstrap test
 
-      - name: Uji contoh pada gen2 dan gen3
-        run: ./jalankan contoh
+      - name: Run examples on gen2 and gen3
+        run: ./bootstrap examples
 
-      - name: Cek format sumber .svr
+      - name: Check .svr source formatting
         run: |
-          ./build/native/svarac-gen2 alat/format.svr -o svara-fmt
-          gagal=0
-          for f in $(find compiler_native alat tests examples -name '*.svr' | sort); do
-            ./svara-fmt --check "$f" || gagal=1
+          ./build/native/svarac-gen2 tools/format.svr -o svara-fmt
+          failed=0
+          for f in $(find compiler tools tests examples -name '*.svr' | sort); do
+            ./svara-fmt --check "$f" || failed=1
           done
-          exit $gagal
+          exit $failed
 
-      - name: Smoke test installer
+      - name: Check formatter idempotence and preservation
         run: |
-          ./install.sh --prefix "$RUNNER_TEMP/svara-prefix" --no-build
-          "$RUNNER_TEMP/svara-prefix/bin/svarac" --version
-          "$RUNNER_TEMP/svara-prefix/bin/svara" version
-          "$RUNNER_TEMP/svara-prefix/bin/svara" fmt --check examples/halo.svr
-          "$RUNNER_TEMP/svara-prefix/bin/svara" run examples/halo.svr
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          printf 'fn main() -> i64 {\n\tlet x: i64 = 0\t  \n    // keep\ttab  and spaces   \n    /* keep\ttab  and spaces   \n\n\n\n       still comment   \n    */\n    print("keep\ttab  and spaces   ")\n\n\n\n\n    return x   \n}   \n' > "$tmp/dirty.svr"
+          if ./svara-fmt --check "$tmp/dirty.svr" >/dev/null 2>&1; then
+            echo "Error: formatter --check accepted a dirty file"
+            exit 1
+          fi
+          ./svara-fmt "$tmp/dirty.svr"
+          cp "$tmp/dirty.svr" "$tmp/once.svr"
+          ./svara-fmt --check "$tmp/dirty.svr"
+          ./svara-fmt "$tmp/dirty.svr"
+          cmp "$tmp/once.svr" "$tmp/dirty.svr"
+          printf 'fn main() -> i64 {\n    let x: i64 = 0\n    // keep\ttab  and spaces   \n    /* keep\ttab  and spaces   \n\n\n\n       still comment   \n    */\n    print("keep\ttab  and spaces   ")\n\n\n    return x\n}\n' > "$tmp/expected.svr"
+          cmp "$tmp/expected.svr" "$tmp/dirty.svr"
+          printf 'fn main() -> i64 {\r\treturn 0\r}\r' > "$tmp/crlf.svr"
+          ./svara-fmt "$tmp/crlf.svr"
+          printf 'fn main() -> i64 {\n    return 0\n}\n' > "$tmp/crlf-expected.svr"
+          cmp "$tmp/crlf-expected.svr" "$tmp/crlf.svr"
 
-      - name: Benchmark bootstrap (informasional)
+      - name: Guard against legacy names and paths
         run: |
-          time ./jalankan bangun
+          legacy_paths="$(find . \( -path './.git' -o -path './build' -o -path './seed' \) -prune -o \( -name compiler_native -o -name alat -o -name multiberkas -o -name modul -o -name 'fitur_*' -o -name halo.svr -o -name '*_gagal.svr' -o -name immutabel.svr -o -name ptr_konst.svr -o -name batas_array.svr -o -name stdlib_bawaan.svr -o -name 'berkas_*.svr' -o -name salin_memori.svr -o -name isi_memori.svr -o -name panjang_teks.svr -o -name teks_sama.svr -o -name tulis_semua.svr -o -name baca_semua.svr -o -name pintas.svr -o -name tunjuk.svr -o -name pendek.svr -o -name besar.svr -o -name alamat.svr -o -name keluar.svr \) -print)"
+          if [ -n "$legacy_paths" ]; then
+            echo "Error: removed legacy files or directories are still present:"
+            echo "$legacy_paths"
+            exit 1
+          fi
+          if grep -RInIE --exclude-dir=.git --exclude-dir=build --exclude-dir=seed --exclude-dir=.github \
+            '(Indonesian|Indonesia|compiler_native|tests/multiberkas|(^|/)alat/|fitur_0[89]0|halo\.svr|harus_gagal|immutabel|ptr_konst|batas_array|stdlib_bawaan|berkas_baca|berkas_tulis|berkas_tambah|berkas_ada|salin_memori|isi_memori|panjang_teks|teks_sama|tulis_semua|baca_semua|pintas\.svr|tunjuk\.svr|pendek\.svr|besar\.svr|arg_gagal|builtin_gagal|call_unsafe_gagal|cast_gagal|compound_sempit_gagal|kondisi_gagal|bagi_nol_gagal|duplikat_gagal|enum_campur_gagal|komentar_jahat|literal_u8_gagal|modulo_nol_gagal|penyempitan_gagal|banding_penunjuk_gagal|kembali_gagal|ekspresi_pernyataan_gagal|pengetatan_tipe|teks_literal|unary_gagal|tipe_gagal|keluar\.svr|alamat\.svr)' .; then
+            echo "Error: removed legacy names or paths are still present"
+            exit 1
+          fi
+          if grep -RInIE --exclude-dir=.git --exclude-dir=build --exclude-dir=seed --exclude-dir=.github \
+            '\b(fungsi|variabel|tetap|jika|kalau|selainnya|selama|ulang|untuk|dalam|hentikan|lanjut|kembalikan|benar|salah|tidak|bukan|dan|atau|cetak|tulis|baca|buka|tutup|keluar|pilih|kasus|coba|tangkap|lempar|akhirnya|impor|sebagai|struktur|tipe|kosong|daftar|kamus|rentang|utama|modul|lekser|pengurai|pemeriksa|pembangkit|berkas|alat|jalankan|contoh|uji|multiberkas|natif|galat|pesan|kode)\b' .; then
+            echo "Error: legacy-language words are still present"
+            exit 1
+          fi
+          if grep -RInIE --exclude-dir=.git --exclude-dir=build --exclude-dir=seed --exclude-dir=.github '\[[A-Za-z0-9_]+\][A-Za-z_*]' .; then
+            echo "Error: legacy prefix array syntax is still present"
+            exit 1
+          fi
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          printf 'fn main() -> i64 {\n    let a: [2]i64\n    return 0\n}\n' > "$tmp/prefix-array.svr"
+          if ./build/native/svarac-gen2 "$tmp/prefix-array.svr" -o "$tmp/prefix-array" >/dev/null 2>&1; then
+            echo "Error: compiler accepted legacy prefix array syntax"
+            exit 1
+          fi
+          printf 'fn main() -> i64 {\n    var x: i64 = 1\n    return x\n}\n' > "$tmp/legacy-var.svr"
+          if ./build/native/svarac-gen2 "$tmp/legacy-var.svr" -o "$tmp/legacy-var" >/dev/null 2>&1; then
+            echo "Error: compiler accepted legacy variable syntax"
+            exit 1
+          fi
+
+      - name: Check diagnostics table freshness
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          sed -n '/^fn error_message(/,/^fn error_help(/p' compiler/modules/diagnostics.svr \
+            | sed -n 's/^    if code == \([0-9][0-9]*\) { return "\(.*\)" }$/\1\t\2/p' > "$tmp/messages"
+          sed -n '/^fn error_help(/,/^fn file_for(/p' compiler/modules/diagnostics.svr \
+            | sed -n 's/^    if code == \([0-9][0-9]*\) { return "\(.*\)" }$/\1\t\2/p' > "$tmp/help"
+          test "$(wc -l < "$tmp/messages")" -eq 86
+          test "$(wc -l < "$tmp/help")" -eq 14
+          awk -F '\t' 'NR==FNR { h[$1]=$2; next } { print "| " $1 " | " $2 " | " (($1 in h) ? h[$1] : "") " |" }' "$tmp/help" "$tmp/messages" > "$tmp/expected"
+          sed -n '/^## Error code table/,$p' docs/diagnostics.md | grep '^| [0-9]' > "$tmp/actual"
+          diff -u "$tmp/expected" "$tmp/actual"
+
+      - name: Installer and wrapper CLI smoke test
+        run: |
+          prefix="$RUNNER_TEMP/svara-prefix"
+          bin="$prefix/bin"
+          work="$RUNNER_TEMP/svara-smoke"
+          rm -rf "$prefix" "$work"
+          mkdir -p "$work"
+          ./install.sh --prefix "$prefix" --no-build
+          "$bin/svarac" --version
+          "$bin/svara" version
+          "$bin/svara" help >/dev/null
+          "$bin/svara" check examples/hello.svr
+          "$bin/svara" build examples/hello.svr -o "$work/hello-built"
+          "$work/hello-built" >/dev/null
+          "$bin/svara" run examples/hello.svr >/dev/null
+          "$bin/svara" examples/hello.svr >/dev/null
+          "$bin/svara" fmt --check examples/hello.svr
+          cp examples/hello.svr "$work/format-me.svr"
+          "$bin/svara" fmt "$work/format-me.svr"
+          "$bin/svara" fmt --check "$work/format-me.svr"
+          (cd "$work" && "$bin/svara" init init-project && "$bin/svara" run init-project/main.svr >/dev/null)
+          (cd "$work" && "$bin/svara" new new-project && "$bin/svara" check new-project/main.svr >/dev/null)
+          if ! "$bin/svara" test >"$work/svara-test.log" 2>&1; then
+            cat "$work/svara-test.log"
+            exit 1
+          fi
+          ./install.sh --prefix "$prefix" --uninstall
+          for f in svarac svara svara-fmt; do
+            if [ -e "$bin/$f" ]; then
+              echo "Error: $bin/$f was not removed by --uninstall"
+              exit 1
+            fi
+          done
+
+      - name: Bootstrap benchmark (informational)
+        run: |
+          time ./bootstrap build
           wc -c build/native/svarac-gen2 build/native/svarac-gen3 seed/svarac
           sha256sum build/native/svarac-gen2 build/native/svarac-gen3
 
-      - name: Biner hasil statis
+      - name: Verify static binary
         run: |
           file build/native/svarac-gen2
           file build/native/svarac-gen2 | grep -q "statically linked"

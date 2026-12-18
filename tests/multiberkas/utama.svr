@@ -1,4 +1,0 @@
-// Uji driver multi-berkas: memanggil fungsi dari berkas pendamping.
-fn main() -> i64 {
-    return tambah_dua(40)
-}

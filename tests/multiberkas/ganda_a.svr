@@ -1,4 +1,0 @@
-// Berkas pendamping uji negatif: deklarasi ganda lintas berkas.
-fn nilai() -> i64 {
-    return 1
-}

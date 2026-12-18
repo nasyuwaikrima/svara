@@ -1,7 +1,0 @@
-// Bounds check array 0.9.0: indeks di luar rentang menghentikan program
-// dengan kode keluar 134 (bukan membaca memori di luar array).
-fn main() -> i64 {
-    let mut a: [i64; 3] = [1, 2, 3]
-    let mut i: i64 = 3
-    return a[i]
-}

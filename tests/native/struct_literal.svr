@@ -1,15 +1,15 @@
-struct Titik { x: i64 y: i64 }
-struct Kotak { isi: Titik label: u8 }
-fn jumlah(t: Titik) -> i64 {
+struct Point { x: i64 y: i64 }
+struct Box { value: Point label: u8 }
+fn sum(t: Point) -> i64 {
     return t.x + t.y
 }
 fn main() -> i64 {
-    let mut t: Titik = Titik { x: 30, y: 12 }
-    if jumlah(t) != 42 { return 1 }
-    let mut u = Titik { y: 5, x: 37 }
-    if jumlah(u) != 42 { return 2 }
-    let mut k: Kotak = Kotak { isi: Titik { x: 30, y: 12 }, label: 200 }
-    if k.isi.x + k.isi.y != 42 { return 3 }
+    let mut t: Point = Point { x: 30, y: 12 }
+    if sum(t) != 42 { return 1 }
+    let mut u = Point { y: 5, x: 37 }
+    if sum(u) != 42 { return 2 }
+    let mut k: Box = Box { value: Point { x: 30, y: 12 }, label: 200 }
+    if k.value.x + k.value.y != 42 { return 3 }
     if k.label != 200 { return 4 }
-    return jumlah(Titik { x: 1, y: 2 }) + 39
+    return sum(Point { x: 1, y: 2 }) + 39
 }

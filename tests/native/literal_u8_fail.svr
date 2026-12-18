@@ -1,0 +1,5 @@
+// A literal outside the u8 range must be rejected (error 96).
+fn main() -> i64 {
+    let small: u8 = 300
+    return 0
+}

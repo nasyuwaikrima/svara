@@ -1,0 +1,686 @@
+// Type checking module: compatibility, casts, and builtin validation.
+
+fn find_function(k: *mut Context, name: i64, length: i64) -> i64 {
+    let mut i: i64 = 0
+    while i < k.function_count {
+        let mut f: *mut Function = k.function_list + i
+        if ranges_equal(k, name, name + length, f.name, f.name + f.name_length) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn find_symbol(k: *mut Context, name: i64, length: i64) -> i64 {
+    let mut i: i64 = k.symbol_count - 1
+    while i >= 0 {
+        let mut s: *mut Symbol = k.symbol + i
+        if ranges_equal(k, name, name + length, s.name, s.name + s.name_length) {
+            return i
+        }
+        i = i - 1
+    }
+    return -1
+}
+
+fn types_equal(a: *mut Type, b: *mut Type) -> bool {
+    if a.tag != b.tag { return false }
+    if a.tag == 5 { return a.length == b.length and types_equal(a.element, b.element) }
+    if a.tag == 6 { return a.length == b.length and types_equal(a.element, b.element) }
+    if a.tag == 7 or a.tag == 9 { return a == b }
+    return true
+}
+
+fn types_match(target_type: *mut Type, source: *mut Type) -> bool {
+    if target_type == int_to_ptr(0) or source == int_to_ptr(0) { return true }
+    if target_type.tag == 8 or source.tag == 8 { return target_type.tag == source.tag }
+    if target_type.tag == 3 or source.tag == 3 { return target_type.tag == source.tag }
+    if target_type.tag == 5 and source.tag == 5 {
+        if types_equal(target_type, source) { return true }
+        if target_type.length == 1 and types_equal(target_type.element, source.element) { return true }
+        if target_type.element.tag == 8 or source.element.tag == 8 { return true }
+        return false
+    }
+    if target_type.tag == 1 or target_type.tag == 2 or target_type.tag == 9 {
+        if source.tag == 1 or source.tag == 2 or source.tag == 9 {
+            if target_type.tag == 9 or source.tag == 9 {
+                if target_type.tag == 1 and source.tag == 9 { return true }
+                if target_type.tag != source.tag { return false }
+                return types_equal(target_type, source)
+            }
+            if target_type.tag == source.tag { return true }
+            // Safe widening: u8 -> i64. Narrowing i64 -> u8 must
+            // use an explicit `as` cast.
+            if target_type.tag == 1 and source.tag == 2 { return true }
+            return false
+        }
+        return false
+    }
+    if target_type.tag == 6 or target_type.tag == 7 {
+        return types_equal(target_type, source)
+    }
+    return types_equal(target_type, source)
+}
+
+fn enum_has_value(t: *mut Type, value: i64) -> bool {
+    if t.tag != 9 { return false }
+    let mut i: i64 = 0
+    while i < t.field_count {
+        let mut b: *mut Field = t.field + i
+        if b.offset == value { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn is_integer_type(t: *mut Type) -> bool {
+    if t.tag == 1 or t.tag == 2 or t.tag == 9 { return true }
+    return false
+}
+
+fn is_castable_scalar(t: *mut Type) -> bool {
+    if t.tag == 1 or t.tag == 2 or t.tag == 3 or t.tag == 9 { return true }
+    return false
+}
+
+// Validation of `as` casts shared by the parser/type checker and codegen.
+// Returns 0 when valid, 97 when the types cannot be cast, 99 when a
+// pointer<->integer or pointer<->pointer cast of different types needs unsafe.
+fn cast_error_code(k: *mut Context, src: *mut Type, dst: *mut Type) -> i64 {
+    let mut needs_unsafe: bool = false
+    if src == int_to_ptr(0) or dst == int_to_ptr(0) { return 97 }
+    if src.tag == 8 or dst.tag == 8 { return 97 }
+    if dst.tag == 5 or src.tag == 5 {
+        if dst.tag == 5 and src.tag == 5 {
+            if types_equal(dst, src) { needs_unsafe = false }
+            else if dst.length == 1 and types_equal(dst.element, src.element) { needs_unsafe = false }
+            else { needs_unsafe = true }
+        } else {
+            if dst.tag == 5 {
+                if !is_integer_type(src) { return 97 }
+            } else {
+                if !is_integer_type(dst) { return 97 }
+            }
+            needs_unsafe = true
+        }
+    } else {
+        if !is_castable_scalar(dst) or !is_castable_scalar(src) { return 97 }
+    }
+    if needs_unsafe and k.unsafe_depth == 0 { return 99 }
+    return 0
+}
+
+fn argument_node(k: *mut Context, args: i64, index: i64) -> i64 {
+    let mut q: i64 = args
+    let mut i: i64 = 0
+    while q != 0 and i < index {
+        q = (k.node + q).b
+        i = i + 1
+    }
+    if q == 0 { return 0 }
+    return (k.node + q).a
+}
+
+fn argument_type(k: *mut Context, args: i64, index: i64) -> *mut Type {
+    let mut n: i64 = argument_node(k, args, index)
+    if n == 0 { return int_to_ptr(0) }
+    return expr_type(k, n)
+}
+
+fn fail_argument(k: *mut Context, args: i64, index: i64, expected: *mut Type, found: *mut Type) -> void {
+    let mut n: i64 = argument_node(k, args, index)
+    if n != 0 { k.error_pos = pos_node(k, n) }
+    k.type_expected = expected
+    k.type_found = found
+}
+
+fn check_arg_raw(k: *mut Context, args: i64, index: i64) -> bool {
+    let mut t: *mut Type = argument_type(k, args, index)
+    if k.error != 0 { return false }
+    if t == int_to_ptr(0) {
+        fail_argument(k, args, index, int_to_ptr(0), int_to_ptr(0))
+        return false
+    }
+    if t.tag == 5 or t.tag == 3 { return true }
+    if is_integer_type(t) { return true }
+    fail_argument(k, args, index, int_to_ptr(0), t)
+    return false
+}
+
+fn check_arg_integer(k: *mut Context, args: i64, index: i64) -> bool {
+    let mut t: *mut Type = argument_type(k, args, index)
+    if k.error != 0 { return false }
+    if t == int_to_ptr(0) {
+        fail_argument(k, args, index, type_i64(k), int_to_ptr(0))
+        return false
+    }
+    if is_integer_type(t) { return true }
+    fail_argument(k, args, index, type_i64(k), t)
+    return false
+}
+
+fn check_arg_u8_ptr(k: *mut Context, args: i64, index: i64) -> bool {
+    let mut t: *mut Type = argument_type(k, args, index)
+    if k.error != 0 { return false }
+    if t == int_to_ptr(0) {
+        fail_argument(k, args, index, type_pointer_const(k, type_u8(k)), int_to_ptr(0))
+        return false
+    }
+    if t.tag == 5 and (t.element.tag == 2 or t.element.tag == 8) { return true }
+    fail_argument(k, args, index, type_pointer_const(k, type_u8(k)), t)
+    return false
+}
+
+// Check builtin arity and argument types. Called from expr_type
+// and compile_expression so statement expressions are still validated.
+fn validate_builtin(k: *mut Context, h: i64, args: i64) -> void {
+    let mut cnt: i64 = count_args(k, args)
+    if h == 1394536479 {
+        if cnt != 1 { k.error = 81
+ return }
+        if !check_arg_raw(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        return
+    }
+    if h == 2576608217 {
+        if cnt != 1 { k.error = 82
+ return }
+        if !check_arg_raw(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        return
+    }
+    if h == 1283228775 {
+        if cnt != 0 { k.error = 83 }
+        return
+    }
+    if h == 409151194 {
+        if cnt != 1 { k.error = 84
+ return }
+        if !check_arg_integer(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        return
+    }
+    if h == 4057121178 {
+        if cnt != 7 { k.error = 85
+ return }
+        let mut i: i64 = 0
+        while i < 7 {
+            if !check_arg_raw(k, args, i) {
+                if k.error == 0 { k.error = 96 }
+                return
+            }
+            i = i + 1
+        }
+        return
+    }
+    if h == 3470762949 or h == 3190202204 {
+        if cnt != 3 { k.error = 88
+ return }
+        if !check_arg_integer(k, args, 0) or !check_arg_u8_ptr(k, args, 1) or !check_arg_integer(k, args, 2) {
+            if k.error == 0 { k.error = 96 }
+        }
+        return
+    }
+    if h == 3546203337 {
+        if cnt != 3 { k.error = 88
+ return }
+        if !check_arg_u8_ptr(k, args, 0) or !check_arg_integer(k, args, 1) or !check_arg_integer(k, args, 2) {
+            if k.error == 0 { k.error = 96 }
+        }
+        return
+    }
+    if h == 667630371 or h == 3454868101 or h == 776417966 {
+        if cnt != 1 { k.error = 88
+ return }
+        if !check_arg_integer(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        return
+    }
+    if h == 372738696 {
+        if cnt != 1 { k.error = 88
+ return }
+        let mut t: *mut Type = argument_type(k, args, 0)
+        if k.error != 0 { return }
+        if t == int_to_ptr(0) { k.error = 96
+ return }
+        if t.tag != 5 and !is_castable_scalar(t) {
+            fail_argument(k, args, 0, type_pointer_const(k, type_u8(k)), t)
+            k.error = 96
+        }
+        return
+    }
+    if h == 2757553252 {
+        if cnt != 3 { k.error = 88
+ return }
+        if !check_arg_u8_ptr(k, args, 0) or !check_arg_u8_ptr(k, args, 1) or !check_arg_integer(k, args, 2) {
+            if k.error == 0 { k.error = 96 }
+        }
+        return
+    }
+    if h == 3414215686 {
+        if cnt != 3 { k.error = 88
+ return }
+        if !check_arg_u8_ptr(k, args, 0) or !check_arg_integer(k, args, 1) or !check_arg_integer(k, args, 2) {
+            if k.error == 0 { k.error = 96 }
+        }
+        return
+    }
+    if h == 1488600471 {
+        if cnt != 1 { k.error = 88
+ return }
+        if !check_arg_u8_ptr(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        return
+    }
+    if h == 1149816987 {
+        if cnt != 2 { k.error = 88
+ return }
+        if !check_arg_u8_ptr(k, args, 0) or !check_arg_u8_ptr(k, args, 1) {
+            if k.error == 0 { k.error = 96 }
+        }
+        return
+    }
+    if h == 1091130880 or h == 3519537309 {
+        if cnt != 3 { k.error = 88
+ return }
+        if !check_arg_integer(k, args, 0) or !check_arg_u8_ptr(k, args, 1) or !check_arg_integer(k, args, 2) {
+            if k.error == 0 { k.error = 96 }
+        }
+        return
+    }
+}
+
+fn is_zero_expr(k: *mut Context, n: i64) -> bool {
+    let mut kind: i64 = (k.node + n).kind
+    if kind == 30 { return (k.node + n).a == 0 }
+    if kind == 33 and (k.node + n).a == 21 {
+        return is_zero_expr(k, (k.node + n).b)
+    }
+    if kind == 46 {
+        return is_zero_expr(k, (k.node + n).a)
+    }
+    return false
+}
+
+fn expr_type(k: *mut Context, n: i64) -> *mut Type {
+    let mut kind: i64 = (k.node + n).kind
+    if kind == 30 { return type_i64(k) }
+    if kind == 43 { return type_pointer_const(k, type_u8(k)) }
+    if kind == 41 { return type_bool(k) }
+    if kind == 42 { return type_void(k) }
+    if kind == 46 {
+        let mut src: *mut Type = expr_type(k, (k.node + n).a)
+        if k.error != 0 { return type_void(k) }
+        let mut dst: *mut Type = int_to_ptr((k.node + n).b)
+        let mut kc: i64 = cast_error_code(k, src, dst)
+        if kc != 0 {
+            k.error = kc
+            k.error_pos = pos_node(k, n)
+            k.type_expected = dst
+            k.type_found = src
+            return type_void(k)
+        }
+        return dst
+    }
+    if kind == 31 {
+        let mut name: i64 = (k.token + (k.node + n).a).begin
+        let mut length: i64 = (k.token + (k.node + n).a).end - (k.token + (k.node + n).a).begin
+        let mut i: i64 = find_symbol(k, name, length)
+        if i >= 0 { return (k.symbol + i).type }
+        let mut ci: i64 = find_constant(k, name, length)
+        if ci >= 0 { return (k.constant_list + ci).type }
+        k.error = 60
+        return type_void(k)
+    }
+    if kind == 34 {
+        let mut name: i64 = (k.node + n).a
+        let mut length: i64 = (k.node + n).b
+        let mut args: i64 = (k.node + n).c
+        let mut h: i64 = hash_range(k, name, name + length)
+        let mut cnt: i64 = count_args(k, args)
+        validate_builtin(k, h, args)
+        if k.error != 0 { return type_void(k) }
+        if h == 1394536479 {
+            if cnt != 1 { k.error = 81
+ return type_void(k) }
+            return type_pointer(k, type_void(k))
+        }
+        if h == 409151194 {
+            if cnt != 1 { k.error = 84
+ return type_void(k) }
+            return type_pointer(k, type_u8(k))
+        }
+        if h == 2576608217 {
+            if cnt != 1 { k.error = 82
+ return type_void(k) }
+            return type_i64(k)
+        }
+        if h == 1283228775 {
+            if cnt != 0 { k.error = 83
+ return type_void(k) }
+            return type_i64(k)
+        }
+        if h == 4057121178 {
+            if cnt != 7 { k.error = 85
+ return type_void(k) }
+            return type_i64(k)
+        }
+        if h == 3470762949 or h == 3190202204 or h == 3546203337 {
+            if cnt != 3 { k.error = 88
+ return type_void(k) }
+            return type_i64(k)
+        }
+        if h == 667630371 or h == 3454868101 or h == 776417966 or h == 372738696 {
+            if cnt != 1 { k.error = 88
+ return type_void(k) }
+            if h == 3454868101 or h == 372738696 { return type_void(k) }
+            if h == 776417966 { return type_pointer(k, type_u8(k)) }
+            return type_i64(k)
+        }
+        if h == 2757553252 or h == 3414215686 {
+            if cnt != 3 { k.error = 88
+ return type_void(k) }
+            return type_void(k)
+        }
+        if h == 1488600471 {
+            if cnt != 1 { k.error = 88
+ return type_void(k) }
+            return type_i64(k)
+        }
+        if h == 1149816987 {
+            if cnt != 2 { k.error = 88
+ return type_void(k) }
+            return type_bool(k)
+        }
+        if h == 1091130880 or h == 3519537309 {
+            if cnt != 3 { k.error = 88
+ return type_void(k) }
+            return type_i64(k)
+        }
+        let mut f: i64 = find_function(k, name, length)
+        if f >= 0 {
+            let mut cal: *mut Function = k.function_list + f
+            if cal.is_unsafe != 0 and k.unsafe_depth == 0 {
+                k.error = 99
+                k.error_pos = pos_node(k, n)
+                return type_void(k)
+            }
+            if cnt != cal.param_count {
+                k.error = 110
+                k.error_pos = pos_node(k, n)
+                return type_void(k)
+            }
+            let mut i: i64 = 0
+            let mut q: i64 = args
+            while q != 0 {
+                if !check_value(k, (k.node + q).a, (cal.param + i).type) {
+                    if k.error == 0 { k.error = 96 }
+                    return type_void(k)
+                }
+                i = i + 1
+                q = (k.node + q).b
+            }
+            return cal.result
+        }
+        k.error = 76
+        k.error_pos = pos_node(k, n)
+        return type_void(k)
+    }
+    if kind == 33 {
+        let mut op: i64 = (k.node + n).a
+        if op == 33 {
+            let mut inner: *mut Type = expr_type(k, (k.node + n).b)
+            if k.error != 0 { return type_void(k) }
+            if (k.node + n).d != 0 { return type_pointer(k, inner) }
+            return type_pointer_const(k, inner)
+        }
+        if op == 22 {
+            let mut inner: *mut Type = expr_type(k, (k.node + n).b)
+            if k.error != 0 { return type_void(k) }
+            if inner.tag != 5 or inner.element.tag == 8 {
+                k.error = 74
+                k.error_pos = pos_node(k, n)
+                k.type_expected = type_pointer(k, type_void(k))
+                k.type_found = inner
+                return type_void(k)
+            }
+            return inner.element
+        }
+        let mut inner: *mut Type = expr_type(k, (k.node + n).b)
+        if k.error != 0 { return type_void(k) }
+        if op == 41 or op == 66 {
+            if inner.tag != 3 {
+                k.error = 113
+                k.error_pos = pos_node(k, n)
+                k.type_expected = type_bool(k)
+                k.type_found = inner
+                return type_void(k)
+            }
+            return type_bool(k)
+        }
+        if op == 21 or op == 36 {
+            if !is_integer_type(inner) {
+                k.error = 113
+                k.error_pos = pos_node(k, n)
+                k.type_expected = type_i64(k)
+                k.type_found = inner
+                return type_void(k)
+            }
+            if inner.tag == 1 { return inner }
+            return type_i64(k)
+        }
+        k.error = 75
+        k.error_pos = pos_node(k, n)
+        return type_void(k)
+    }
+    if kind == 32 {
+        let mut op: i64 = (k.node + n).a
+        let mut left: *mut Type = expr_type(k, (k.node + n).b)
+        if k.error != 0 { return type_void(k) }
+        let mut right: *mut Type = expr_type(k, (k.node + n).c)
+        if k.error != 0 { return type_void(k) }
+        if op == 39 or op == 40 or op == 64 or op == 65 {
+            if left.tag != 3 or right.tag != 3 {
+                k.type_expected = type_bool(k)
+                k.type_found = left
+                if right.tag != 3 { k.type_found = right }
+                k.error_pos = pos_node(k, n)
+                k.error = 113
+                return type_void(k)
+            }
+            return type_bool(k)
+        }
+        if op == 27 or op == 28 or op == 29 or op == 30 or op == 31 or op == 32 {
+            if is_integer_type(left) and is_integer_type(right) { return type_bool(k) }
+            if left.tag == 5 and right.tag == 5 {
+                if types_equal(left, right) or left.element.tag == 8 or right.element.tag == 8 { return type_bool(k) }
+            }
+            if left.tag == 3 and right.tag == 3 { return type_bool(k) }
+            k.type_expected = left
+            k.type_found = right
+            k.error_pos = pos_node(k, n)
+            k.error = 113
+            return type_void(k)
+        }
+        if op == 20 {
+            if left.tag == 5 and left.element.tag != 8 and is_integer_type(right) { return left }
+            if right.tag == 5 and right.element.tag != 8 and is_integer_type(left) { return right }
+            if is_integer_type(left) and is_integer_type(right) {
+                if left.tag == 1 or right.tag == 1 or left.tag == 9 or right.tag == 9 { return type_i64(k) }
+                return left
+            }
+            k.type_expected = left
+            k.type_found = right
+            k.error_pos = pos_node(k, n)
+            k.error = 113
+            return type_void(k)
+        }
+        if op == 21 {
+            if left.tag == 5 and right.tag == 5 {
+                if left.element.tag == 8 or !types_equal(left, right) {
+                    k.type_expected = left
+                    k.type_found = right
+                    k.error_pos = pos_node(k, n)
+                    k.error = 113
+                    return type_void(k)
+                }
+                return type_i64(k)
+            }
+            if left.tag == 5 and left.element.tag != 8 and is_integer_type(right) { return left }
+            if is_integer_type(left) and is_integer_type(right) {
+                if left.tag == 1 or right.tag == 1 or left.tag == 9 or right.tag == 9 { return type_i64(k) }
+                return left
+            }
+            k.type_expected = left
+            k.type_found = right
+            k.error_pos = pos_node(k, n)
+            k.error = 113
+            return type_void(k)
+        }
+        if !is_integer_type(left) or !is_integer_type(right) {
+            k.type_expected = left
+            k.type_found = right
+            k.error_pos = pos_node(k, n)
+            k.error = 113
+            return type_void(k)
+        }
+        if op == 23 or op == 24 {
+            let mut q: i64 = (k.node + n).c
+            if is_zero_expr(k, q) {
+                k.error_pos = pos_node(k, q)
+                k.error = 122
+                return type_void(k)
+            }
+        }
+        if left.tag == 1 or right.tag == 1 or left.tag == 9 or right.tag == 9 { return type_i64(k) }
+        return left
+    }
+    if kind == 36 {
+        let mut ve: *mut Field = variant_expression(k, n)
+        if ve != int_to_ptr(0) {
+            let mut et: *mut Type = enum_from_expression(k, n)
+            return et
+        }
+        let mut object: *mut Type = expr_type(k, (k.node + n).a)
+        if k.error != 0 { return type_void(k) }
+        let mut t: *mut Type = object
+        if object.tag == 5 { t = object.element }
+        if t.tag == 9 { k.error = 115
+ return type_void(k) }
+        let mut i: i64 = 0
+        while i < t.field_count {
+            let mut b: *mut Field = t.field + i
+            if ranges_equal(k, b.name, b.name + b.name_length, (k.node + n).b, (k.node + n).b + (k.node + n).c) {
+                return b.type
+            }
+            i = i + 1
+        }
+        k.error = 61
+        return type_i64(k)
+    }
+    if kind == 35 {
+        let mut object: *mut Type = expr_type(k, (k.node + n).a)
+        if k.error != 0 { return type_void(k) }
+        let mut index: *mut Type = expr_type(k, (k.node + n).b)
+        if k.error != 0 { return type_void(k) }
+        if !is_integer_type(index) {
+            k.error = 72
+            k.error_pos = pos_node(k, (k.node + n).b)
+            k.type_expected = type_i64(k)
+            k.type_found = index
+            return type_void(k)
+        }
+        if object.tag == 6 { return object.element }
+        if object.tag == 5 {
+            if object.element.tag == 8 {
+                k.error = 74
+                k.error_pos = pos_node(k, n)
+                k.type_found = object
+                return type_void(k)
+            }
+            return object.element
+        }
+        k.error = 62
+        k.error_pos = pos_node(k, n)
+        k.type_expected = type_array(k, type_void(k), 0)
+        k.type_found = object
+        return type_i64(k)
+    }
+    if kind == 40 {
+        let mut q: i64 = (k.node + n).a
+        if q == 0 {
+            k.error = 62
+            return type_array(k, type_i64(k), 0)
+        }
+        let mut pt: *mut Type = expr_type(k, (k.node + q).a)
+        if k.error != 0 { return type_void(k) }
+        let mut cnt: i64 = 1
+        q = (k.node + q).b
+        while q != 0 {
+            let mut et: *mut Type = expr_type(k, (k.node + q).a)
+            if k.error != 0 { return type_void(k) }
+            if !types_match(pt, et) and !types_match(et, pt) {
+                k.error = 113
+                return type_void(k)
+            }
+            cnt = cnt + 1
+            q = (k.node + q).b
+        }
+        return type_array(k, pt, cnt)
+    }
+    if kind == 44 {
+        let mut t: *mut Type = find_struct(k, (k.node + n).a, (k.node + n).a + (k.node + n).b)
+        if t == int_to_ptr(0) {
+            k.error = 61
+            return type_i64(k)
+        }
+        return t
+    }
+    return type_i64(k)
+}
+
+fn check_value(k: *mut Context, n: i64, target_type: *mut Type) -> bool {
+    if (k.node + n).kind == 40 and target_type.tag == 6 {
+        let mut cnt: i64 = 0
+        let mut q: i64 = (k.node + n).a
+        while q != 0 {
+            if !check_value(k, (k.node + q).a, target_type.element) { return false }
+            cnt = cnt + 1
+            q = (k.node + q).b
+        }
+        if cnt != target_type.length {
+            k.error_pos = pos_node(k, n)
+            k.type_expected = target_type
+            k.type_found = type_array(k, target_type.element, cnt)
+            return false
+        }
+        return true
+    }
+    let mut st: *mut Type = expr_type(k, n)
+    if k.error != 0 { return false }
+    let mut ok: bool = types_match(target_type, st)
+    if (k.node + n).kind == 30 {
+        let mut value: i64 = (k.node + n).a
+        if target_type.tag == 2 {
+            ok = value >= 0 and value <= 255
+        } else if target_type.tag == 9 {
+            ok = enum_has_value(target_type, value)
+        }
+    }
+    if !ok {
+        k.error_pos = pos_node(k, n)
+        k.type_expected = target_type
+        k.type_found = st
+        return false
+    }
+    return true
+}
+
+fn check_condition(k: *mut Context, n: i64) -> bool {
+    let mut kt: *mut Type = expr_type(k, n)
+    if k.error != 0 { return false }
+    if !types_match(type_bool(k), kt) {
+        k.error = 98
+        k.error_pos = pos_node(k, n)
+        k.type_expected = type_bool(k)
+        k.type_found = kt
+        return false
+    }
+    return true
+}

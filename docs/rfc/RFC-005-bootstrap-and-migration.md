@@ -1,186 +1,79 @@
-# RFC-005 — Bootstrap & Migration
+# RFC-005 — Bootstrap and Migration
 
-| Bidang | Isi |
+| Field | Value |
 |---|---|
 | RFC | 005 |
-| Judul | Bootstrap & Migration |
-| Status | **Sebagian diimplementasikan: migrasi 0.8.0 dan rotasi seed selesai; detail proposal tetap draft** |
-| Penulis | Tim desain Svara (draf AI-assisted untuk review) |
-| Tanggal draf | 2026-12-16 |
-| Bergantung pada | RFC-001, RFC-002, RFC-003, RFC-004 |
-| Mempengaruhi | Implementasi compiler, seed rotation, CI, docs, tests, tooling |
+| Title | Bootstrap and Migration |
+| Status | **Historical proposal / partly executed through 0.8.0–0.11.0 seed rotations** |
+| Draft date | 2026-12-16 |
+| Depends on | RFC-001, RFC-004 |
+| Affects | RFC-006, RFC-009, RFC-010 |
 
-> **Catatan implementasi 0.10.0:** jalur migrasi sintaks dan rotasi seed sudah dieksekusi untuk irisan 0.8.0, 0.9.0, dan 0.10.0, termasuk bootstrap sumber kompilator modular lewat driver multi-berkas (lihat [bootstrap.md](../../native/bootstrap.md) §7); sisa rencana bootstrap tetap proposal dan aturan determinisme/fixpoint tetap berlaku.
+> **Implementation note (0.11.0):** The internationalization migration is complete in source/tools/tests/docs, and the seed was rotated to the final 0.11.0 compiler. Current seed/gen2/gen3 hash: `5bbfa89a94f033b59d60c98d27cef5f4b7d35df801c0362af69cc0ece79e275a`. The bootstrap chain and test corpus are the regression gate. See [../bootstrap.md](../bootstrap.md) and [../../docs/native/bootstrap.md](../native/bootstrap.md).
 
-## 1. Ringkasan
+## 1. Summary
 
-RFC ini mendefinisikan jalur bootstrap untuk perubahan breaking Svara 0.8 dengan invarian:
+RFC-005 proposes how to migrate syntax/semantics without breaking self-hosting or determinism, and defines seed rotation and verification gates.
 
-- self-hosting tetap terjaga;
-- `sha256(gen2)==sha256(gen3)` tetap menjadi gate;
-- seed diverifikasi;
-- build utama tetap tanpa toolchain bahasa luar.
+## 2. Problem
 
-Karena seed lama tidak memahami sintaks baru, migrasi butuh **artefak transisi mekanis**.
+A seed compiler only understands the old syntax. New source cannot be compiled by the old seed directly. Options must preserve self-hosting, determinism, and auditability.
 
-## 2. Masalah
+## 3. Transition options
 
-Keadaan saat ini:
-- `seed/svarac` (lama) hanya mengerti sintaks Core lama (`fungsi/variabel/kembali/...`).
-- Compiler baru akan ditulis dalam sintaks baru (`fn/var/return/...`) dan semantik baru.
-- Semua source Svara di repo (compiler, alat, tes) juga harus bermigrasi.
+- **Option A — mechanical source-to-source translator** (recommended default): deterministic mapping of old syntax to new syntax, verified by tests; use it to port compiler source, re-bootstrap, then remove the translator.
+- **Option B — dual-frontend compiler bridge** temporarily accepts both syntaxes; more code complexity and risk of divergence.
+- **Option C — manual re-bootstrap with a new seed**; rejected because it loses reproducible bootstrap evidence.
 
-Tanpa strategi transisi, self-hosting putus.
+## 4. Recommendation
 
-## 3. Opsi transisi
+Prefer Option A mechanical translator for syntax changes; use a bootstrap bridge/procedure only as a secondary choice. Every step must produce fixpoint evidence.
 
-### Opsi A — Source-to-source translator mekanis (rekomendasi default)
+## 5. Target bootstrap procedure (proposal)
 
-Alur:
-1. Tulis **translator** dalam sintaks lama (bisa dikompilasi `seed/svarac`).
-2. `seed/svarac` mengompilasi translator -> `translator-bin`.
-3. `translator-bin` mengubah source baru (sintaks baru) menjadi source lama-semantik-setara (atau IR/source yang bisa diterima bridge) **atau** langsung menghasilkan compiler bridge. (perlu dipilih bentuknya)
-4. Jalur lebih praktis:
+- **Phase 0 — Preparation**: freeze design, record seed baseline/hashes, add characterization tests.
+- **Phase 1 — Translator**: implement deterministic source translator for old syntax; test mappings.
+- **Phase 2 — Port source**: translate compiler source to new syntax.
+- **Phase 3 — Cross bootstrap**: old seed builds translated compiler (stage A/bridge), which then builds final source; verify determinism.
+- **Phase 4 — Seed rotation**: explicit controlled seed replacement using verified gen2; update recorded hash in bootstrap tool; record evidence.
+- **Phase 5 — Cleanup**: remove translator/legacy aliases; keep corpus green; update docs.
 
-**A1 (translator source->source):**
-- `seed` build `translator-old` (ditulis sintaks lama).
-- `translator-old` menerjemahkan `compiler_new.svr` (sintaks baru) -> `compiler_new_as_old.svr` (sintaks lama sementara).
-- `seed` compile `compiler_new_as_old.svr` -> `gen1`.
-- `gen1` compile `compiler_new.svr` (sintaks baru) -> `gen2`.
-- `gen2` compile `compiler_new.svr` -> `gen3`.
-- verifikasi `sha256(gen2)==sha256(gen3)`.
-- rotasi seed ke `gen2` (terkontrol).
+## 6. Verification gates
 
-Kelebihan: seed lama tetap dipakai; translator sederhana bisa diverifikasi.
-Kekurangan: butuh subset sintaks baru yang bisa dipetakan mekanis ke sintaks lama.
+- `sha256(gen2) == sha256(gen3)` for the compiler.
+- Bootstrap tool determinism across gen2/gen3.
+- Test corpus passes on gen2 and gen3.
+- Examples/format checks pass.
+- Forbidden-file checks pass (no extra languages/toolchains).
+- Seed hash check and commit-level evidence.
 
-### Opsi B — Compiler bridge dual-frontend sementara
+## 7. Migration artifacts (proposal)
 
-Compiler bridge (ditulis sintaks lama) menerima sintaks lama+baru.
-Kelebihan: tidak butuh source terjemahan terpisah.
-Kekurangan: kompleksitas parser meningkat; risiko bug mode ganda; lebih sulit dibuktikan.
+- Bootstrap tool, compiler modules/main, tests, examples, docs, installer/wrapper references, CI workflows.
+- All references to old file names/keywords updated or removed.
 
-### Opsi C — Re-bootstrap lewat seed baru manual (ditolak)
+## 8. Risks
 
-Membuat seed baru di luar proses terverifikasi. Ditolak: merusak rantai kepercayaan.
+- Silent semantic mismatches during translation.
+- Stale aliases surviving in docs/tools/tests.
+- Bootstrap deadlock if seed cannot parse new sources.
+- Determinism regression from codegen changes.
 
-## 4. Rekomendasi
+Mitigations: translator tests, stage-A bootstrap, fixpoint checks, corpus, explicit seed rotation with recorded hashes.
 
-Pilih **Opsi A1** sebagai default, dengan syarat:
-- subset sintaks baru 0.8 dipilih agar bisa dipetakan mekanis dari/ke bentuk yang dipahami seed lama selama fase transisi;
-- translator kecil, deterministik, diuji;
-- translator juga punya jalur verifikasi.
+## 9. Mechanical source migration strategy
 
-Jika A1 tidak mungkin untuk fitur tertentu, evaluasi B secara terbatas dan eksplisit.
+Map identifiers/keywords/token forms deterministically; preserve formatting/comments where practical; validate with seed compilation and tests; commit translator outputs reviewed.
 
-**OQ-MIG1:** Bentuk translator: source-to-source atau source-to-AST-binary?
-**OQ-MIG2:** Apakah translator hanya dipakai sekali untuk rotasi seed, atau disimpan sebagai alat arsip?
+## 10. Acceptance criteria (historical)
 
-## 5. Prosedur bootstrap target (proposal)
+- Old syntax/tools/tests/docs fully migrated or removed.
+- Seed rotation done with evidence and updated hash.
+- No external language/toolchain dependency in main build.
+- Corpus and bootstrap deterministic.
 
-### Fase 0 — Persiapan (desain)
-- RFC-001..004 disetujui.
-- Peta migrasi sintaks lengkap.
-- Test migration plan disiapkan.
+## 11. Open questions (historical)
 
-### Fase 1 — Implementasi translator (sintaks lama)
-- `tools/translator.svr` (nama ilustratif) ditulis dengan sintaks lama.
-- Dibangun dengan `seed/svarac`.
-- Diuji pada fixture kecil (golden tests).
-
-### Fase 2 — Port compiler ke sintaks baru (source)
-- `compiler_native/` (`utama.svr` + `modul/*.svr`, modular sejak 0.10.0) ditulis ulang ke sintaks baru (di branch kerja desain/implementasi).
-- `alat/jalankan.svr` ikut ditulis ulang.
-- Tests native ikut dimigrasikan.
-
-### Fase 3 — Bootstrap silang
-```text
-seed/svarac + translator-old -> translator-bin
-translator-bin compiler_new.svr -> compiler_bridge_input.svr  (jika perlu)
-seed/svarac compile compiler_bridge_input.svr -o gen1
-gen1 compile compiler_new.svr -o gen2
-gen2 compile compiler_new.svr -o gen3
-sha256(gen2) == sha256(gen3)
-```
-
-### Fase 4 — Rotasi seed
-- Verifikasi gen2/gen3 fixpoint.
-- Verifikasi corpus penuh pada gen2/gen3.
-- Ganti `seed/svarac` dengan gen2 terverifikasi.
-- Perbarui hash seed tercatat di alat.
-- Commit terkontrol: “rotate seed for 0.8 syntax bootstrap”.
-
-### Fase 5 — Pembersihan
-- Hapus jalur transisi sementara jika tidak diperlukan.
-- Simpan translator sebagai arsip bila berguna untuk audit.
-
-## 6. Gate verifikasi
-
-| Gate | Wajib |
-|---|---:|
-| Translator dibangun dari seed lama | Ya |
-| Translator deterministik | Ya |
-| gen2 == gen3 | Ya |
-| Corpus lama yang dimigrasi lulus | Ya |
-| Corpus negatif lulus | Ya |
-| Hash seed baru tercatat | Ya |
-| CI hijau (tanpa toolchain luar) | Ya |
-| Docs/migration guide diperbarui | Ya |
-
-## 7. Rencana migrasi artefak
-
-| Artefak | Aksi |
-|---|---|
-| `compiler_native/` (`utama.svr` + `modul/*.svr`) | Migrasi sintaks/semantik ke 0.8; modular sejak 0.10.0 |
-| `alat/jalankan.svr` | Migrasi; tetap verifikasi seed hash + fixpoint |
-| `tests/native/*.svr` | Migrasi sintaks; pertahankan maksud test; tambah test baru |
-| `examples/*` | Pisahkan arsip lama; buat contoh 0.8 baru |
-| `docs/*` | Update spec; tandai arsip lama |
-| `README.md` | Jadikan Svara 0.8/Core baru sebagai HEAD; arsip 0.6.0/0.7.0 lama jelas |
-| `CHANGELOG.md` | Catat breaking change + migration |
-| `seed/svarac` | Rotasi hanya setelah gate |
-
-## 8. Risiko
-
-| Risiko | Mitigasi |
-|---|---|
-| Translator bug menyisipkan semantik salah | Golden tests; diff output; bootstrap fixpoint |
-| Mapping sintaks tidak 1:1 | Batasi subset 0.8 fase transisi; ubah desain sintaks |
-| Seed rotasi prematur | Gate fixpoint + corpus + review hash |
-| Migrasi test mengubah makna | Simpan peta old->new per test |
-| Compiler jadi terlalu besar | Cut-list 0.8, no generics/ownership |
-
-## 9. Strategi migrasi source (mekanis)
-
-Pemetaan minimal (RFC-004):
-
-- `fungsi` -> `fn`
-- `variabel` -> `var`
-- `tetap` -> `let`/`const` (sesuai keputusan)
-- `kembali` -> `return`
-- `jika/selainnya` -> `if/else`
-- `selama` -> `while`
-- `untuk` -> `for`/`while`
-- `benar/salah/kosong` -> `true/false/null`
-- tipe `i64/u8/bool` tetap; `*u8` perlu review manual/aturan kontekstual
-- tambah `;` sesuai grammar
-
-Translator harus melaporkan konstruksi yang tidak bisa dipetakan aman.
-
-## 10. Kriteria penerimaan RFC-005
-
-- Ada opsi transisi terpilih (A1/B) dengan justifikasi.
-- Ada jalur end-to-end seed->translator->gen1->gen2->gen3.
-- Ada prosedur rotasi seed.
-- Ada rencana migrasi semua artefak.
-- Ada gate determinisme/fixpoint.
-
-## 11. Open Questions
-
-- OQ-MIG1 Bentuk translator (source-to-source vs lainnya).
-- OQ-MIG2 Translator disimpan permanen atau sementara.
-- OQ-MIG3 Apakah compiler bridge dual-parse dipakai sebagai fallback.
-- OQ-MIG4 Bagaimana memetakan string `*u8` lama ke `str/[]u8/*const u8` baru secara mekanis.
-- OQ-MIG5 Urutan migrasi: compiler dulu atau tests+alat dulu.
-
-*Dokumen ini adalah proposal desain; status implementasi 0.10.0 dicatat di [svara-core.md](../../native/svara-core.md).*
+- Translator implementation language (host script vs Svara tool) vs no external-language rule; ultimately legacy tooling was removed from HEAD and seed/tools are self-hosted.
+- Handling semantic changes beyond syntax mapping (const, unsafe, types) across stages.
+- How long to keep old aliases (resolved: removed in 0.11.0).

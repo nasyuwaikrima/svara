@@ -1,0 +1,1455 @@
+// Parser module: types, declarations, statements, and expressions.
+
+fn peek(k: *mut Context) -> i64 {
+    if k.pos >= k.token_count { return 0 }
+    return (k.token + k.pos).kind
+}
+
+fn advance(k: *mut Context) -> i64 {
+    let mut kind: i64 = peek(k)
+    k.pos = k.pos + 1
+    return kind
+}
+
+fn accept(k: *mut Context, kind: i64) -> bool {
+    if peek(k) == kind {
+        k.pos = k.pos + 1
+        return true
+    }
+    return false
+}
+
+fn skip_line(k: *mut Context) -> void {
+    while peek(k) == 3 { k.pos = k.pos + 1 }
+}
+
+fn statement_end(k: *mut Context) -> void {
+    skip_line(k)
+    if peek(k) == 4 { k.pos = k.pos + 1 }
+    skip_line(k)
+}
+
+fn node_new(k: *mut Context, kind: i64) -> i64 {
+    let mut i: i64 = k.node_count
+    k.node_count = k.node_count + 1
+    (k.node + i).kind = kind
+    (k.node + i).a = 0
+    (k.node + i).b = 0
+    (k.node + i).c = 0
+    (k.node + i).d = 0
+    (k.node + i).e = 0
+    if k.pos > 0 { (k.node + i).e = (k.token + k.pos - 1).begin }
+    (k.node + i).f = 0
+    return i
+}
+
+fn pos_node(k: *mut Context, n: i64) -> i64 {
+    let mut p: i64 = (k.node + n).f
+    if p <= 0 { p = (k.node + n).e }
+    return p
+}
+
+fn number_value(k: *mut Context, token: i64) -> i64 {
+    let mut i: i64 = (k.token + token).begin
+    let mut end: i64 = (k.token + token).end
+    let mut value: i64 = 0
+    if end - i >= 2 and load8(k.source + i) == 48 {
+        let mut pfx: i64 = load8(k.source + i + 1)
+        if pfx == 120 or pfx == 88 {
+            i = i + 2
+            while i < end {
+                let mut d: i64 = load8(k.source + i)
+                if d != 95 {
+                    let mut v: i64 = hex_digit_value(d)
+                    if v < 0 { k.error = 54
+ return 0 }
+                    value = value * 16 + v
+                }
+                i = i + 1
+            }
+            return value
+        }
+        if pfx == 98 or pfx == 66 {
+            i = i + 2
+            while i < end {
+                let mut d2: i64 = load8(k.source + i)
+                if d2 != 95 {
+                    if d2 != 48 and d2 != 49 { k.error = 54
+ return 0 }
+                    value = value * 2 + (d2 - 48)
+                }
+                i = i + 1
+            }
+            return value
+        }
+    }
+    while i < end {
+        let mut d3: i64 = load8(k.source + i)
+        if d3 != 95 {
+            value = value * 10 + (d3 - 48)
+        }
+        i = i + 1
+    }
+    return value
+}
+
+// Bump arena for compiler type objects: one mmap per 1 MiB chunk
+// replaces one mmap per type. Older chunks stay mapped.
+fn alloc_arena(k: *mut Context, size: i64) -> *mut u8 {
+    let mut needed: i64 = (size + 7) / 8 * 8
+    if k.arena_pos + needed > k.arena_cap {
+        let mut cap_new: i64 = 1048576
+        if needed > cap_new { cap_new = needed }
+        k.arena = map_memory(cap_new)
+        k.arena_pos = 0
+        k.arena_cap = cap_new
+    }
+    let mut result: *mut u8 = k.arena + k.arena_pos
+    k.arena_pos = k.arena_pos + needed
+    return result
+}
+
+fn make_type(k: *mut Context, tag: i64, size: i64, element: *mut Type, length: i64) -> *mut Type {
+    let mut t: *mut Type = int_to_ptr(alloc_arena(k, 88))
+    t.tag = tag
+    t.size = size
+    t.element = element
+    t.length = length
+    t.name = 0
+    t.name_length = 0
+    t.field = int_to_ptr(0)
+    if tag == 7 or tag == 9 { t.field = int_to_ptr(alloc_arena(k, 8192)) }
+    t.field_count = 0
+    t.size_data = size
+    t.alignment = 8
+    if tag == 2 or tag == 3 { t.alignment = 1 }
+    if tag == 8 { t.alignment = 1 }
+    t.declared = 0
+    return t
+}
+
+// Primitive types are singletons per compilation: never mutated
+// after creation (only struct and array types are filled in afterwards).
+fn type_i64(k: *mut Context) -> *mut Type {
+    if k.cache_i64 == int_to_ptr(0) { k.cache_i64 = make_type(k, 1, 8, int_to_ptr(0), 0) }
+    return k.cache_i64
+}
+fn type_u8(k: *mut Context) -> *mut Type {
+    if k.cache_u8 == int_to_ptr(0) { k.cache_u8 = make_type(k, 2, 1, int_to_ptr(0), 0) }
+    return k.cache_u8
+}
+fn type_bool(k: *mut Context) -> *mut Type {
+    if k.cache_bool == int_to_ptr(0) { k.cache_bool = make_type(k, 3, 1, int_to_ptr(0), 0) }
+    return k.cache_bool
+}
+fn type_void(k: *mut Context) -> *mut Type {
+    if k.cache_void == int_to_ptr(0) { k.cache_void = make_type(k, 8, 0, int_to_ptr(0), 0) }
+    return k.cache_void
+}
+fn type_pointer_const(k: *mut Context, element: *mut Type) -> *mut Type {
+    return make_type(k, 5, 8, element, 1)
+}
+fn type_pointer(k: *mut Context, element: *mut Type) -> *mut Type {
+    let mut i: i64 = 0
+    while i < k.pointer_cache_count {
+        if int_to_ptr(*(k.cache_pointer_elem + i)) == element {
+            return int_to_ptr(*(k.cache_pointer_type + i))
+        }
+        i = i + 1
+    }
+    let mut t: *mut Type = make_type(k, 5, 8, element, 0)
+    if k.pointer_cache_count < 128 {
+        *(k.cache_pointer_elem + k.pointer_cache_count) = ptr_to_int(element)
+        *(k.cache_pointer_type + k.pointer_cache_count) = ptr_to_int(t)
+        k.pointer_cache_count = k.pointer_cache_count + 1
+    }
+    return t
+}
+fn type_array(k: *mut Context, element: *mut Type, length: i64) -> *mut Type {
+    let mut t: *mut Type = make_type(k, 6, 8, element, length)
+    t.size_data = length * size_data(element)
+    t.alignment = element.alignment
+    return t
+}
+
+fn size_value(t: *mut Type) -> i64 {
+    if t.tag == 2 or t.tag == 3 { return 1 }
+    if t.tag == 8 { return 0 }
+    return 8
+}
+
+fn size_data(t: *mut Type) -> i64 {
+    if t.tag == 6 {
+        let mut u: i64 = t.length * size_data(t.element)
+        if u < 8 { return 8 }
+        return u
+    }
+    if t.tag == 7 {
+        if t.size_data < 8 { return 8 }
+        return t.size_data
+    }
+    if t.tag == 9 { return 8 }
+    return size_value(t)
+}
+
+fn find_type_name(k: *mut Context, begin: i64, end: i64) -> *mut Type {
+    let mut i: i64 = 0
+    while i < k.struct_count {
+        let mut t: *mut Type = (k.struct_list + i).type
+        if ranges_equal(k, begin, end, t.name, t.name + t.name_length) {
+            return t
+        }
+        i = i + 1
+    }
+    return int_to_ptr(0)
+}
+
+fn find_struct(k: *mut Context, begin: i64, end: i64) -> *mut Type {
+    let mut t: *mut Type = find_type_name(k, begin, end)
+    if t != int_to_ptr(0) and t.tag == 7 { return t }
+    return int_to_ptr(0)
+}
+
+fn find_enum(k: *mut Context, begin: i64, end: i64) -> *mut Type {
+    let mut t: *mut Type = find_type_name(k, begin, end)
+    if t != int_to_ptr(0) and t.tag == 9 { return t }
+    return int_to_ptr(0)
+}
+
+fn find_constant(k: *mut Context, name: i64, length: i64) -> i64 {
+    let mut i: i64 = 0
+    while i < k.constant_count {
+        let mut c: *mut Constant = k.constant_list + i
+        if ranges_equal(k, name, name + length, c.name, c.name + c.name_length) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn find_variant(k: *mut Context, t: *mut Type, name: i64, length: i64) -> *mut Field {
+    let mut i: i64 = 0
+    while i < t.field_count {
+        let mut b: *mut Field = t.field + i
+        if ranges_equal(k, name, name + length, b.name, b.name + b.name_length) {
+            return b
+        }
+        i = i + 1
+    }
+    return int_to_ptr(0)
+}
+
+fn enum_from_expression(k: *mut Context, n: i64) -> *mut Type {
+    if (k.node + n).kind != 36 { return int_to_ptr(0) }
+    let mut base: i64 = (k.node + n).a
+    if (k.node + base).kind != 31 { return int_to_ptr(0) }
+    let mut tok: i64 = (k.node + base).a
+    return find_enum(k, (k.token + tok).begin, (k.token + tok).end)
+}
+
+fn variant_expression(k: *mut Context, n: i64) -> *mut Field {
+    let mut et: *mut Type = enum_from_expression(k, n)
+    if et == int_to_ptr(0) { return int_to_ptr(0) }
+    return find_variant(k, et, (k.node + n).b, (k.node + n).c)
+}
+
+fn parse_array_length(k: *mut Context) -> i64 {
+    if peek(k) == 2 {
+        let mut v: i64 = number_value(k, k.pos)
+        k.pos = k.pos + 1
+        return v
+    }
+    if peek(k) == 1 {
+        let mut tok: i64 = k.pos
+        let mut ci: i64 = find_constant(k, (k.token + tok).begin, (k.token + tok).end - (k.token + tok).begin)
+        if ci >= 0 {
+            let mut c: *mut Constant = k.constant_list + ci
+            if c.type.tag == 1 or c.type.tag == 2 or c.type.tag == 9 {
+                k.pos = k.pos + 1
+                return c.value
+            }
+        }
+    }
+    k.error = 20
+    return 0
+}
+
+fn type_alignment(k: *mut Context, t: *mut Type, depth: i64) -> i64 {
+    if depth > 32 {
+        k.error = 108
+        return 8
+    }
+    if t.tag == 2 or t.tag == 3 { return 1 }
+    if t.tag == 8 { return 1 }
+    if t.tag == 6 { return type_alignment(k, t.element, depth + 1) }
+    if t.tag == 7 { return t.alignment }
+    return 8
+}
+
+fn ensure_layout(k: *mut Context, t: *mut Type, depth: i64) -> void {
+    if depth > 64 { k.error = 108
+ return }
+    if t.tag == 6 {
+        ensure_layout(k, t.element, depth + 1)
+        return
+    }
+    if t.tag == 7 { struct_layout(k, t, depth + 1) }
+}
+
+fn struct_layout(k: *mut Context, t: *mut Type, depth: i64) -> void {
+    if k.error != 0 { return }
+    if t.declared == 2 { return }
+    if t.declared == 3 { k.error = 108
+ return }
+    if t.declared == 0 { k.error = 109
+ return }
+    t.declared = 3
+    let mut pos: i64 = 0
+    let mut max: i64 = 1
+    let mut i: i64 = 0
+    while i < t.field_count and k.error == 0 {
+        let mut b: *mut Field = t.field + i
+        ensure_layout(k, b.type, depth + 1)
+        if k.error != 0 { return }
+        let mut align: i64 = type_alignment(k, b.type, 0)
+        if k.error != 0 { return }
+        if align > max { max = align }
+        pos = ((pos + align - 1) / align) * align
+        b.offset = pos
+        pos = pos + size_data(b.type)
+        i = i + 1
+    }
+    if k.error != 0 { return }
+    t.alignment = max
+    t.size_data = ((pos + max - 1) / max) * max
+    t.size = t.size_data
+    t.declared = 2
+}
+
+fn compute_struct_layouts(k: *mut Context) -> void {
+    let mut s: i64 = 0
+    while s < k.struct_count and k.error == 0 {
+        let mut t: *mut Type = (k.struct_list + s).type
+        if t.declared == 0 {
+            k.error = 109
+            return
+        }
+        if t.tag == 7 {
+            struct_layout(k, t, 0)
+        } else {
+            t.declared = 2
+        }
+        s = s + 1
+    }
+}
+
+fn parse_type(k: *mut Context) -> *mut Type {
+    if accept(k, 63) { return type_void(k) }
+    if peek(k) == 72 or peek(k) == 73 {
+        k.pos = k.pos + 1
+        return type_i64(k)
+    }
+    if accept(k, 22) {
+        let mut is_const: bool = false
+        if peek(k) == 70 { k.pos = k.pos + 1 }
+        else if peek(k) == 71 {
+            k.pos = k.pos + 1
+            is_const = true
+        }
+        if is_const { return type_pointer_const(k, parse_type(k)) }
+        return type_pointer(k, parse_type(k))
+    }
+    if accept(k, 14) {
+        let mut element: *mut Type = parse_type(k)
+        if !accept(k, 4) { k.error = 20
+ return int_to_ptr(0) }
+        let mut length: i64 = parse_array_length(k)
+        if k.error != 0 { return int_to_ptr(0) }
+        if !accept(k, 15) { k.error = 20
+ return int_to_ptr(0) }
+        return type_array(k, element, length)
+    }
+    if peek(k) != 1 { k.error = 21
+ return int_to_ptr(0) }
+    let mut token: i64 = k.pos
+    k.pos = k.pos + 1
+    let mut h: i64 = hash_range(k, (k.token + token).begin, (k.token + token).end)
+    if h == 3332055654 { return type_i64(k) }
+    if h == 188920568 { return type_u8(k) }
+    if h == 3365180733 { return type_bool(k) }
+    if h == 131690206 { return type_void(k) }
+    let mut t: *mut Type = find_type_name(k, (k.token + token).begin, (k.token + token).end)
+    if t != int_to_ptr(0) { return t }
+    // Forward reference: record the name as a placeholder. When the actual
+    // `struct`/`enum` declaration is parsed, the same type is filled in.
+    t = make_type(k, 7, 8, int_to_ptr(0), 0)
+    t.name = (k.token + token).begin
+    t.name_length = (k.token + token).end - (k.token + token).begin
+    (k.struct_list + k.struct_count).type = t
+    k.struct_count = k.struct_count + 1
+    return t
+}
+
+fn parse_struct(k: *mut Context) -> void {
+    if !accept(k, 51) { k.error = 23
+ return }
+    if peek(k) != 1 { k.error = 24
+ return }
+    let mut begin: i64 = (k.token + k.pos).begin
+    let mut end: i64 = (k.token + k.pos).end
+    k.pos = k.pos + 1
+    if find_function(k, begin, end) >= 0 or find_constant(k, begin, end) >= 0 {
+        k.error = 118
+        return
+    }
+    let mut t: *mut Type = find_type_name(k, begin, end)
+    if t != int_to_ptr(0) {
+        if t.declared != 0 or t.tag == 9 {
+            k.error = 118
+            return
+        }
+    } else {
+        t = make_type(k, 7, 8, int_to_ptr(0), 0)
+        t.name = begin
+        t.name_length = end - begin
+        (k.struct_list + k.struct_count).type = t
+        k.struct_count = k.struct_count + 1
+    }
+    t.tag = 7
+    t.field_count = 0
+    t.declared = 1
+    skip_line(k)
+    if !accept(k, 12) { k.error = 25
+ return }
+    skip_line(k)
+    while peek(k) != 13 and peek(k) != 0 and k.error == 0 {
+        if peek(k) == 5 or peek(k) == 4 {
+            k.pos = k.pos + 1
+            skip_line(k)
+            continue
+        }
+        if peek(k) != 1 { k.error = 26
+ return }
+        if t.field_count >= 256 { k.error = 92
+ return }
+        let mut b: *mut Field = t.field + t.field_count
+        b.name = (k.token + k.pos).begin
+        b.name_length = (k.token + k.pos).end - (k.token + k.pos).begin
+        let mut d: i64 = 0
+        while d < t.field_count {
+            let mut bd: *mut Field = t.field + d
+            if ranges_equal(k, b.name, b.name + b.name_length, bd.name, bd.name + bd.name_length) {
+                k.error = 118
+                return
+            }
+            d = d + 1
+        }
+        k.pos = k.pos + 1
+        if !accept(k, 7) { k.error = 27
+ return }
+        b.type = parse_type(k)
+        if k.error != 0 { return }
+        b.offset = 0
+        t.field_count = t.field_count + 1
+        statement_end(k)
+    }
+    if !accept(k, 13) { k.error = 28
+ return }
+    t.size_data = 0
+    t.size = 0
+}
+
+fn parse_enum(k: *mut Context) -> void {
+    if !accept(k, 74) { k.error = 119
+ return }
+    if peek(k) != 1 { k.error = 24
+ return }
+    let mut begin: i64 = (k.token + k.pos).begin
+    let mut end: i64 = (k.token + k.pos).end
+    if find_function(k, begin, end) >= 0 or find_constant(k, begin, end) >= 0 {
+        k.error = 118
+        return
+    }
+    k.pos = k.pos + 1
+    let mut t: *mut Type = find_type_name(k, begin, end)
+    if t != int_to_ptr(0) {
+        if t.declared != 0 {
+            k.error = 118
+            return
+        }
+        t.tag = 9
+    } else {
+        t = make_type(k, 9, 8, int_to_ptr(0), 0)
+        t.name = begin
+        t.name_length = end - begin
+        (k.struct_list + k.struct_count).type = t
+        k.struct_count = k.struct_count + 1
+    }
+    t.tag = 9
+    t.field_count = 0
+    t.declared = 1
+    t.size = 8
+    t.size_data = 8
+    t.alignment = 8
+    skip_line(k)
+    if !accept(k, 12) { k.error = 120
+ return }
+    skip_line(k)
+    let mut next_char: i64 = 0
+    while peek(k) != 13 and peek(k) != 0 and k.error == 0 {
+        if peek(k) == 5 or peek(k) == 4 {
+            k.pos = k.pos + 1
+            skip_line(k)
+            continue
+        }
+        if peek(k) != 1 { k.error = 105
+ return }
+        if t.field_count >= 256 { k.error = 92
+ return }
+        let mut b: *mut Field = t.field + t.field_count
+        b.name = (k.token + k.pos).begin
+        b.name_length = (k.token + k.pos).end - (k.token + k.pos).begin
+        let mut d: i64 = 0
+        while d < t.field_count {
+            let mut bd: *mut Field = t.field + d
+            if ranges_equal(k, b.name, b.name + b.name_length, bd.name, bd.name + bd.name_length) {
+                k.error = 118
+                return
+            }
+            d = d + 1
+        }
+        k.pos = k.pos + 1
+        let mut value: i64 = next_char
+        if accept(k, 26) {
+            let mut negative: bool = false
+            if accept(k, 21) { negative = true }
+            if peek(k) != 2 { k.error = 106
+ return }
+            value = number_value(k, k.pos)
+            k.pos = k.pos + 1
+            if negative { value = 0 - value }
+        }
+        b.type = t
+        b.offset = value
+        next_char = value + 1
+        t.field_count = t.field_count + 1
+        skip_line(k)
+        if peek(k) == 5 or peek(k) == 4 {
+            k.pos = k.pos + 1
+            skip_line(k)
+        }
+    }
+    if !accept(k, 13) { k.error = 120
+ return }
+}
+
+fn eval_const(k: *mut Context, n: i64) -> i64 {
+    let mut kind: i64 = (k.node + n).kind
+    if kind == 30 { return (k.node + n).a }
+    if kind == 41 { return (k.node + n).a }
+    if kind == 31 {
+        let mut tok: i64 = (k.node + n).a
+        let mut ci: i64 = find_constant(k, (k.token + tok).begin, (k.token + tok).end - (k.token + tok).begin)
+        if ci < 0 { k.error = 101
+ return 0 }
+        return (k.constant_list + ci).value
+    }
+    if kind == 36 {
+        let mut v: *mut Field = variant_expression(k, n)
+        if v == int_to_ptr(0) { k.error = 101
+ return 0 }
+        return v.offset
+    }
+    if kind == 46 {
+        let mut t: *mut Type = int_to_ptr((k.node + n).b)
+        if t.tag != 1 and t.tag != 2 and t.tag != 3 and t.tag != 9 { k.error = 103
+ return 0 }
+        let mut st: *mut Type = expr_type(k, (k.node + n).a)
+        if k.error != 0 { return 0 }
+        if !is_castable_scalar(st) { k.error = 103
+ return 0 }
+        let mut value: i64 = eval_const(k, (k.node + n).a)
+        if k.error != 0 { return 0 }
+        if t.tag == 2 { return value & 255 }
+        if t.tag == 3 {
+            if value != 0 { return 1 }
+            return 0
+        }
+        return value
+    }
+    if kind == 33 {
+        let mut op: i64 = (k.node + n).a
+        if op == 33 { k.error = 101
+ return 0 }
+        let mut v: i64 = eval_const(k, (k.node + n).b)
+        if k.error != 0 { return 0 }
+        if op == 21 { return 0 - v }
+        if op == 36 { return ~v }
+        if op == 41 or op == 66 {
+            if v != 0 { return 0 }
+            return 1
+        }
+        k.error = 101
+        return 0
+    }
+    if kind == 32 {
+        let mut op: i64 = (k.node + n).a
+        if op == 64 or op == 39 {
+            let mut l: i64 = eval_const(k, (k.node + n).b)
+            if k.error != 0 { return 0 }
+            if l == 0 { return 0 }
+            let mut r: i64 = eval_const(k, (k.node + n).c)
+            if k.error != 0 { return 0 }
+            if r != 0 { return 1 }
+            return 0
+        }
+        if op == 65 or op == 40 {
+            let mut l: i64 = eval_const(k, (k.node + n).b)
+            if k.error != 0 { return 0 }
+            if l != 0 { return 1 }
+            let mut r: i64 = eval_const(k, (k.node + n).c)
+            if k.error != 0 { return 0 }
+            if r != 0 { return 1 }
+            return 0
+        }
+        let mut l: i64 = eval_const(k, (k.node + n).b)
+        if k.error != 0 { return 0 }
+        let mut r: i64 = eval_const(k, (k.node + n).c)
+        if k.error != 0 { return 0 }
+        if op == 20 { return l + r }
+        if op == 21 { return l - r }
+        if op == 22 { return l * r }
+        if op == 23 {
+            if r == 0 { k.error = 102
+ return 0 }
+            return l / r
+        }
+        if op == 24 {
+            if r == 0 { k.error = 102
+ return 0 }
+            return l % r
+        }
+        if op == 33 { return l & r }
+        if op == 34 { return l | r }
+        if op == 35 { return l ^ r }
+        if op == 37 { return l << r }
+        if op == 38 { return l >> r }
+        if op == 27 {
+            if l == r { return 1 } else { return 0 }
+        }
+        if op == 28 {
+            if l != r { return 1 } else { return 0 }
+        }
+        if op == 29 {
+            if l < r { return 1 } else { return 0 }
+        }
+        if op == 30 {
+            if l > r { return 1 } else { return 0 }
+        }
+        if op == 31 {
+            if l <= r { return 1 } else { return 0 }
+        }
+        if op == 32 {
+            if l >= r { return 1 } else { return 0 }
+        }
+        k.error = 101
+        return 0
+    }
+    k.error = 101
+    return 0
+}
+
+fn parse_constant_global(k: *mut Context) -> void {
+    if !accept(k, 71) { k.error = 100
+ return }
+    if peek(k) != 1 { k.error = 100
+ return }
+    let mut name: i64 = (k.token + k.pos).begin
+    let mut length: i64 = (k.token + k.pos).end - (k.token + k.pos).begin
+    if find_constant(k, name, length) >= 0 or find_function(k, name, length) >= 0 or find_type_name(k, name, length) != int_to_ptr(0) {
+        k.error = 118
+        return
+    }
+    k.pos = k.pos + 1
+    let mut t: *mut Type = type_i64(k)
+    if accept(k, 7) {
+        t = parse_type(k)
+        if k.error != 0 { return }
+    }
+    if t.tag != 1 and t.tag != 2 and t.tag != 3 and t.tag != 9 {
+        k.error = 107
+        return
+    }
+    if !accept(k, 26) { k.error = 100
+ return }
+    let mut e: i64 = parse_expression(k)
+    if k.error != 0 { return }
+    let mut value: i64 = eval_const(k, e)
+    if k.error != 0 { return }
+    if !check_value(k, e, t) {
+        if k.error == 0 { k.error = 96 }
+        return
+    }
+    if peek(k) == 4 or peek(k) == 5 { k.pos = k.pos + 1 }
+    if t.tag == 2 { value = value & 255 }
+    if t.tag == 3 {
+        if value != 0 { value = 1 } else { value = 0 }
+    }
+    if k.constant_count >= 512 { k.error = 100
+ return }
+    let mut c: *mut Constant = k.constant_list + k.constant_count
+    c.name = name
+    c.name_length = length
+    c.value = value
+    c.type = t
+    k.constant_count = k.constant_count + 1
+}
+
+fn parse_expression(k: *mut Context) -> i64 {
+    return parse_or(k)
+}
+
+fn parse_or(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_and(k)
+    while peek(k) == 40 or peek(k) == 65 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_and(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_and(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_bit_or(k)
+    while peek(k) == 39 or peek(k) == 64 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_bit_or(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_bit_or(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_bit_xor(k)
+    while peek(k) == 34 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_bit_xor(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_bit_xor(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_bit_and(k)
+    while peek(k) == 35 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_bit_and(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_bit_and(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_equal(k)
+    while peek(k) == 33 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_equal(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_equal(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_compare(k)
+    while peek(k) == 27 or peek(k) == 28 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_compare(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_compare(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_shift(k)
+    while peek(k) == 29 or peek(k) == 30 or peek(k) == 31 or peek(k) == 32 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_shift(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_shift(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_add(k)
+    while peek(k) == 37 or peek(k) == 38 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_add(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_add(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_multiply(k)
+    while peek(k) == 20 or peek(k) == 21 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_multiply(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_as(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_unary(k)
+    while peek(k) == 77 and k.error == 0 {
+        k.pos = k.pos + 1
+        let mut t: *mut Type = parse_type(k)
+        if k.error != 0 { return 0 }
+        let mut n: i64 = node_new(k, 46)
+        (k.node + n).a = left
+        (k.node + n).b = ptr_to_int(t)
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_multiply(k: *mut Context) -> i64 {
+    let mut left: i64 = parse_as(k)
+    while peek(k) == 22 or peek(k) == 23 or peek(k) == 24 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_as(k)
+        let mut n: i64 = node_new(k, 32)
+        (k.node + n).a = op
+        (k.node + n).b = left
+        (k.node + n).c = right
+        (k.node + n).f = pos_node(k, left)
+        left = n
+    }
+    return left
+}
+
+fn parse_unary(k: *mut Context) -> i64 {
+    if peek(k) == 21 or peek(k) == 36 or peek(k) == 41 or peek(k) == 66 or peek(k) == 33 or peek(k) == 22 {
+        let mut op_start: i64 = 0
+        if k.pos < k.token_count { op_start = (k.token + k.pos).begin }
+        let mut op: i64 = advance(k)
+        let mut mutable: i64 = 0
+        if op == 33 {
+            if peek(k) == 70 {
+                k.pos = k.pos + 1
+                mutable = 1
+            }
+        }
+        let mut fill: i64 = parse_unary(k)
+        let mut n: i64 = node_new(k, 33)
+        (k.node + n).a = op
+        (k.node + n).b = fill
+        (k.node + n).d = mutable
+        (k.node + n).f = op_start
+        return n
+    }
+    return parse_postfix(k)
+}
+
+fn parse_argument(k: *mut Context) -> i64 {
+    let mut head: i64 = 0
+    let mut tail: i64 = 0
+    skip_line(k)
+    if peek(k) == 11 { return 0 }
+    while true {
+        let mut expression: i64 = parse_expression(k)
+        let mut cell: i64 = node_new(k, 12)
+        (k.node + cell).a = expression
+        (k.node + cell).b = 0
+        if head == 0 { head = cell } else { (k.node + tail).b = cell }
+        tail = cell
+        skip_line(k)
+        if !accept(k, 5) { break }
+        skip_line(k)
+    }
+    return head
+}
+
+fn parse_postfix(k: *mut Context) -> i64 {
+    let mut n: i64 = parse_primary(k)
+    while true {
+        if accept(k, 10) {
+            let mut args: i64 = parse_argument(k)
+            if !accept(k, 11) { k.error = 30
+ return 0 }
+            let mut name: i64 = 0
+            let mut length: i64 = 0
+            if (k.node + n).kind == 31 {
+                name = (k.token + (k.node + n).a).begin
+                length = (k.token + (k.node + n).a).end - (k.token + (k.node + n).a).begin
+            }
+            let mut call: i64 = node_new(k, 34)
+            (k.node + call).a = name
+            (k.node + call).b = length
+            (k.node + call).c = args
+            (k.node + call).f = pos_node(k, n)
+            n = call
+            continue
+        }
+        if accept(k, 6) {
+            if peek(k) != 1 { k.error = 31
+ return 0 }
+            let mut name: i64 = (k.token + k.pos).begin
+            let mut length: i64 = (k.token + k.pos).end - (k.token + k.pos).begin
+            k.pos = k.pos + 1
+            let mut f: i64 = node_new(k, 36)
+            (k.node + f).a = n
+            (k.node + f).b = name
+            (k.node + f).c = length
+            (k.node + f).f = pos_node(k, n)
+            n = f
+            continue
+        }
+        if accept(k, 14) {
+            let mut index: i64 = parse_expression(k)
+            if !accept(k, 15) { k.error = 32
+ return 0 }
+            let mut f: i64 = node_new(k, 35)
+            (k.node + f).a = n
+            (k.node + f).b = index
+            (k.node + f).f = pos_node(k, n)
+            n = f
+            continue
+        }
+        break
+    }
+    return n
+}
+
+fn hex_digit_value(c: i64) -> i64 {
+    if c >= 48 and c <= 57 { return c - 48 }
+    if c >= 97 and c <= 102 { return c - 87 }
+    if c >= 65 and c <= 70 { return c - 55 }
+    return -1
+}
+
+fn parse_primary(k: *mut Context) -> i64 {
+    let mut start_pos: i64 = 0
+    if k.pos < k.token_count { start_pos = (k.token + k.pos).begin }
+    if peek(k) == 67 {
+        let mut token: i64 = k.pos
+        k.pos = k.pos + 1
+        let mut begin: i64 = (k.token + token).begin + 1
+        let mut end: i64 = (k.token + token).end - 1
+        let mut start: i64 = k.text_length
+        let mut i: i64 = begin
+        while i < end {
+            let mut d: i64 = load8(k.source + i)
+            let mut value: i64 = d
+            if d == 92 {
+                i = i + 1
+                let mut e: i64 = load8(k.source + i)
+                let mut valid: bool = true
+                if e == 110 { value = 10 }
+                if e == 116 { value = 9 }
+                if e == 114 { value = 13 }
+                if e == 48 { value = 0 }
+                if e == 34 { value = 34 }
+                if e == 92 { value = 92 }
+                if e == 39 { value = 39 }
+                if e == 120 {
+                    if i + 2 >= end {
+                        valid = false
+                    } else {
+                        let mut h1: i64 = hex_digit_value(load8(k.source + i + 1))
+                        let mut h2: i64 = hex_digit_value(load8(k.source + i + 2))
+                        if h1 < 0 or h2 < 0 {
+                            valid = false
+                        } else {
+                            value = h1 * 16 + h2
+                            i = i + 2
+                        }
+                    }
+                }
+                if e != 110 and e != 116 and e != 114 and e != 48 and e != 34 and e != 92 and e != 39 and e != 120 { valid = false }
+                if !valid { k.error = 53
+ return 0 }
+            }
+            *(k.text + k.text_length) = value as u8
+            k.text_length = k.text_length + 1
+            i = i + 1
+        }
+        *(k.text + k.text_length) = 0
+        k.text_length = k.text_length + 1
+        let mut n: i64 = node_new(k, 43)
+        (k.node + n).a = start
+        (k.node + n).b = k.text_length - start - 1
+        (k.node + n).f = start_pos
+        return n
+    }
+    if peek(k) == 68 {
+        let mut token: i64 = k.pos
+        k.pos = k.pos + 1
+        let mut begin: i64 = (k.token + token).begin + 1
+        let mut end: i64 = (k.token + token).end - 1
+        let mut i: i64 = begin
+        let mut value: i64 = load8(k.source + i)
+        if value == 92 {
+            i = i + 1
+            let mut e: i64 = load8(k.source + i)
+            let mut valid: bool = true
+            if e == 110 { value = 10 }
+            if e == 116 { value = 9 }
+            if e == 114 { value = 13 }
+            if e == 48 { value = 0 }
+            if e == 34 { value = 34 }
+            if e == 92 { value = 92 }
+            if e == 39 { value = 39 }
+            if e == 120 {
+                if i + 2 >= end {
+                    valid = false
+                } else {
+                    let mut h1: i64 = hex_digit_value(load8(k.source + i + 1))
+                    let mut h2: i64 = hex_digit_value(load8(k.source + i + 2))
+                    if h1 < 0 or h2 < 0 {
+                        valid = false
+                    } else {
+                        value = h1 * 16 + h2
+                        i = i + 2
+                    }
+                }
+            }
+            if e != 110 and e != 116 and e != 114 and e != 48 and e != 34 and e != 92 and e != 39 and e != 120 { valid = false }
+            if !valid { k.error = 57
+ return 0 }
+        }
+        if value > 127 { k.error = 57
+ return 0 }
+        i = i + 1
+        if i != end { k.error = 57
+ return 0 }
+        let mut n: i64 = node_new(k, 30)
+        (k.node + n).a = value
+        (k.node + n).f = start_pos
+        return n
+    }
+    if peek(k) == 2 {
+        let mut token: i64 = k.pos
+        k.pos = k.pos + 1
+        let mut n: i64 = node_new(k, 30)
+        (k.node + n).a = number_value(k, token)
+        (k.node + n).f = start_pos
+        return n
+    }
+    if peek(k) == 1 {
+        let mut token: i64 = k.pos
+        k.pos = k.pos + 1
+        let mut n: i64 = node_new(k, 31)
+        (k.node + n).a = token
+        (k.node + n).f = start_pos
+        // Treat this as a struct literal only when the name is a registered
+        // struct, so a block after `if variable { ... }` is not swallowed.
+        let mut name_start: i64 = (k.token + token).begin
+        let mut name_end: i64 = (k.token + token).end
+        if peek(k) == 12 and find_struct(k, name_start, name_end) != int_to_ptr(0) {
+            k.pos = k.pos + 1
+            skip_line(k)
+            let mut head: i64 = 0
+            let mut tail: i64 = 0
+            while peek(k) != 13 and peek(k) != 0 and k.error == 0 {
+                if peek(k) != 1 { k.error = 93
+ return 0 }
+                let mut field_name: i64 = (k.token + k.pos).begin
+                let mut field_len: i64 = (k.token + k.pos).end - (k.token + k.pos).begin
+                k.pos = k.pos + 1
+                if !accept(k, 7) { k.error = 93
+ return 0 }
+                let mut field_expr: i64 = parse_expression(k)
+                let mut cell: i64 = node_new(k, 45)
+                (k.node + cell).a = field_name
+                (k.node + cell).b = field_len
+                (k.node + cell).c = field_expr
+                (k.node + cell).d = 0
+                if head == 0 { head = cell } else { (k.node + tail).d = cell }
+                tail = cell
+                skip_line(k)
+                if !accept(k, 5) { break }
+                skip_line(k)
+            }
+            if !accept(k, 13) { k.error = 93
+ return 0 }
+            let mut m: i64 = node_new(k, 44)
+            (k.node + m).a = name_start
+            (k.node + m).b = name_end - name_start
+            (k.node + m).c = head
+            (k.node + m).f = start_pos
+            return m
+        }
+        return n
+    }
+    if accept(k, 61) {
+        let mut n: i64 = node_new(k, 41)
+        (k.node + n).a = 1
+        (k.node + n).f = start_pos
+        return n
+    }
+    if accept(k, 62) {
+        let mut n: i64 = node_new(k, 41)
+        (k.node + n).a = 0
+        (k.node + n).f = start_pos
+        return n
+    }
+    if accept(k, 63) {
+        let mut n: i64 = node_new(k, 42)
+        (k.node + n).f = start_pos
+        return n
+    }
+    if accept(k, 10) {
+        let mut n: i64 = parse_expression(k)
+        if !accept(k, 11) { k.error = 33
+ return 0 }
+        return n
+    }
+    if accept(k, 14) {
+        let mut fill: i64 = parse_argument(k)
+        if !accept(k, 15) { k.error = 34
+ return 0 }
+        let mut n: i64 = node_new(k, 40)
+        (k.node + n).a = fill
+        (k.node + n).f = start_pos
+        return n
+    }
+    k.error = 35
+    return 0
+}
+
+fn parse_statement(k: *mut Context) -> i64 {
+    let mut start: i64 = 0
+    if k.pos < k.token_count { start = (k.token + k.pos).begin }
+    let mut n: i64 = parse_statement_inner(k)
+    if n != 0 and (k.node + n).f == 0 { (k.node + n).f = start }
+    return n
+}
+
+fn parse_statement_inner(k: *mut Context) -> i64 {
+    if peek(k) == 75 {
+        k.pos = k.pos + 1
+        skip_line(k)
+        if peek(k) != 12 { k.error = 121
+ return 0 }
+        let mut fill: i64 = parse_block(k)
+        let mut n: i64 = node_new(k, 20)
+        (k.node + n).a = fill
+        return n
+    }
+    if peek(k) == 69 or peek(k) == 71 {
+        let mut kind: i64 = 0
+        if peek(k) == 69 {
+            k.pos = k.pos + 1
+            if accept(k, 70) { kind = 52 } else { kind = 53 }
+        } else {
+            k.pos = k.pos + 1
+            kind = 53
+        }
+        if peek(k) != 1 { k.error = 40
+ return 0 }
+        let mut name: i64 = (k.token + k.pos).begin
+        let mut length: i64 = (k.token + k.pos).end - (k.token + k.pos).begin
+        k.pos = k.pos + 1
+        let mut type: *mut Type = int_to_ptr(0)
+        if accept(k, 7) { type = parse_type(k) }
+        let mut value: i64 = -1
+        if accept(k, 26) { value = parse_expression(k) }
+        let mut n: i64 = node_new(k, kind - 49)
+        (k.node + n).a = name
+        (k.node + n).b = length
+        (k.node + n).c = ptr_to_int(type)
+        (k.node + n).d = value
+        return n
+    }
+    if peek(k) == 58 {
+        k.pos = k.pos + 1
+        let mut n: i64 = node_new(k, 9)
+        if peek(k) != 3 and peek(k) != 13 and peek(k) != 0 and peek(k) != 4 {
+            (k.node + n).a = parse_expression(k)
+        }
+        return n
+    }
+    if peek(k) == 54 {
+        k.pos = k.pos + 1
+        let mut condition: i64 = parse_expression(k)
+        skip_line(k)
+        let mut block: i64 = parse_block(k)
+        let mut n: i64 = node_new(k, 6)
+        (k.node + n).a = condition
+        (k.node + n).b = block
+        (k.node + n).c = 0
+        skip_line(k)
+        if peek(k) == 55 {
+            k.pos = k.pos + 1
+            skip_line(k)
+            if peek(k) == 54 {
+                let mut else_if: i64 = parse_statement(k)
+                let mut chain: i64 = node_new(k, 12)
+                (k.node + chain).a = else_if
+                (k.node + chain).b = 0
+                let mut else_block: i64 = node_new(k, 11)
+                (k.node + else_block).a = chain
+                (k.node + n).c = else_block
+            } else {
+                (k.node + n).c = parse_block(k)
+            }
+        }
+        return n
+    }
+    if peek(k) == 56 {
+        k.pos = k.pos + 1
+        let mut condition: i64 = parse_expression(k)
+        skip_line(k)
+        let mut n: i64 = node_new(k, 7)
+        (k.node + n).a = condition
+        (k.node + n).b = parse_block(k)
+        return n
+    }
+    if peek(k) == 57 {
+        k.pos = k.pos + 1
+        let mut n: i64 = node_new(k, 8)
+        (k.node + n).a = 0
+        (k.node + n).b = 0
+        (k.node + n).c = 0
+        skip_line(k)
+        if peek(k) != 4 { (k.node + n).a = parse_statement(k) }
+        if !accept(k, 4) { k.error = 44
+ return 0 }
+        skip_line(k)
+        if peek(k) != 4 { (k.node + n).b = parse_expression(k) }
+        skip_line(k)
+        if !accept(k, 4) { k.error = 44
+ return 0 }
+        skip_line(k)
+        if peek(k) != 12 { (k.node + n).c = parse_statement(k) }
+        skip_line(k)
+        (k.node + n).d = parse_block(k)
+        return n
+    }
+    if peek(k) == 59 { k.pos = k.pos + 1
+ return node_new(k, 17) }
+    if peek(k) == 60 { k.pos = k.pos + 1
+ return node_new(k, 18) }
+    let mut left: i64 = parse_expression(k)
+    if peek(k) == 26 or peek(k) == 42 or peek(k) == 43 or peek(k) == 44 or peek(k) == 45 or peek(k) == 46 {
+        let mut op: i64 = advance(k)
+        let mut right: i64 = parse_expression(k)
+        let mut n: i64 = node_new(k, 5)
+        (k.node + n).a = left
+        (k.node + n).b = op
+        (k.node + n).c = right
+        return n
+    }
+    let mut n: i64 = node_new(k, 10)
+    (k.node + n).a = left
+    return n
+}
+
+fn parse_block(k: *mut Context) -> i64 {
+    if !accept(k, 12) { k.error = 41
+ return 0 }
+    let mut head: i64 = 0
+    let mut tail: i64 = 0
+    skip_line(k)
+    while peek(k) != 13 and peek(k) != 0 and k.error == 0 {
+        let mut statement: i64 = parse_statement(k)
+        let mut cell: i64 = node_new(k, 12)
+        (k.node + cell).a = statement
+        (k.node + cell).b = 0
+        if head == 0 { head = cell } else { (k.node + tail).b = cell }
+        tail = cell
+        statement_end(k)
+    }
+    if !accept(k, 13) {
+        if k.error == 0 { k.error = 42 }
+        return 0
+    }
+    let mut block: i64 = node_new(k, 11)
+    (k.node + block).a = head
+    return block
+}
+
+fn parse_function(k: *mut Context, is_unsafe: i64) -> void {
+    if !accept(k, 50) { k.error = 43
+ return }
+    if peek(k) != 1 { k.error = 44
+ return }
+    let mut f_start: i64 = (k.token + k.pos).begin
+    let mut f_length: i64 = (k.token + k.pos).end - (k.token + k.pos).begin
+    if find_function(k, f_start, f_length) >= 0 or find_constant(k, f_start, f_length) >= 0 or find_type_name(k, f_start, f_length) != int_to_ptr(0) {
+        k.error = 118
+        return
+    }
+    let mut f: *mut Function = k.function_list + k.function_count
+    f.name = f_start
+    f.name_length = f_length
+    k.pos = k.pos + 1
+    f.param = int_to_ptr(alloc_arena(k, 8192))
+    f.param_count = 0
+    f.result = type_void(k)
+    f.body = 0
+    f.address = 0
+    f.token_body = 0
+    f.is_unsafe = is_unsafe
+    k.function_count = k.function_count + 1
+    if !accept(k, 10) { k.error = 45
+ return }
+    skip_line(k)
+    while peek(k) != 11 and peek(k) != 0 {
+        if peek(k) != 1 { k.error = 46
+ return }
+        if f.param_count >= 256 { k.error = 91
+ return }
+        let mut p_start: i64 = (k.token + k.pos).begin
+        let mut p_length: i64 = (k.token + k.pos).end - (k.token + k.pos).begin
+        let mut pd: i64 = 0
+        while pd < f.param_count {
+            let mut pp: *mut Param = f.param + pd
+            if ranges_equal(k, p_start, p_start + p_length, pp.name, pp.name + pp.name_length) {
+                k.error = 118
+                return
+            }
+            pd = pd + 1
+        }
+        let mut p: *mut Param = f.param + f.param_count
+        p.name = p_start
+        p.name_length = p_length
+        p.offset = 0
+        k.pos = k.pos + 1
+        if !accept(k, 7) { k.error = 47
+ return }
+        p.type = parse_type(k)
+        if k.error != 0 { return }
+        f.param_count = f.param_count + 1
+        skip_line(k)
+        if !accept(k, 5) { break }
+        skip_line(k)
+    }
+    if !accept(k, 11) { k.error = 48
+ return }
+    let mut i: i64 = 0
+    while i < f.param_count {
+        let mut p: *mut Param = f.param + i
+        p.offset = 16 + 8 * (f.param_count - 1 - i)
+        i = i + 1
+    }
+    skip_line(k)
+    if peek(k) == 8 {
+        k.pos = k.pos + 1
+        f.result = parse_type(k)
+        if k.error != 0 { return }
+    }
+    skip_line(k)
+    f.token_body = k.pos
+    if peek(k) != 12 { k.error = 49
+ return }
+    let mut depth: i64 = 0
+    while k.pos < k.token_count {
+        if peek(k) == 12 { depth = depth + 1 }
+        if peek(k) == 13 {
+            depth = depth - 1
+            if depth == 0 {
+                k.pos = k.pos + 1
+                return
+            }
+        }
+        k.pos = k.pos + 1
+    }
+    k.error = 50
+}
+
+fn parse_program(k: *mut Context) -> void {
+    k.pos = 0
+    skip_line(k)
+    while peek(k) != 0 and k.error == 0 {
+        if peek(k) == 51 {
+            parse_struct(k)
+        } else if peek(k) == 74 {
+            parse_enum(k)
+        } else if peek(k) == 71 {
+            parse_constant_global(k)
+        } else if peek(k) == 75 {
+            k.pos = k.pos + 1
+            skip_line(k)
+            if peek(k) != 50 { k.error = 51
+ return }
+            parse_function(k, 1)
+        } else if peek(k) == 50 {
+            parse_function(k, 0)
+        } else {
+            k.error = 51
+            return
+        }
+        skip_line(k)
+    }
+    if k.error != 0 { return }
+    compute_struct_layouts(k)
+    if k.error != 0 { return }
+    let mut i: i64 = 0
+    while i < k.function_count and k.error == 0 {
+        let mut f: *mut Function = k.function_list + i
+        let mut j: i64 = 0
+        while j < k.function_count {
+            if i != j {
+                let mut g: *mut Function = k.function_list + j
+                if ranges_equal(k, f.name, f.name + f.name_length, g.name, g.name + g.name_length) {
+                    k.error = 118
+                    return
+                }
+            }
+            j = j + 1
+        }
+        k.pos = f.token_body
+        f.body = parse_block(k)
+        i = i + 1
+    }
+    if k.error == 0 { compute_struct_layouts(k) }
+}

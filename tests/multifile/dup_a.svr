@@ -1,0 +1,4 @@
+// Helper file for the negative test: duplicate declaration across files.
+fn value() -> i64 {
+    return 1
+}

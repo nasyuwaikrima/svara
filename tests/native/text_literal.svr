@@ -1,0 +1,11 @@
+fn main() -> i64 {
+    let s: *const u8 = "Ab\x41\"z\n"
+    let t: *const u8 = "xy"
+    let empty_text: *const u8 = ""
+    if s[5] != 10 { return 1 }
+    if s[6] != 0 { return 2 }
+    if t[1] != 121 { return 3 }
+    if empty_text[0] != 0 { return 4 }
+    syscall(1, 1, s, 7, 0, 0, 0)
+    return (s[0] + s[1] + s[2] + s[3] + s[4] + s[5]) % 251
+}

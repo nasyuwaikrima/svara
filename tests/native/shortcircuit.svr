@@ -1,0 +1,7 @@
+fn main() -> i64 {
+    let mut p: *mut i64 = int_to_ptr(0)
+    let mut result: i64 = 0
+    if p == int_to_ptr(0) or *(p) == 9 { result = result + 3 }
+    if p != int_to_ptr(0) and *(p) == 9 { result = result + 50 }
+    return result
+}

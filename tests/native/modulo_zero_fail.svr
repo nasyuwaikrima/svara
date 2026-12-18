@@ -1,0 +1,5 @@
+// Modulo by a constant zero must be rejected (error 122).
+fn main() -> i64 {
+    let x: i64 = 5
+    return x % 0
+}

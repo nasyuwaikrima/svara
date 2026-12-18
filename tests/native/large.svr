@@ -1,0 +1,4 @@
+fn main() -> i64 {
+    let mut large: i64 = 1099511627776
+    return large % 251
+}

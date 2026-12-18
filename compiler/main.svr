@@ -1,0 +1,277 @@
+// Entry module: command-line interface and multi-file compilation driver.
+
+fn fill_usage(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "Usage: svarac <input.svr>... -o <output>\n")
+}
+
+fn fill_help(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "--help")
+}
+
+fn fill_h_flag(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "-h")
+}
+
+fn fill_o_flag(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "-o")
+}
+
+fn fill_version_flag(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "--version")
+}
+
+fn fill_version_text(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "svarac 0.11.0\n")
+}
+
+fn fill_error_open(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "error: could not open input file.\n")
+}
+
+fn fill_error_empty(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "error: input file is empty.\n")
+}
+
+fn fill_error_large(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "error: input file is too large.\n")
+}
+
+fn print_usage(fd: i64) -> void {
+    let mut msg: *mut u8 = map_memory(128)
+    let mut pj: i64 = fill_usage(msg)
+    write_all_fd(fd, msg, pj)
+}
+
+fn main() -> i64 {
+    let mut argc: i64 = arg_count()
+    if argc == 2 {
+        let mut a1: *mut u8 = raw_arg(1)
+        let mut tmp: *mut u8 = map_memory(32)
+        fill_help(tmp)
+        if cstr_equal(a1, tmp) {
+            print_usage(1)
+            return 0
+        }
+        fill_h_flag(tmp)
+        if cstr_equal(a1, tmp) {
+            print_usage(1)
+            return 0
+        }
+        fill_version_flag(tmp)
+        if cstr_equal(a1, tmp) {
+            let mut pjv: i64 = fill_version_text(tmp)
+            write_all_fd(1, tmp, pjv)
+            return 0
+        }
+    }
+    if argc < 4 {
+        print_usage(2)
+        return 2
+    }
+    let mut output: *mut u8 = raw_arg(argc - 1)
+    let mut flag: *mut u8 = raw_arg(argc - 2)
+    let mut dash_o: *mut u8 = map_memory(16)
+    fill_o_flag(dash_o)
+    if !cstr_equal(flag, dash_o) {
+        print_usage(2)
+        return 2
+    }
+    let mut input_count: i64 = argc - 3
+    if input_count < 1 {
+        print_usage(2)
+        return 2
+    }
+    let mut size: i64 = 1048576
+    let mut source: *mut u8 = map_memory(input_count * size + 64)
+    let mut length: i64 = 0
+    let mut file_list: *mut FileInfo = int_to_ptr(map_memory(input_count * 24 + 64))
+    let mut bi: i64 = 0
+    while bi < input_count {
+        let mut input: *mut u8 = raw_arg(bi + 1)
+        let mut fd: i64 = syscall(2, input, 0, 0, 0, 0, 0)
+        if fd < 0 {
+            let mut mg: *mut u8 = map_memory(128)
+            let mut pg: i64 = fill_error_open(mg)
+            write_all_fd(2, mg, pg)
+            return 3
+        }
+        let mut file_start: i64 = length
+        let mut bytes_read: i64 = 0
+        while bytes_read < size {
+            let mut n: i64 = syscall(0, fd, source + length + bytes_read, size - bytes_read, 0, 0, 0)
+            if n <= 0 { break }
+            bytes_read = bytes_read + n
+        }
+        if bytes_read >= size {
+            let mut remaining: *mut u8 = map_memory(16)
+            let mut more: i64 = syscall(0, fd, remaining, 1, 0, 0, 0)
+            if more > 0 {
+                syscall(3, fd, 0, 0, 0, 0, 0)
+                let mut mb: *mut u8 = map_memory(128)
+                let mut pb: i64 = fill_error_large(mb)
+                write_all_fd(2, mb, pb)
+                return 4
+            }
+        }
+        syscall(3, fd, 0, 0, 0, 0, 0)
+        if bytes_read <= 0 {
+            let mut mk: *mut u8 = map_memory(128)
+            let mut pk: i64 = fill_error_empty(mk)
+            write_all_fd(2, mk, pk)
+            return 4
+        }
+        let mut file: *mut FileInfo = file_list + bi
+        file.begin = file_start
+        file.end = file_start + bytes_read
+        file.path = input
+        length = length + bytes_read
+        *(source + length) = 10
+        length = length + 1
+        bi = bi + 1
+    }
+    let mut k: *mut Context = int_to_ptr(syscall(9, 0, 512, 3, 34, -1, 0))
+    k.source = source
+    k.source_length = length
+    k.token = int_to_ptr(syscall(9, 0, length * 2 * 24 + 24576, 3, 34, -1, 0))
+    k.token_count = 0
+    k.pos = 0
+    k.node = int_to_ptr(syscall(9, 0, length * 2 * 56 + 57344, 3, 34, -1, 0))
+    k.node_count = 0
+    k.function_list = int_to_ptr(syscall(9, 0, length * 64 + 65536, 3, 34, -1, 0))
+    k.function_count = 0
+    k.struct_list = int_to_ptr(syscall(9, 0, length * 8 + 4096, 3, 34, -1, 0))
+    k.struct_count = 0
+    k.code = map_memory(length * 64 + 1048576)
+    k.code_length = 0
+    k.code_capacity = length * 64 + 1048576
+    k.reloc = int_to_ptr(syscall(9, 0, length * 16 + 4096, 3, 34, -1, 0))
+    k.reloc_count = 0
+    k.reloc_data = int_to_ptr(syscall(9, 0, length * 8 + 65536, 3, 34, -1, 0))
+    k.reloc_data_count = 0
+    k.symbol = int_to_ptr(syscall(9, 0, length * 48 + 65536, 3, 34, -1, 0))
+    k.symbol_count = 0
+    k.slot = 0
+    k.error = 0
+    k.error_pos = 0
+    k.arena = int_to_ptr(0)
+    k.arena_pos = 0
+    k.arena_cap = 0
+    k.cache_i64 = int_to_ptr(0)
+    k.cache_u8 = int_to_ptr(0)
+    k.cache_bool = int_to_ptr(0)
+    k.cache_void = int_to_ptr(0)
+    k.cache_pointer_elem = int_to_ptr(map_memory(1024))
+    k.cache_pointer_type = int_to_ptr(map_memory(1024))
+    k.pointer_cache_count = 0
+    k.text = map_memory(length + 4096)
+    k.text_length = 0
+    k.reloc_text = int_to_ptr(syscall(9, 0, length * 16 + 4096, 3, 34, -1, 0))
+    k.reloc_text_count = 0
+    k.loop_begin = int_to_ptr(syscall(9, 0, 512, 3, 34, -1, 0))
+    k.loop_break_begin = int_to_ptr(syscall(9, 0, 512, 3, 34, -1, 0))
+    k.loop_continue_begin = int_to_ptr(syscall(9, 0, 512, 3, 34, -1, 0))
+    k.loop_count = 0
+    k.break_pos = int_to_ptr(syscall(9, 0, length * 8 + 65536, 3, 34, -1, 0))
+    k.break_count = 0
+    k.continue_pos = int_to_ptr(syscall(9, 0, length * 8 + 65536, 3, 34, -1, 0))
+    k.continue_count = 0
+    k.constant_list = int_to_ptr(syscall(9, 0, 512 * 32 + 4096, 3, 34, -1, 0))
+    k.constant_count = 0
+    k.active_function = int_to_ptr(0)
+    k.unsafe_depth = 0
+    k.file_list = file_list
+    k.file_count = input_count
+    k.type_expected = int_to_ptr(0)
+    k.type_found = int_to_ptr(0)
+    lex(k)
+    if k.error != 0 {
+        report_error_at(k, k.error, k.error_pos)
+        return 10
+    }
+    parse_program(k)
+    if k.error != 0 {
+        let mut gp: i64 = k.error_pos
+        if gp <= 0 and k.pos < k.token_count { gp = (k.token + k.pos).begin }
+        report_error_at(k, k.error, gp)
+        return 11
+    }
+    // locate main by name hash
+    let mut fi: i64 = -1
+    let mut i: i64 = 0
+    while i < k.function_count {
+        let mut f: *mut Function = k.function_list + i
+        let mut hh: i64 = hash_range(k, f.name, f.name + f.name_length)
+        if hh == 3935363592 {
+            fi = i
+            break
+        }
+        i = i + 1
+    }
+    if fi < 0 {
+        report_error(k, 12)
+        return 12
+    }
+    // _start
+    emit8(k, 72)
+    emit8(k, 139)
+    emit8(k, 4)
+    emit8(k, 36)
+    emit8(k, 72)
+    emit8(k, 137)
+    emit8(k, 5)
+    (k.reloc_data + k.reloc_data_count).position = k.code_length
+    (k.reloc_data + k.reloc_data_count).target = 0
+    k.reloc_data_count = k.reloc_data_count + 1
+    emit32(k, 0)
+    emit8(k, 72)
+    emit8(k, 141)
+    emit8(k, 68)
+    emit8(k, 36)
+    emit8(k, 8)
+    emit8(k, 72)
+    emit8(k, 137)
+    emit8(k, 5)
+    (k.reloc_data + k.reloc_data_count).position = k.code_length
+    (k.reloc_data + k.reloc_data_count).target = 1
+    k.reloc_data_count = k.reloc_data_count + 1
+    emit32(k, 0)
+    call_placeholder(k, fi)
+    mov_rax_rcx(k)
+    emit8(k, 72)
+    emit8(k, 137)
+    emit8(k, 207)
+    mov_rax_imm(k, 60)
+    syscall_instr(k)
+    i = 0
+    while i < k.function_count {
+        compile_function(k, i)
+        i = i + 1
+    }
+    if k.error != 0 {
+        report_error_at(k, k.error, k.error_pos)
+        return 13
+    }
+    i = 0
+    while i < k.reloc_count {
+        let mut r: *mut Reloc = k.reloc + i
+        let mut f: *mut Function = k.function_list + r.target
+        patch32(k, r.position, f.address - (r.position + 4))
+        i = i + 1
+    }
+    let mut padded_code: i64 = (k.code_length + 7) & 4294967288
+    i = 0
+    while i < k.reloc_data_count {
+        let mut r: *mut RelocData = k.reloc_data + i
+        if r.target < 1000 {
+            patch32(k, r.position, padded_code + r.target * 8 - (r.position + 4))
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < k.reloc_text_count {
+        let mut rt: *mut Reloc = k.reloc_text + i
+        patch32(k, rt.position, padded_code + 16 + rt.target - (rt.position + 4))
+        i = i + 1
+    }
+    return write_elf(k, output)
+}

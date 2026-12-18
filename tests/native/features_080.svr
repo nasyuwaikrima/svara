@@ -1,0 +1,32 @@
+// Core Svara 0.8 syntax and semantics.
+/* Block comments do not nest. */
+struct Point {
+    x: i64
+    y: i64
+}
+
+fn add(a: i64, b: i64) -> i64 {
+    return a + b
+}
+
+fn main() -> i64 {
+    const K: usize = 4
+    let mut t: Point = Point { x: 3, y: 4 }
+    let mut p: *mut Point = &mut t
+    p.x += 2
+    let q: *const Point = p
+    let mut total: isize = 0
+    let mut a: [i64; 3] = [1, 2, 3]
+    for let mut i: i64 = 0; i < 3; i += 1 {
+        if i == 1 { continue }
+        total += a[i]
+    }
+    total += add(q.x, q.y)
+    if total != 13 { return 1 }
+    let mut zero: *mut i64 = int_to_ptr(0)
+    if zero != int_to_ptr(0) && *zero == 1 { return 2 }
+    if zero == int_to_ptr(0) || *zero == 1 { total += 1 }
+    if not (q.x == 5) or (K == 4 and q.y == 4) { total += 2 }
+    if !(zero != int_to_ptr(0)) and (true or false) { total += 0 }
+    return total
+}

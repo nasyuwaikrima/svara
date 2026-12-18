@@ -1,5 +1,0 @@
-// Operator logika `not` hanya menerima bool (galat 113).
-fn main() -> i64 {
-    let b: bool = not 1
-    return 0
-}

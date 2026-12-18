@@ -1,358 +1,151 @@
-# RFC-004 — Syntax & Grammar
+# RFC-004 — Syntax and Grammar
 
-| Bidang | Isi |
+| Field | Value |
 |---|---|
 | RFC | 004 |
-| Judul | Syntax & Grammar |
-| Status | **Proposal / Draft; subset sintaks 0.8.0 diimplementasikan** |
-| Penulis | Tim desain Svara (draf AI-assisted untuk review) |
-| Tanggal draf | 2026-12-16 |
-| Bergantung pada | RFC-001, RFC-002, RFC-003 |
-| Mempengaruhi | RFC-005 (Bootstrap & Migration), RFC-006, RFC-007, compiler frontend |
+| Title | Syntax and Grammar |
+| Status | **Historical proposal / draft; core syntax partly adopted in 0.8.0–0.11.0** |
+| Draft date | 2026-12-16 |
+| Depends on | RFC-001, RFC-002, RFC-003 |
+| Affects | RFC-005, RFC-006, RFC-009 |
 
-> **Catatan implementasi 0.10.0:** dokumen ini tetap proposal desain. Sintaks yang sudah diimplementasikan adalah subset yang tercantum di [svara-core.md](../../native/svara-core.md): `fn`, `let`/`let mut`/`const`, `if`/`else`, `while`, `for`, `return`, `*mut`/`*const`, `[T; N]`, `and`/`or`/`not`, `enum` C-like, `&mut`, cast `as`, `unsafe {}`/`unsafe fn`; driver menerima beberapa berkas `.svr` sebagai satu unit kompilasi (tanpa `import`/modul bahasa), dan diagnostik berposisi per berkas tersedia; slice, `defer`, dan sintaks modul tetap belum tersedia.
+> **Implementation note (0.11.0):** The implemented syntax is documented in [../syntax.md](../syntax.md) and [../grammar.md](../grammar.md). It uses `fn`, `let`, `let mut`, `const`, `struct`, `enum`, `if`/`else`, `while`, C-style `for`, `break`, `continue`, `return`, `unsafe`, `and`/`or`/`not` plus `&&`/`||`/`!`, `*mut`/`*const`, `[T; N]`, `&`/`&mut` expressions. Not implemented: `loop`, `match`, `defer`, `asm`, `[]T`/`str` slice syntax, `&T` reference types, closures, generics, modules/imports.
 
-## 1. Ringkasan
+## 1. Summary
 
-RFC ini mengusulkan arah sintaks Svara 0.8 yang internasional, eksplisit, dan mudah diparse oleh compiler monolitik. Sintaks ini **proposal**; grammar final hanya dikunci setelah keputusan semantik Prioritas A/B (RFC-002/003) cukup stabil.
+RFC-004 proposes an international English syntax replacing the legacy syntax, covering lexical rules, declarations, types, control flow, unsafe blocks, error/cast syntax, and an initial migration mapping.
 
-Prinsip: sintaks mengikuti semantik, bukan sebaliknya.
+## 2. Goals
 
-## 2. Tujuan
+- English keywords and regular lexical rules.
+- Clean declarations/expressions consistent with RFC-002/003 semantics.
+- Explicit mutability and pointer syntax.
+- Bootstrap-friendly grammar (recursive descent, direct codegen).
+- Multi-file source handling without pretending full modules exist.
 
-- Memberi bentuk sintaks yang familiar bagi programmer systems (C/Rust/Zig-adjacent) tanpa menyalin salah satu bahasa.
-- Menjaga grammar dapat diparse sederhana (LL/LR sederhana; cocok untuk compiler handwritten).
-- Membuat batas `unsafe`, mutability, pointer, slice, dan error pattern terlihat jelas.
-- Memudahkan migrasi mekanis dari sintaks lama.
+## 3. Non-goals (initial)
 
-## 3. Non-goal
+- Macros, attributes, decorators, complex generics.
+- Pattern matching with payload (deferred; `match` not implemented).
+- Full C preprocessor compatibility.
+- Optimizing syntax forms.
+- Source compatibility with legacy keyword aliases.
 
-- Macro kompleks.
-- Syntax sugar berat (pattern matching kaya, destructuring kompleks, operator overloading).
-- Kompatibilitas sintaks lama.
-- Generics syntax final (ditunda).
+## 4. Lexical style (proposal)
 
-## 4. Gaya leksikal (proposal)
+### Keywords (candidate final set, adopted subset)
 
-### 4.1 Keyword (kandidat)
+Adopted: `fn`, `let`, `mut`, `const`, `struct`, `enum`, `if`, `else`, `while`, `for`, `break`, `continue`, `return`, `true`, `false`, `as`, `unsafe`, `and`, `or`, `not`, `void`, `usize`, `isize`.
 
-```text
-fn var let const struct enum unsafe return if else while for break continue
-true false null as mut extern syscall sizeof alignof defer
-```
+Deferred/dropped candidates: `loop`, `match`, `in`, `defer`, `import`, `mod`, `impl`, `trait`, `type`.
 
-Catatan:
-- `let`/`const` pemisahan final mengikuti OQ-B1/B2.
-- `extern`/`defer`/`enum` tergantung keputusan cakupan 0.8.
-- Tidak ada keyword Indonesia.
+### Comments
 
-### 4.2 Komentar
+`//` line comments, `#` line comments, and `/* ... */` block comments (current lexer block comments do not nest).
 
-```text
-// line comment
-/* block comment */
-```
+### Literals
 
-Komentar blok bersarang: **OQ-SY1** (rekomendasi: tidak bersarang, lebih sederhana).
+- Integer: decimal, `0x`/`0X` hex, `0b`/`0B` binary, `_` separators.
+- Character literals (ASCII with escapes).
+- String literals with escapes `\n \t \r \0 \" \\ \' \xHH`; current type `*const u8`.
+- Boolean `true`/`false`.
 
-### 4.3 Literal
+## 5. Declarations (proposal)
 
-```text
-123
-1_000
-0xff
-0b1010
-"hello"        // str literal (proposal)
-true false
-null
-```
+### Bindings
 
-Literal char/byte string: OQ.
+- `let` immutable binding.
+- `let mut` mutable binding.
+- `const` compile-time/immutable constant.
+- Optional type annotation: `let x: i64 = ...`; inference allowed with initializer; typed uninitialized locals zero-initialize in current compiler.
 
-## 5. Deklarasi (proposal)
+### Functions
 
-### 5.1 Binding
-
-```text
-var x: i32 = 10;      // mutable
-let y: i32 = 10;      // immutable binding (kandidat)
-const N: usize = 4;   // compile-time constant (kandidat)
-```
-
-Dengan inferensi lokal terbatas:
-
-```text
-var x = 10;           // infer dari initializer
-let name = "Svara";  // infer str
-```
-
-Aturan:
-- Anotasi tipe opsional bila initializer jelas.
-- Parameter fungsi wajib anotasi tipe.
-- Binding top-level/global: aturan mutability/const ditentukan RFC-002/003.
-
-**OQ-SY2:** Pemakaian `;` wajib atau gaya newline (rekomendasi: `;` wajib untuk 0.8, grammar sederhana).
-**OQ-SY3:** `let` immutable vs `let mut` vs `var`.
-
-### 5.2 Fungsi
-
-```text
-fn add(a: i32, b: i32) -> i32 {
-    return a + b;
+```svara
+fn add(a: i64, b: i64) -> i64 {
+    return a + b
 }
 
-fn main() -> i32 {
-    return 0;
+unsafe fn add_raw(p: *const i64) -> i64 {
+    return *p + 1
 }
 ```
 
-Tanpa return value:
+- Parameter types explicit; result type optional (`void` default).
+- `unsafe fn` requires unsafe context at call site.
 
-```text
-fn log(msg: str) {
-    // no return value
-}
-```
+### Structs
 
-Aturan:
-- Return type default: `void`/unit implisit bila dihilangkan (OQ-SY4).
-- `return` wajib untuk keluar dengan nilai (tidak ada implicit tail expression di 0.8, rekomendasi).
-
-### 5.3 Struct
-
-```text
+```svara
 struct Point {
-    x: i32,
-    y: i32,
-}
-
-var p = Point { x: 1, y: 2 };
-```
-
-### 5.4 Enum C-like (jika diterima)
-
-```text
-enum Status {
-    Ok,
-    NotFound,
-    IoError,
+    x: i64
+    y: i64
 }
 ```
 
-Tagged union payload ditunda.
+Field separators: newline, comma, or semicolon in current implementation; struct literals `Point { x: 3, y: 4 }`, all fields required.
 
-## 6. Tipe (sintaks ilustratif)
+### Enums
 
-```text
-i8 i16 i32 i64
-u8 u16 u32 u64
-usize isize
-bool
-*mut T
-*const T
-[T; N]
-[]T
-[]mut T
-str
+```svara
+enum Code { A, B = 5, C }
 ```
 
-Contoh:
+C-like enum without payload, optional explicit integer values, `Code.B` variant access.
 
-```text
-fn read(buf: []mut u8) -> ReadResult { ... }
-fn puts(s: *const u8) -> i32 { ... }
-```
+## 6. Types syntax (illustrative, adopted subset)
 
-**OQ-SY5:** Sintaks array `[T; N]` vs `[N]T` (lama). Rekomendasi: `[T; N]` (internasional umum).
-**OQ-SY6:** Sintaks slice `[]T`/`[]mut T` vs `*[T]` dsb.
+- `i64`, `u8`, `bool`, `void`, `usize`, `isize`.
+- Pointers: `*T` (mutable pointer), `*mut T`, `*const T`.
+- Arrays: `[T; N]`.
+- Structs/enums by name.
+- Deferred/proposed only: `[]T`, `[]mut T`, `str`, `&T`/`&mut T` reference types, function types.
 
-## 7. Ekspresi dan statement
+## 7. Expressions and statements
 
-### 7.1 If
+- `if`/`else if`/`else`; conditions must be `bool`.
+- `while` loop.
+- C-style `for init; condition; step { ... }`; clauses optional.
+- `break`, `continue`.
+- `return` optional value.
+- `unsafe { ... }` blocks.
+- Assignment and compound assignment `= += -= *= /= %=`.
+- Approachable operators: `+ - * / %`, `& | ^ << >>`, comparisons, logical `&&`/`||`/`!` (and word forms `and`/`or`/`not`), unary `-`, `!`, `not`, `*`, `&`, `&mut`.
+- Postfix call, field access `.`, indexing `[]`.
+- Array literals `[...]`, struct literals, casts `as`.
+- Not implemented: `match`, `loop`, `defer`, `asm`.
 
-```text
-if x > 0 {
-    do_something();
-} else if x == 0 {
-    do_zero();
-} else {
-    do_other();
-}
-```
+## 8. Pointers and memory syntax (adopted subset)
 
-Kondisi harus `bool`.
+- `&x` -> `*const T`; `&mut x` -> `*mut T`.
+- `*p` dereference; `p[i]` pointer index (unchecked); `p.field` field access.
+- `unsafe { ... }` and `unsafe fn`.
+- Current compiler gates pointer casts and unsafe fn calls with `unsafe`; pointer deref/index/field gating is still pending.
 
-### 7.2 While
+## 9. Error pattern syntax (proposal)
 
-```text
-while i < 10 {
-    i = i + 1;
-}
-```
+C-like enums and concrete result structs were proposed; generic `Result<T,E>` and tagged unions with payload were deferred. Current compiler supports enums without payload and structs; no standard `Result` library type.
 
-### 7.3 For (terbatas)
+## 10. Interop / ABI syntax
 
-Kandidat 0.8 (hanya range integer):
+`extern "C"` / FFI syntax was an open question and is not implemented. Current compiler provides builtins for syscalls/memory; no foreign function declarations.
 
-```text
-for i in 0..10 {
-    // i: integer/index (aturan tipe final RFC-003)
-}
-```
+## 11. Grammar sketch
 
-Atau ditunda dan pakai `while` saja.
+See [../grammar.md](../grammar.md) for the implemented grammar. Original illustrative grammar in this RFC was non-final; the implemented subset is smaller.
 
-**OQ-SY7:** `for` range masuk 0.8 atau tunda? (rekomendasi: tunda jika menambah beban parser/semantik; `while` cukup.)
+## 12. Migration from legacy syntax (historical)
 
-### 7.4 Block/unsafe
+The legacy surface was replaced with English keywords, builtins, entry-point naming, and source/tool paths. All legacy aliases and prefix-style array types were removed in 0.11.0.
 
-```text
-unsafe {
-    var v = *ptr;
-}
-```
+## 13. Impact on compiler 0.7.0 (historical)
 
-**OQ-SY8:** `unsafe {}` saja, atau juga `unsafe fn`.
+Lexer/parser replaced with English keywords; AST/codegen updated; tests/examples/compiler source migrated; separate later release added modular compiler sources and multi-file driver.
 
-## 8. Pointer dan memori (sintaks ilustratif)
+## 14. Open questions (historical)
 
-```text
-var x: i32 = 10;
-var p: *const i32 = &x;
-var q: *mut i32 = &mut x;
-
-unsafe {
-    *q = 20;
-}
-```
-
-Membuat slice dari raw pointer (unsafe, API ilustratif):
-
-```text
-unsafe {
-    var s: []mut u8 = slice_from_raw(ptr, len);
-}
-```
-
-## 9. Error pattern (sintaks ilustratif)
-
-Tanpa generic Result:
-
-```text
-struct Error {
-    code: i32,
-}
-
-struct ReadResult {
-    value: usize,
-    err: Error,
-}
-
-fn read_file(fd: i32, buf: []mut u8) -> ReadResult {
-    // ...
-}
-```
-
-Pemakaian:
-
-```text
-var r = read_file(fd, buf);
-if r.err.code != 0 {
-    return r.err.code;
-}
-```
-
-## 10. Interop/ABI (ilustratif)
-
-```text
-extern "C" fn puts(s: *const u8) -> i32;
-
-fn main() -> i32 {
-    unsafe {
-        syscall(1, 1, msg_ptr, msg_len, 0, 0, 0);
-    }
-    return 0;
-}
-```
-
-Catatan:
-- `extern "C"` dan `syscall` tergantung OQ-A4/A5.
-- Bentuk syscall bisa intrinsic.
-
-## 11. Grammar sketsa (tidak final)
-
-```text
-program      := item*
-item         := fn_decl | struct_decl | enum_decl | const_decl | global_decl
-
-fn_decl      := "fn" ident "(" params? ")" ret_type? block
-params       := param ("," param)* ","?
-param        := ident ":" type
-ret_type     := "->" type
-
-struct_decl  := "struct" ident "{" field_list? "}"
-field_list   := field ("," field)* ","?
-field        := ident ":" type
-
-var_decl     := ("var" | "let") ident (":" type)? ("=" expr)? ";"
-const_decl   := "const" ident (":" type)? "=" expr ";"
-
-stmt         := var_decl | return_stmt | if_stmt | while_stmt | for_stmt
-              | break_stmt | continue_stmt | assign_stmt | expr_stmt | block
-block        := "{" stmt* "}"
-
-expr         := assignment
-assignment   := unary (("=" | "+=" | "-=" | "*=" | "/=") assignment)?
-...
-primary      := literal | ident | call | struct_lit | "(" expr ")" | unsafe_block
-unsafe_block := "unsafe" block
-```
-
-Grammar ini sketsa untuk memandu diskusi; belum lengkap/presisi.
-
-## 12. Migrasi dari sintaks lama (pemetaan awal)
-
-| Lama (Core 0.7.0) | Baru (proposal) |
-|---|---|
-| `fungsi nama(...) -> T {}` | `fn nama(...) -> T {}` |
-| `variabel x: i64 = 1` | `var x: i64 = 1;` |
-| `tetap x = 1` | `let x = 1;` / `const ...` (tergantung konsep) |
-| `kembali x` | `return x;` |
-| `jika ... { } selainnya { }` | `if ... { } else { }` |
-| `selama ... { }` | `while ... { }` |
-| `untuk ... { }` | `for ... { }` atau `while` |
-| `benar/salah/kosong` | `true/false/null` (atau setara) |
-| `*u8` string | `*const u8` / `str` / `[]u8` sesuai konteks |
-
-Pemetaan final harus dihasilkan mekanis oleh translator (RFC-005).
-
-## 13. Dampak ke compiler 0.7.0
-
-- Lexer: keyword/operator/token baru (`fn`, `let`, `mut`, `::`/`->`/`[]` bentuk baru, `unsafe`).
-- Parser: grammar baru total.
-- AST: bentuk node deklarasi/tipe baru.
-- Error messages: seluruh diagnostik perlu disesuaikan.
-- Bootstrap: parser baru tidak bisa diparse seed lama langsung; butuh RFC-005.
-
-## 14. Kriteria penerimaan RFC-004
-
-- Grammar formal lengkap (EBNF) tersedia.
-- Semua konstruksi 0.8 punya bentuk sintaks.
-- Konflik sintaks/precedence diselesaikan.
-- Pemetaan migrasi mekanis dari sintaks lama didefinisikan.
-- Parser handwritten feasible (tanpa generator berat).
-
-## 15. Open Questions
-
-- OQ-SY1 Komentar blok bersarang?
-- OQ-SY2 `;` wajib?
-- OQ-SY3 `let`/`var`/`const` final.
-- OQ-SY4 Unit/void implisit.
-- OQ-SY5 Sintaks array `[T;N]` vs `[N]T`.
-- OQ-SY6 Sintaks slice.
-- OQ-SY7 `for` range masuk 0.8?
-- OQ-SY8 `unsafe fn` masuk 0.8?
-- OQ-SY9 Keyword `mut` posisi (`*mut T`, `&mut x`, `[]mut T`).
-- OQ-SY10 Literal string/bytes/cstr.
-
-*Dokumen ini adalah proposal desain; status implementasi irisan 0.8.0 dicatat di [svara-core.md](../../native/svara-core.md).*
+- Final syntax for slices/views, string literals, `match`, `loop`, `defer`, generics.
+- Exact operator precedence and word-vs-symbol operator policy.
+- Error/Result syntax.
+- Module/import syntax (not implemented).
+- Whether `*T` shorthand should remain alongside `*mut T`.

@@ -1,0 +1,7 @@
+// Array bounds check 0.9.0: an out-of-range index stops the program
+// with exit code 134 (instead of reading memory outside the array).
+fn main() -> i64 {
+    let mut a: [i64; 3] = [1, 2, 3]
+    let mut i: i64 = 3
+    return a[i]
+}

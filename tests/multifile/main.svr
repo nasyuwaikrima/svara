@@ -1,0 +1,4 @@
+// Multi-file driver test: calls a function from a helper file.
+fn main() -> i64 {
+    return add_two(40)
+}

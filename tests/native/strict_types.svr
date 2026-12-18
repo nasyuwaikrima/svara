@@ -1,0 +1,22 @@
+// Type strictness: safe widening of u8/enum to i64, explicit casts for
+// narrowing, range-checked u8 literals, and comparison of like-typed pointers.
+enum Color { Red = 1, Green = 2 }
+const LIMIT: u8 = 200
+
+fn value(x: u8) -> i64 {
+    return x
+}
+
+fn main() -> i64 {
+    let small: u8 = 20
+    let wide: i64 = small
+    let w: Color = Color.Green
+    let wi: i64 = w
+    let narrow: u8 = wide as u8
+    let limit: u8 = LIMIT
+    let mut x: i64 = 7
+    let p: *mut i64 = &mut x
+    let q: *mut i64 = p
+    if p != q { return 1 }
+    return value(narrow) + wi + wide - 0 + (limit - limit)
+}

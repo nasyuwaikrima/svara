@@ -1,4 +1,0 @@
-fn main() -> i64 {
-    let mut besar: i64 = 1099511627776
-    return besar % 251
-}

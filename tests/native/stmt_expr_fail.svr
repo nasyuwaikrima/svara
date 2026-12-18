@@ -1,0 +1,5 @@
+// Expression statements must still pass type checking.
+fn main() -> i64 {
+    1 + true
+    return 0
+}

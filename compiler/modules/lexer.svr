@@ -1,0 +1,345 @@
+// Lexer module: tokenizes Svara Core source.
+
+fn add_token(k: *mut Context, kind: i64, begin: i64, end: i64) -> void {
+    (k.token + k.token_count).kind = kind
+    (k.token + k.token_count).begin = begin
+    (k.token + k.token_count).end = end
+    k.token_count = k.token_count + 1
+}
+
+fn letter(c: i64) -> bool {
+    if c >= 97 and c <= 122 { return true }
+    if c >= 65 and c <= 90 { return true }
+    if c == 95 { return true }
+    return false
+}
+
+fn number(c: i64) -> bool {
+    return c >= 48 and c <= 57
+}
+
+fn space(c: i64) -> bool {
+    return c == 32 or c == 9 or c == 13
+}
+
+fn kind_word(h: i64) -> i64 {
+    if h == 2462236192 { return 51 }
+    if h == 1663232469 { return 50 }
+    if h == 2246981567 { return 58 }
+    if h == 959999494 { return 54 }
+    if h == 3183434736 { return 55 }
+    if h == 231090382 { return 56 }
+    if h == 2901640080 { return 57 }
+    if h == 3378807160 { return 59 }
+    if h == 2977070660 { return 60 }
+    if h == 1303515621 { return 61 }
+    if h == 184981848 { return 62 }
+    if h == 1219850847 { return 63 }
+    if h == 254395046 { return 64 }
+    if h == 1563699588 { return 65 }
+    if h == 699505802 { return 66 }
+    if h == 1349190650 { return 69 }
+    if h == 3548694457 { return 70 }
+    if h == 1716507092 { return 71 }
+    if h == 1805417057 { return 72 }
+    if h == 697172349 { return 73 }
+    if h == 2171383808 { return 74 }
+    if h == 2819722039 { return 75 }
+    if h == 1579491469 { return 77 }
+    return 1
+}
+
+fn lex(k: *mut Context) -> void {
+    let mut i: i64 = 0
+    k.token_count = 0
+    while i < k.source_length {
+        let mut c: i64 = load8(k.source + i)
+        if space(c) {
+            i = i + 1
+            continue
+        }
+        if c == 10 {
+            add_token(k, 3, i, i + 1)
+            i = i + 1
+            continue
+        }
+        if c == 35 {
+            while i < k.source_length and load8(k.source + i) != 10 {
+                i = i + 1
+            }
+            continue
+        }
+        if c == 47 and i + 1 < k.source_length and load8(k.source + i + 1) == 47 {
+            while i < k.source_length and load8(k.source + i) != 10 {
+                i = i + 1
+            }
+            continue
+        }
+        if c == 47 and i + 1 < k.source_length and load8(k.source + i + 1) == 42 {
+            let mut comment_start: i64 = i
+            i = i + 2
+            let mut closed: bool = false
+            while i + 1 < k.source_length {
+                if load8(k.source + i) == 42 and load8(k.source + i + 1) == 47 {
+                    i = i + 2
+                    closed = true
+                    break
+                }
+                i = i + 1
+            }
+            if !closed {
+                k.error = 59
+                k.error_pos = comment_start
+                return
+            }
+            continue
+        }
+        if c == 34 {
+            let mut begin: i64 = i
+            i = i + 1
+            let mut closed: bool = false
+            while i < k.source_length {
+                let mut d: i64 = load8(k.source + i)
+                if d == 10 { break }
+                if d == 92 {
+                    i = i + 2
+                    continue
+                }
+                if d == 34 {
+                    closed = true
+                    break
+                }
+                i = i + 1
+            }
+            if !closed {
+                k.error = 52
+                k.error_pos = begin
+                return
+            }
+            i = i + 1
+            add_token(k, 67, begin, i)
+            continue
+        }
+        if letter(c) {
+            let mut begin: i64 = i
+            while i < k.source_length and (letter(load8(k.source + i)) or number(load8(k.source + i))) {
+                i = i + 1
+            }
+            add_token(k, kind_word(hash_range(k, begin, i)), begin, i)
+            continue
+        }
+        if c == 39 {
+            let mut begin: i64 = i
+            i = i + 1
+            let mut closed: bool = false
+            while i < k.source_length {
+                let mut d: i64 = load8(k.source + i)
+                if d == 10 { break }
+                if d == 92 {
+                    i = i + 2
+                    continue
+                }
+                if d == 39 {
+                    closed = true
+                    break
+                }
+                i = i + 1
+            }
+            if !closed or i == begin + 1 {
+                k.error = 56
+                k.error_pos = begin
+                return
+            }
+            i = i + 1
+            add_token(k, 68, begin, i)
+            continue
+        }
+        if number(c) {
+            let mut begin: i64 = i
+            let mut is_binary: bool = false
+            let mut has_prefix: bool = false
+            if c == 48 and i + 1 < k.source_length {
+                let mut pfx: i64 = load8(k.source + i + 1)
+                if pfx == 120 or pfx == 88 or pfx == 98 or pfx == 66 {
+                    has_prefix = true
+                    if pfx == 98 or pfx == 66 { is_binary = true }
+                    i = i + 2
+                    let mut cnt: i64 = 0
+                    while i < k.source_length {
+                        let mut d: i64 = load8(k.source + i)
+                        if d == 95 {
+                            i = i + 1
+                            continue
+                        }
+                        if is_binary {
+                            if d == 48 or d == 49 {
+                                cnt = cnt + 1
+                                i = i + 1
+                                continue
+                            }
+                            break
+                        }
+                        if hex_digit_value(d) >= 0 {
+                            cnt = cnt + 1
+                            i = i + 1
+                            continue
+                        }
+                        break
+                    }
+                    if cnt == 0 {
+                        k.error = 55
+                        k.error_pos = i
+                        return
+                    }
+                }
+            }
+            if !has_prefix {
+                while i < k.source_length and (number(load8(k.source + i)) or load8(k.source + i) == 95) {
+                    i = i + 1
+                }
+            }
+            if i < k.source_length and (letter(load8(k.source + i)) or number(load8(k.source + i))) {
+                k.error = 55
+                k.error_pos = i
+                return
+            }
+            add_token(k, 2, begin, i)
+            continue
+        }
+        let mut c2: i64 = 0
+        if i + 1 < k.source_length { c2 = load8(k.source + i + 1) }
+        if c == 43 {
+            if c2 == 61 { add_token(k, 42, i, i + 2)
+ i = i + 2 }
+            else { add_token(k, 20, i, i + 1)
+ i = i + 1 }
+            continue
+        }
+        if c == 45 {
+            if c2 == 62 { add_token(k, 8, i, i + 2)
+ i = i + 2 }
+            else {
+                if c2 == 61 { add_token(k, 43, i, i + 2)
+ i = i + 2 }
+                else { add_token(k, 21, i, i + 1)
+ i = i + 1 }
+            }
+            continue
+        }
+        if c == 42 {
+            if c2 == 42 { add_token(k, 25, i, i + 2)
+ i = i + 2 }
+            else {
+                if c2 == 61 { add_token(k, 44, i, i + 2)
+ i = i + 2 }
+                else { add_token(k, 22, i, i + 1)
+ i = i + 1 }
+            }
+            continue
+        }
+        if c == 47 {
+            if c2 == 61 { add_token(k, 45, i, i + 2)
+ i = i + 2 }
+            else { add_token(k, 23, i, i + 1)
+ i = i + 1 }
+            continue
+        }
+        if c == 37 {
+            if c2 == 61 { add_token(k, 46, i, i + 2)
+ i = i + 2 }
+            else { add_token(k, 24, i, i + 1)
+ i = i + 1 }
+            continue
+        }
+        if c == 61 {
+            if c2 == 61 { add_token(k, 27, i, i + 2)
+ i = i + 2 }
+            else { add_token(k, 26, i, i + 1)
+ i = i + 1 }
+            continue
+        }
+        if c == 33 {
+            if c2 == 61 { add_token(k, 28, i, i + 2)
+ i = i + 2 }
+            else { add_token(k, 41, i, i + 1)
+ i = i + 1 }
+            continue
+        }
+        if c == 60 {
+            if c2 == 61 { add_token(k, 31, i, i + 2)
+ i = i + 2 }
+            else {
+                if c2 == 60 { add_token(k, 37, i, i + 2)
+ i = i + 2 }
+                else { add_token(k, 29, i, i + 1)
+ i = i + 1 }
+            }
+            continue
+        }
+        if c == 62 {
+            if c2 == 61 { add_token(k, 32, i, i + 2)
+ i = i + 2 }
+            else {
+                if c2 == 62 { add_token(k, 38, i, i + 2)
+ i = i + 2 }
+                else { add_token(k, 30, i, i + 1)
+ i = i + 1 }
+            }
+            continue
+        }
+        if c == 38 {
+            if c2 == 38 { add_token(k, 39, i, i + 2)
+ i = i + 2 }
+            else { add_token(k, 33, i, i + 1)
+ i = i + 1 }
+            continue
+        }
+        if c == 124 {
+            if c2 == 124 { add_token(k, 40, i, i + 2)
+ i = i + 2 }
+            else { add_token(k, 34, i, i + 1)
+ i = i + 1 }
+            continue
+        }
+        if c == 94 { add_token(k, 35, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 126 { add_token(k, 36, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 40 { add_token(k, 10, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 41 { add_token(k, 11, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 123 { add_token(k, 12, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 125 { add_token(k, 13, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 91 { add_token(k, 14, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 93 { add_token(k, 15, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 44 { add_token(k, 5, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 46 { add_token(k, 6, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 58 { add_token(k, 7, i, i + 1)
+ i = i + 1
+ continue }
+        if c == 59 { add_token(k, 4, i, i + 1)
+ i = i + 1
+ continue }
+        k.error = 10
+        k.error_pos = i
+        return
+    }
+    add_token(k, 0, i, i)
+}

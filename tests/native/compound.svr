@@ -1,4 +1,4 @@
-struct Kotak { isi: i64 kecil: u8 }
+struct Box { value: i64 small: u8 }
 fn main() -> i64 {
     let mut x: i64 = 10
     x += 5
@@ -6,15 +6,15 @@ fn main() -> i64 {
     x *= 2
     x /= 4
     x %= 4
-    let mut p: *mut i64 = ke_penunjuk(syscall(9, 0, 4096, 3, 34, -1, 0))
+    let mut p: *mut i64 = int_to_ptr(syscall(9, 0, 4096, 3, 34, -1, 0))
     *p = 2
     *p += 8
     *p *= 3
-    let mut q: *mut Kotak = ke_penunjuk(syscall(9, 0, 4096, 3, 34, -1, 0))
-    q.isi = 4
-    q.isi += 6
-    q.kecil = 200
-    q.kecil += 100
-    q.kecil -= 50
-    return (x + *p + q.isi + q.kecil) % 251
+    let mut q: *mut Box = int_to_ptr(syscall(9, 0, 4096, 3, 34, -1, 0))
+    q.value = 4
+    q.value += 6
+    q.small = 200
+    q.small += 100
+    q.small -= 50
+    return (x + *p + q.value + q.small) % 251
 }

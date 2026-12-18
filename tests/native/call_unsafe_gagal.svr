@@ -1,2 +1,0 @@
-unsafe fn bahaya(x: i64) -> i64 { return x }
-fn main() -> i64 { return bahaya(1) }

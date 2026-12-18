@@ -1,0 +1,205 @@
+// Standalone Svara Core compiler (F3).
+//
+// This program is written in the Core subset that compiles itself:
+// i64, u8, bool, pointers, structs, fixed arrays, functions, control flow,
+// mmap, and Linux x86-64 syscalls.
+//
+// Usage:
+//   svarac <input.svr> -o <output>
+//
+// Text literals are NUL-terminated *u8 values in the output binary data pool.
+// There is no Rust runtime inside the output binary.
+
+struct Token {
+    kind: i64
+    begin: i64
+    end: i64
+}
+
+struct Node {
+    kind: i64
+    a: i64
+    b: i64
+    c: i64
+    d: i64
+    e: i64
+    f: i64
+}
+
+struct Type {
+    tag: i64
+    size: i64
+    element: *mut Type
+    length: i64
+    name: i64
+    name_length: i64
+    field: *mut Field
+    field_count: i64
+    size_data: i64
+    alignment: i64
+    declared: i64
+}
+
+struct Field {
+    name: i64
+    name_length: i64
+    type: *mut Type
+    offset: i64
+}
+
+struct Param {
+    name: i64
+    name_length: i64
+    type: *mut Type
+    offset: i64
+}
+
+struct Function {
+    name: i64
+    name_length: i64
+    param: *mut Param
+    param_count: i64
+    result: *mut Type
+    body: i64
+    address: i64
+    token_body: i64
+    is_unsafe: i64
+}
+
+struct Constant {
+    name: i64
+    name_length: i64
+    value: i64
+    type: *mut Type
+}
+
+struct StructDef {
+    type: *mut Type
+}
+
+struct Symbol {
+    name: i64
+    name_length: i64
+    type: *mut Type
+    offset: i64
+    is_const: i64
+}
+
+struct Reloc {
+    position: i64
+    target: i64
+}
+
+struct RelocData {
+    position: i64
+    target: i64
+}
+
+struct FileInfo {
+    begin: i64
+    end: i64
+    path: *mut u8
+}
+
+struct Context {
+    source: *mut u8
+    source_length: i64
+    token: *mut Token
+    token_count: i64
+    pos: i64
+    node: *mut Node
+    node_count: i64
+    function_list: *mut Function
+    function_count: i64
+    struct_list: *mut StructDef
+    struct_count: i64
+    code: *mut u8
+    code_length: i64
+    code_capacity: i64
+    reloc: *mut Reloc
+    reloc_count: i64
+    reloc_data: *mut RelocData
+    reloc_data_count: i64
+    symbol: *mut Symbol
+    symbol_count: i64
+    slot: i64
+    error: i64
+    error_pos: i64
+    text: *mut u8
+    text_length: i64
+    reloc_text: *mut Reloc
+    reloc_text_count: i64
+    arena: *mut u8
+    arena_pos: i64
+    arena_cap: i64
+    cache_i64: *mut Type
+    cache_u8: *mut Type
+    cache_bool: *mut Type
+    cache_void: *mut Type
+    cache_pointer_elem: *mut i64
+    cache_pointer_type: *mut i64
+    pointer_cache_count: i64
+    loop_begin: *mut i64
+    loop_break_begin: *mut i64
+    loop_continue_begin: *mut i64
+    loop_count: i64
+    break_pos: *mut i64
+    break_count: i64
+    continue_pos: *mut i64
+    continue_count: i64
+    constant_list: *mut Constant
+    constant_count: i64
+    active_function: *mut Function
+    unsafe_depth: i64
+    file_list: *mut FileInfo
+    file_count: i64
+    type_expected: *mut Type
+    type_found: *mut Type
+}
+
+// Token kinds.
+// 0 EOF, 1 identifier, 2 number, 3 newline, 4 semicolon,
+// 5 comma, 6 dot, 7 colon, 8 arrow.
+// 10-15 parentheses/braces/brackets.
+// 20-29 arithmetic and comparison operators.
+// 30-47 bitwise, logical, and compound operators.
+// 50-77 keywords, 67 string literal, 68 character literal.
+
+fn map_memory(size: i64) -> *mut u8 {
+    return int_to_ptr(syscall(9, 0, size, 3, 34, -1, 0))
+}
+
+fn load8(p: *mut u8) -> i64 {
+    return ptr_to_int(*p)
+}
+
+fn store8(p: *mut u8, value: i64) -> void {
+    *p = value as u8
+}
+
+fn hash_range(k: *mut Context, begin: i64, end: i64) -> i64 {
+    let mut h: i64 = 2166136261
+    let mut i: i64 = begin
+    while i < end {
+        h = h ^ load8(k.source + i)
+        h = (h * 16777619) & 4294967295
+        i = i + 1
+    }
+    return h
+}
+
+fn ranges_equal(k: *mut Context, a_begin: i64, a_end: i64, b_begin: i64, b_end: i64) -> bool {
+    if a_end - a_begin != b_end - b_begin { return false }
+    let mut i: i64 = 0
+    while i < a_end - a_begin {
+        if load8(k.source + a_begin + i) != load8(k.source + b_begin + i) {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn names_equal(k: *mut Context, name: i64, length: i64, token: i64) -> bool {
+    return ranges_equal(k, name, name + length, (k.token + token).begin, (k.token + token).end)
+}

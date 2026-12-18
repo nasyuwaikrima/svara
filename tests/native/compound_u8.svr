@@ -1,4 +1,4 @@
-// Penugasan majemuk u8 dengan literal dalam rentang tetap diperbolehkan.
+// Compound assignment to u8 with an in-range literal remains allowed.
 fn main() -> i64 {
     let mut x: u8 = 1
     x += 2

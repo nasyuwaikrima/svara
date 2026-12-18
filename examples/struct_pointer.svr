@@ -1,17 +1,17 @@
-struct Titik {
+struct Point {
     x: i64
     y: i64
 }
 
-fn jumlah(t: *const Titik) -> i64 {
+fn sum(t: *const Point) -> i64 {
     return t.x + t.y
 }
 
 fn main() -> i64 {
-    let mut t: Titik = Titik { x: 3, y: 4 }
-    let mut p: *mut Titik = &mut t
+    let mut t: Point = Point { x: 3, y: 4 }
+    let mut p: *mut Point = &mut t
     p.x += 1
-    let q: *const Titik = p
-    cetak(jumlah(q))
+    let q: *const Point = p
+    print(sum(q))
     return 0
 }

@@ -1,0 +1,719 @@
+// Svara bootstrap tool: build, test, install, and uninstall the self-hosted compiler.
+//
+// All build logic lives in this Svara Core program, compiled by seed/svarac:
+//
+//   ./seed/svarac tools/bootstrap.svr -o bootstrap
+//   ./bootstrap build              seed -> gen2 -> gen3 + fixpoint verification
+//   ./bootstrap test               corpus tests/native/ on gen2/gen3
+//   ./bootstrap examples           examples/ on gen2/gen3 (exit code 0)
+//   ./bootstrap install <dir>      install gen2 as <dir>/svarac
+//   ./bootstrap uninstall <dir>    remove <dir>/svarac
+//
+// All child processes are executed through fork/execve/wait4 syscalls.
+
+fn copy_bytes(dst: *mut u8, pos: i64, src: *mut u8, len: i64) -> i64 {
+    let mut i: i64 = 0
+    while i < len {
+        *(dst + pos + i) = *(src + i)
+        i = i + 1
+    }
+    return pos + len
+}
+
+fn copy_cstr(dst: *mut u8, pos: i64, src: *const u8) -> i64 {
+    let mut i: i64 = 0
+    while *(src + i) != 0 {
+        *(dst + pos + i) = *(src + i)
+        i = i + 1
+    }
+    return pos + i
+}
+
+fn join_path(base: *const u8, suffix: *const u8) -> *mut u8 {
+    let mut out: *mut u8 = mmap(1024)
+    let mut pos: i64 = copy_cstr(out, 0, base)
+    pos = copy_cstr(out, pos, suffix)
+    *(out + pos) = 0
+    return out
+}
+
+fn build_path(prefix: *const u8, name: *const u8, suffix: *const u8) -> *mut u8 {
+    let mut out: *mut u8 = mmap(512)
+    let mut pos: i64 = copy_cstr(out, 0, prefix)
+    pos = copy_cstr(out, pos, name)
+    pos = copy_cstr(out, pos, suffix)
+    *(out + pos) = 0
+    return out
+}
+
+fn write_fd(fd: i64, buf: *mut u8, len: i64) -> void {
+    let mut pos: i64 = 0
+    while pos < len {
+        let mut n: i64 = write(fd, buf + pos, len - pos)
+        if n <= 0 { break }
+        pos = pos + n
+    }
+}
+
+fn load_file(path: *const u8, buf: *mut u8, cap: i64) -> i64 {
+    let mut fd: i64 = open(path, 0, 0)
+    if fd < 0 { return -1 }
+    let mut pos: i64 = 0
+    while pos < cap {
+        let mut n: i64 = read(fd, buf + pos, cap - pos)
+        if n < 0 {
+            close(fd)
+            return -1
+        }
+        if n == 0 { break }
+        pos = pos + n
+    }
+    close(fd)
+    return pos
+}
+
+fn files_equal(pa: *const u8, pb: *const u8, ba: *mut u8, bb: *mut u8, cap: i64) -> bool {
+    let mut la: i64 = load_file(pa, ba, cap)
+    if la < 0 { return false }
+    let mut lb: i64 = load_file(pb, bb, cap)
+    if lb < 0 { return false }
+    if la != lb { return false }
+    let mut i: i64 = 0
+    while i < la {
+        if *(ba + i) != *(bb + i) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn argv_add(arr: *mut i64, idx: i64, arg: *const u8) -> i64 {
+    *(arr + idx) = ptr_to_int(arg)
+    return idx + 1
+}
+
+// Execute a child process and return its exit code.
+// 127 means execve failed in the child; -1 means fork/wait failed.
+fn run_process(path: *const u8, argv: *mut i64) -> i64 {
+    let mut area: *mut u8 = mmap(4096)
+    let mut status_ptr: *mut i64 = int_to_ptr(area + 512)
+    *(status_ptr + 0) = 0
+    let mut pid: i64 = syscall(57, 0, 0, 0, 0, 0, 0)
+    if pid < 0 { return -1 }
+    if pid == 0 {
+        syscall(59, path, argv, 0, 0, 0, 0)
+        syscall(60, 127, 0, 0, 0, 0, 0)
+    }
+    let mut wait_rc: i64 = syscall(61, pid, status_ptr, 0, 0, 0, 0)
+    let mut attempts: i64 = 0
+    while wait_rc < 0 {
+        attempts = attempts + 1
+        if attempts > 100 { return -1 }
+        wait_rc = syscall(61, pid, status_ptr, 0, 0, 0, 0)
+    }
+    let mut status: i64 = *(status_ptr + 0)
+    if (status & 127) != 0 { return 128 + (status & 127) }
+    return (status >> 8) & 255
+}
+
+fn run_binary(path: *const u8) -> i64 {
+    let mut arr: *mut i64 = int_to_ptr(mmap(64))
+    let mut ai: i64 = 0
+    ai = argv_add(arr, ai, path)
+    *(arr + ai) = 0
+    return run_process(path, arr)
+}
+
+fn mkdir_one(path: *const u8) -> void {
+    syscall(83, path, 493, 0, 0, 0, 0)
+}
+
+fn make_dirs(path: *const u8, len: i64) -> void {
+    let mut work: *mut u8 = mmap(len + 2)
+    let mut i: i64 = 0
+    while i < len {
+        *(work + i) = *(path + i)
+        i = i + 1
+    }
+    *(work + len) = 0
+    let mut start: i64 = 0
+    if len > 0 {
+        if *(work + 0) == 47 { start = 1 }
+    }
+    let mut j: i64 = start
+    while j < len {
+        if *(work + j) == 47 {
+            *(work + j) = 0
+            syscall(83, work, 493, 0, 0, 0, 0)
+            *(work + j) = 47
+        }
+        j = j + 1
+    }
+    syscall(83, work, 493, 0, 0, 0, 0)
+}
+
+fn chmod755(path: *const u8) -> i64 {
+    return syscall(90, path, 493, 0, 0, 0, 0)
+}
+
+fn copy_file(src: *const u8, dst: *const u8) -> bool {
+    let mut buf: *mut u8 = mmap(1048576)
+    let mut len: i64 = load_file(src, buf, 1048575)
+    if len < 0 { return false }
+    let mut fd: i64 = open(dst, 577, 493)
+    if fd < 0 { return false }
+    let mut pos: i64 = 0
+    while pos < len {
+        let mut n: i64 = write(fd, buf + pos, len - pos)
+        if n <= 0 {
+            close(fd)
+            return false
+        }
+        pos = pos + n
+    }
+    close(fd)
+    return true
+}
+
+fn m32(x: i64) -> i64 {
+    return x & 4294967295
+}
+
+fn rotr32(x: i64, n: i64) -> i64 {
+    return ((x >> n) | (x << (32 - n))) & 4294967295
+}
+
+fn k_constant(i: i64) -> i64 {
+    if i == 0 { return 1116352408 }
+    if i == 1 { return 1899447441 }
+    if i == 2 { return -1245643825 }
+    if i == 3 { return -373957723 }
+    if i == 4 { return 961987163 }
+    if i == 5 { return 1508970993 }
+    if i == 6 { return -1841331548 }
+    if i == 7 { return -1424204075 }
+    if i == 8 { return -670586216 }
+    if i == 9 { return 310598401 }
+    if i == 10 { return 607225278 }
+    if i == 11 { return 1426881987 }
+    if i == 12 { return 1925078388 }
+    if i == 13 { return -2132889090 }
+    if i == 14 { return -1680079193 }
+    if i == 15 { return -1046744716 }
+    if i == 16 { return -459576895 }
+    if i == 17 { return -272742522 }
+    if i == 18 { return 264347078 }
+    if i == 19 { return 604807628 }
+    if i == 20 { return 770255983 }
+    if i == 21 { return 1249150122 }
+    if i == 22 { return 1555081692 }
+    if i == 23 { return 1996064986 }
+    if i == 24 { return -1740746414 }
+    if i == 25 { return -1473132947 }
+    if i == 26 { return -1341970488 }
+    if i == 27 { return -1084653625 }
+    if i == 28 { return -958395405 }
+    if i == 29 { return -710438585 }
+    if i == 30 { return 113926993 }
+    if i == 31 { return 338241895 }
+    if i == 32 { return 666307205 }
+    if i == 33 { return 773529912 }
+    if i == 34 { return 1294757372 }
+    if i == 35 { return 1396182291 }
+    if i == 36 { return 1695183700 }
+    if i == 37 { return 1986661051 }
+    if i == 38 { return -2117940946 }
+    if i == 39 { return -1838011259 }
+    if i == 40 { return -1564481375 }
+    if i == 41 { return -1474664885 }
+    if i == 42 { return -1035236496 }
+    if i == 43 { return -949202525 }
+    if i == 44 { return -778901479 }
+    if i == 45 { return -694614492 }
+    if i == 46 { return -200395387 }
+    if i == 47 { return 275423344 }
+    if i == 48 { return 430227734 }
+    if i == 49 { return 506948616 }
+    if i == 50 { return 659060556 }
+    if i == 51 { return 883997877 }
+    if i == 52 { return 958139571 }
+    if i == 53 { return 1322822218 }
+    if i == 54 { return 1537002063 }
+    if i == 55 { return 1747873779 }
+    if i == 56 { return 1955562222 }
+    if i == 57 { return 2024104815 }
+    if i == 58 { return -2067236844 }
+    if i == 59 { return -1933114872 }
+    if i == 60 { return -1866530822 }
+    if i == 61 { return -1538233109 }
+    if i == 62 { return -1090935817 }
+    if i == 63 { return -965641998 }
+    return 0
+}
+
+fn h_constant(i: i64) -> i64 {
+    if i == 0 { return 1779033703 }
+    if i == 1 { return -1150833019 }
+    if i == 2 { return 1013904242 }
+    if i == 3 { return -1521486534 }
+    if i == 4 { return 1359893119 }
+    if i == 5 { return -1694144372 }
+    if i == 6 { return 528734635 }
+    if i == 7 { return 1541459225 }
+    return 0
+}
+
+fn fill_hash_seed(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "5bbfa89a94f033b59d60c98d27cef5f4b7d35df801c0362af69cc0ece79e275a")
+}
+
+// SHA-256 of the file must match the seed digest recorded in fill_hash_seed.
+fn sha256_matches(path: *const u8) -> bool {
+    let mut data: *mut u8 = mmap(2097152)
+    let mut length: i64 = load_file(path, data, 2097151)
+    if length < 0 { return false }
+    let mut total: i64 = length + 9
+    let mut remainder: i64 = total % 64
+    if remainder != 0 { total = total + (64 - remainder) }
+    let mut padded: *mut u8 = mmap(total + 64)
+    let mut i: i64 = 0
+    while i < length {
+        *(padded + i) = *(data + i)
+        i = i + 1
+    }
+    *(padded + length) = 128
+    let mut bitlen: i64 = length * 8
+    let mut j: i64 = 0
+    while j < 8 {
+        *(padded + total - 8 + j) = ((bitlen >> (8 * (7 - j))) & 255) as u8
+        j = j + 1
+    }
+    let mut hs: *mut i64 = int_to_ptr(mmap(64))
+    i = 0
+    while i < 8 {
+        *(hs + i) = m32(h_constant(i))
+        i = i + 1
+    }
+    let mut w: *mut i64 = int_to_ptr(mmap(8192))
+    let mut block: i64 = 0
+    while block < total {
+        i = 0
+        while i < 16 {
+            let mut idx: i64 = block + i * 4
+            let mut word: i64 = (*(padded + idx) << 24) | (*(padded + idx + 1) << 16) | (*(padded + idx + 2) << 8) | *(padded + idx + 3)
+            *(w + i) = word & 4294967295
+            i = i + 1
+        }
+        i = 16
+        while i < 64 {
+            let mut x15: i64 = *(w + i - 15)
+            let mut s0: i64 = rotr32(x15, 7) ^ rotr32(x15, 18) ^ (x15 >> 3)
+            let mut x2: i64 = *(w + i - 2)
+            let mut s1: i64 = rotr32(x2, 17) ^ rotr32(x2, 19) ^ (x2 >> 10)
+            *(w + i) = m32((*(w + i - 16)) + s0 + (*(w + i - 7)) + s1)
+            i = i + 1
+        }
+        let mut a: i64 = *(hs + 0)
+        let mut b: i64 = *(hs + 1)
+        let mut c: i64 = *(hs + 2)
+        let mut d: i64 = *(hs + 3)
+        let mut e: i64 = *(hs + 4)
+        let mut f: i64 = *(hs + 5)
+        let mut g: i64 = *(hs + 6)
+        let mut h: i64 = *(hs + 7)
+        i = 0
+        while i < 64 {
+            let mut bs1: i64 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)
+            let mut ch: i64 = (e & f) ^ ((~e) & g)
+            let mut t1: i64 = m32(h + bs1 + ch + m32(k_constant(i)) + (*(w + i)))
+            let mut bs0: i64 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)
+            let mut maj: i64 = (a & b) ^ (a & c) ^ (b & c)
+            let mut t2: i64 = m32(bs0 + maj)
+            h = g
+            g = f
+            f = e
+            e = m32(d + t1)
+            d = c
+            c = b
+            b = a
+            a = m32(t1 + t2)
+            i = i + 1
+        }
+        *(hs + 0) = m32((*(hs + 0)) + a)
+        *(hs + 1) = m32((*(hs + 1)) + b)
+        *(hs + 2) = m32((*(hs + 2)) + c)
+        *(hs + 3) = m32((*(hs + 3)) + d)
+        *(hs + 4) = m32((*(hs + 4)) + e)
+        *(hs + 5) = m32((*(hs + 5)) + f)
+        *(hs + 6) = m32((*(hs + 6)) + g)
+        *(hs + 7) = m32((*(hs + 7)) + h)
+        block = block + 64
+    }
+    let mut hexbuf: *mut u8 = mmap(128)
+    fill_hash_seed(hexbuf)
+    let mut pos: i64 = 0
+    i = 0
+    while i < 8 {
+        let mut word2: i64 = *(hs + i)
+        let mut shift: i64 = 28
+        while shift >= 0 {
+            let mut nibble: i64 = (word2 >> shift) & 15
+            let mut code: i64 = nibble + 48
+            if nibble >= 10 { code = nibble + 87 }
+            if *(hexbuf + pos) != code { return false }
+            pos = pos + 1
+            shift = shift - 4
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn compile_compiler(compiler: *const u8, output: *const u8) -> i64 {
+    let mut arr: *mut i64 = int_to_ptr(mmap(256))
+    let mut ai: i64 = 0
+    ai = argv_add(arr, ai, compiler)
+    ai = argv_add(arr, ai, "compiler/modules/core.svr")
+    ai = argv_add(arr, ai, "compiler/modules/lexer.svr")
+    ai = argv_add(arr, ai, "compiler/modules/parser.svr")
+    ai = argv_add(arr, ai, "compiler/modules/types.svr")
+    ai = argv_add(arr, ai, "compiler/modules/emitter.svr")
+    ai = argv_add(arr, ai, "compiler/modules/codegen.svr")
+    ai = argv_add(arr, ai, "compiler/modules/elf.svr")
+    ai = argv_add(arr, ai, "compiler/modules/diagnostics.svr")
+    ai = argv_add(arr, ai, "compiler/main.svr")
+    ai = argv_add(arr, ai, "-o")
+    ai = argv_add(arr, ai, output)
+    *(arr + ai) = 0
+    return run_process(compiler, arr)
+}
+
+fn compile_one(compiler: *const u8, source: *const u8, output: *const u8) -> i64 {
+    let mut arr: *mut i64 = int_to_ptr(mmap(128))
+    let mut ai: i64 = 0
+    ai = argv_add(arr, ai, compiler)
+    ai = argv_add(arr, ai, source)
+    ai = argv_add(arr, ai, "-o")
+    ai = argv_add(arr, ai, output)
+    *(arr + ai) = 0
+    return run_process(compiler, arr)
+}
+
+fn compile_two(compiler: *const u8, source1: *const u8, source2: *const u8, output: *const u8) -> i64 {
+    let mut arr: *mut i64 = int_to_ptr(mmap(128))
+    let mut ai: i64 = 0
+    ai = argv_add(arr, ai, compiler)
+    ai = argv_add(arr, ai, source1)
+    ai = argv_add(arr, ai, source2)
+    ai = argv_add(arr, ai, "-o")
+    ai = argv_add(arr, ai, output)
+    *(arr + ai) = 0
+    return run_process(compiler, arr)
+}
+
+fn report_fail(name: *const u8, stage: i64) -> void {
+    print("FAIL: ")
+    print(name)
+    print(" stage ")
+    print(stage)
+}
+
+fn report_ok(name: *const u8, code: i64) -> void {
+    print("OK: ")
+    print(name)
+    print(" exited ")
+    print(code)
+}
+
+fn gen_ready() -> bool {
+    let mut fd: i64 = open("build/native/svarac-gen2", 0, 0)
+    if fd < 0 { return false }
+    close(fd)
+    return true
+}
+
+fn run_positive(name: *const u8, expected: i64) -> i64 {
+    let mut source: *mut u8 = build_path("tests/native/", name, ".svr")
+    let mut out2: *mut u8 = build_path("build/native/tests/", name, "-gen2")
+    let mut out3: *mut u8 = build_path("build/native/tests/", name, "-gen3")
+    let mut rc: i64 = compile_one("build/native/svarac-gen2", source, out2)
+    if rc != 0 {
+        report_fail(name, 31)
+        return 31
+    }
+    rc = compile_one("build/native/svarac-gen3", source, out3)
+    if rc != 0 {
+        report_fail(name, 32)
+        return 32
+    }
+    let mut ba: *mut u8 = mmap(1048576)
+    let mut bb: *mut u8 = mmap(1048576)
+    if !files_equal(out2, out3, ba, bb, 1048575) {
+        report_fail(name, 33)
+        return 33
+    }
+    let mut k2: i64 = run_binary(out2)
+    let mut k3: i64 = run_binary(out3)
+    if k2 != expected {
+        report_fail(name, 34)
+        return 34
+    }
+    if k3 != expected {
+        report_fail(name, 34)
+        return 34
+    }
+    report_ok(name, k2)
+    return 0
+}
+
+// Negative test: compilation must fail on gen2 and gen3 (exit code not 0).
+fn run_negative(name: *const u8) -> i64 {
+    let mut source: *mut u8 = build_path("tests/native/", name, ".svr")
+    let mut out2: *mut u8 = build_path("build/native/tests/", name, "-gen2")
+    let mut out3: *mut u8 = build_path("build/native/tests/", name, "-gen3")
+    let mut rc: i64 = compile_one("build/native/svarac-gen2", source, out2)
+    if rc == 0 {
+        report_fail(name, 41)
+        return 41
+    }
+    let mut rc3: i64 = compile_one("build/native/svarac-gen3", source, out3)
+    if rc3 == 0 {
+        report_fail(name, 42)
+        return 42
+    }
+    report_ok(name, rc)
+    return 0
+}
+
+fn test_multifile() -> i64 {
+    let mut out2: *mut u8 = build_path("build/native/tests/", "multifile", "-gen2")
+    let mut out3: *mut u8 = build_path("build/native/tests/", "multifile", "-gen3")
+    let mut rc: i64 = compile_two("build/native/svarac-gen2", "tests/multifile/helper.svr", "tests/multifile/main.svr", out2)
+    if rc != 0 {
+        print("FAIL: multifile stage 51")
+        return 41
+    }
+    rc = compile_two("build/native/svarac-gen3", "tests/multifile/helper.svr", "tests/multifile/main.svr", out3)
+    if rc != 0 {
+        print("FAIL: multifile stage 52")
+        return 42
+    }
+    let mut ba: *mut u8 = mmap(1048576)
+    let mut bb: *mut u8 = mmap(1048576)
+    if !files_equal(out2, out3, ba, bb, 1048575) {
+        print("FAIL: multifile stage 53")
+        return 43
+    }
+    let mut k2: i64 = run_binary(out2)
+    let mut k3: i64 = run_binary(out3)
+    if k2 != 42 or k3 != 42 {
+        print("FAIL: multifile stage 54")
+        return 44
+    }
+    let mut out_dup: *mut u8 = build_path("build/native/tests/", "duplicate", "-gen2")
+    rc = compile_two("build/native/svarac-gen2", "tests/multifile/dup_a.svr", "tests/multifile/dup_b.svr", out_dup)
+    if rc != 11 {
+        print("FAIL: multifile stage 55")
+        return 45
+    }
+    rc = compile_two("build/native/svarac-gen3", "tests/multifile/dup_a.svr", "tests/multifile/dup_b.svr", out_dup)
+    if rc != 11 {
+        print("FAIL: multifile stage 56")
+        return 46
+    }
+    print("OK: multifile exited 42")
+    return 0
+}
+
+fn run_example(name: *const u8) -> i64 {
+    let mut source: *mut u8 = build_path("examples/", name, ".svr")
+    let mut out2: *mut u8 = build_path("build/native/examples/", name, "-gen2")
+    let mut out3: *mut u8 = build_path("build/native/examples/", name, "-gen3")
+    let mut rc: i64 = compile_one("build/native/svarac-gen2", source, out2)
+    if rc != 0 {
+        report_fail(name, 61)
+        return 61
+    }
+    rc = compile_one("build/native/svarac-gen3", source, out3)
+    if rc != 0 {
+        report_fail(name, 62)
+        return 62
+    }
+    let mut ba: *mut u8 = mmap(1048576)
+    let mut bb: *mut u8 = mmap(1048576)
+    if !files_equal(out2, out3, ba, bb, 1048575) {
+        report_fail(name, 63)
+        return 63
+    }
+    let mut k2: i64 = run_binary(out2)
+    let mut k3: i64 = run_binary(out3)
+    if k2 != 0 or k3 != 0 {
+        report_fail(name, 64)
+        return 64
+    }
+    report_ok(name, 0)
+    return 0
+}
+
+fn build() -> i64 {
+    if !sha256_matches("seed/svarac") {
+        print("error: seed/svarac hash does not match the recorded digest.")
+        return 11
+    }
+    mkdir_one("build")
+    mkdir_one("build/native")
+    let mut rc: i64 = compile_compiler("seed/svarac", "build/native/svarac-gen2")
+    if rc != 0 { return 12 }
+    if chmod755("build/native/svarac-gen2") < 0 { return 13 }
+    rc = compile_compiler("build/native/svarac-gen2", "build/native/svarac-gen3")
+    if rc != 0 { return 14 }
+    if chmod755("build/native/svarac-gen3") < 0 { return 15 }
+    let mut ba: *mut u8 = mmap(1048576)
+    let mut bb: *mut u8 = mmap(1048576)
+    if !files_equal("build/native/svarac-gen2", "build/native/svarac-gen3", ba, bb, 1048575) {
+        return 16
+    }
+    rc = compile_one("build/native/svarac-gen2", "tools/bootstrap.svr", "build/native/bootstrap-gen2")
+    if rc != 0 { return 17 }
+    if chmod755("build/native/bootstrap-gen2") < 0 { return 17 }
+    rc = compile_one("build/native/svarac-gen3", "tools/bootstrap.svr", "build/native/bootstrap-gen3")
+    if rc != 0 { return 18 }
+    if chmod755("build/native/bootstrap-gen3") < 0 { return 18 }
+    if !files_equal("build/native/bootstrap-gen2", "build/native/bootstrap-gen3", ba, bb, 1048575) {
+        return 19
+    }
+    print("OK: gen2 and gen3 are identical; bootstrap is deterministic.")
+    return 0
+}
+
+fn test() -> i64 {
+    if !gen_ready() {
+        print("error: gen2 not found; run the build mode first.")
+        return 21
+    }
+    mkdir_one("build")
+    mkdir_one("build/native")
+    mkdir_one("build/native/tests")
+    let mut failures: i64 = 0
+    if run_positive("large", 113) != 0 { failures = failures + 1 }
+    if run_positive("bit", 172) != 0 { failures = failures + 1 }
+    if run_positive("fib", 55) != 0 { failures = failures + 1 }
+    if run_positive("return_ptr", 9) != 0 { failures = failures + 1 }
+    if run_positive("jump", 49) != 0 { failures = failures + 1 }
+    if run_positive("loop2", 36) != 0 { failures = failures + 1 }
+    if run_positive("shortcircuit", 3) != 0 { failures = failures + 1 }
+    if run_positive("pointer_arith", 71) != 0 { failures = failures + 1 }
+    if run_positive("compound", 41) != 0 { failures = failures + 1 }
+    if run_positive("ptr_index", 121) != 0 { failures = failures + 1 }
+    if run_positive("text_literal", 143) != 0 { failures = failures + 1 }
+    if run_positive("literal", 60) != 0 { failures = failures + 1 }
+    if run_positive("for_loop", 77) != 0 { failures = failures + 1 }
+    if run_positive("file_io", 102) != 0 { failures = failures + 1 }
+    if run_positive("exit", 7) != 0 { failures = failures + 1 }
+    if run_positive("print", 0) != 0 { failures = failures + 1 }
+    if run_positive("array_literal", 83) != 0 { failures = failures + 1 }
+    if run_negative("must_fail") != 0 { failures = failures + 1 }
+    if run_positive("address", 99) != 0 { failures = failures + 1 }
+    if run_negative("evil_comment") != 0 { failures = failures + 1 }
+    if run_positive("arithmetic", 106) != 0 { failures = failures + 1 }
+    if run_positive("struct_literal", 42) != 0 { failures = failures + 1 }
+    if run_positive("features_080", 16) != 0 { failures = failures + 1 }
+    if run_negative("immutable_fail") != 0 { failures = failures + 1 }
+    if run_negative("const_ptr_fail") != 0 { failures = failures + 1 }
+    if run_positive("features_090", 44) != 0 { failures = failures + 1 }
+    if run_positive("stdlib_builtin", 0) != 0 { failures = failures + 1 }
+    if run_positive("array_bounds", 134) != 0 { failures = failures + 1 }
+    if run_negative("type_fail") != 0 { failures = failures + 1 }
+    if run_negative("arg_fail") != 0 { failures = failures + 1 }
+    if run_negative("return_fail") != 0 { failures = failures + 1 }
+    if run_negative("condition_fail") != 0 { failures = failures + 1 }
+    if run_negative("cast_unsafe_fail") != 0 { failures = failures + 1 }
+    if run_negative("call_unsafe_fail") != 0 { failures = failures + 1 }
+    if run_negative("cast_fail") != 0 { failures = failures + 1 }
+    if run_negative("duplicate_fail") != 0 { failures = failures + 1 }
+    if run_negative("array_mixed_fail") != 0 { failures = failures + 1 }
+    if run_negative("builtin_fail") != 0 { failures = failures + 1 }
+    if run_positive("strict_types", 42) != 0 { failures = failures + 1 }
+    if run_negative("narrowing_fail") != 0 { failures = failures + 1 }
+    if run_negative("literal_u8_fail") != 0 { failures = failures + 1 }
+    if run_negative("div_zero_fail") != 0 { failures = failures + 1 }
+    if run_negative("unary_fail") != 0 { failures = failures + 1 }
+    if run_negative("ptr_compare_fail") != 0 { failures = failures + 1 }
+    if run_negative("stmt_expr_fail") != 0 { failures = failures + 1 }
+    if run_negative("enum_mixed_fail") != 0 { failures = failures + 1 }
+    if run_negative("compound_narrow_fail") != 0 { failures = failures + 1 }
+    if run_negative("modulo_zero_fail") != 0 { failures = failures + 1 }
+    if run_positive("compound_u8", 3) != 0 { failures = failures + 1 }
+    if test_multifile() != 0 { failures = failures + 1 }
+    print("Tests finished with failures: ")
+    print(failures)
+    if failures != 0 { return 1 }
+    return 0
+}
+
+fn examples() -> i64 {
+    if !gen_ready() {
+        print("error: gen2 not found; run the build mode first.")
+        return 21
+    }
+    mkdir_one("build")
+    mkdir_one("build/native")
+    mkdir_one("build/native/examples")
+    let mut failures: i64 = 0
+    if run_example("hello") != 0 { failures = failures + 1 }
+    if run_example("fibonacci") != 0 { failures = failures + 1 }
+    if run_example("struct_pointer") != 0 { failures = failures + 1 }
+    if run_example("features_090") != 0 { failures = failures + 1 }
+    print("Examples finished with failures: ")
+    print(failures)
+    if failures != 0 { return 1 }
+    return 0
+}
+
+fn install(folder: *const u8) -> i64 {
+    if !gen_ready() {
+        print("error: gen2 not found; run the build mode first.")
+        return 41
+    }
+    make_dirs(folder, strlen(folder))
+    let mut dst: *mut u8 = join_path(folder, "/svarac")
+    if !copy_file("build/native/svarac-gen2", dst) { return 42 }
+    if chmod755(dst) < 0 { return 43 }
+    print("OK: svarac installed at ")
+    print(folder)
+    print("\n")
+    return 0
+}
+
+fn uninstall(folder: *const u8) -> i64 {
+    let mut dst: *mut u8 = join_path(folder, "/svarac")
+    let mut rc: i64 = syscall(87, dst, 0, 0, 0, 0, 0)
+    if rc < 0 {
+        print("error: could not remove target file.")
+        return 44
+    }
+    print("OK: svarac removed from ")
+    print(folder)
+    print("\n")
+    return 0
+}
+
+fn main() -> i64 {
+    if arg_count() < 2 {
+        print("Usage: bootstrap build|test|examples|install <dir>|uninstall <dir>")
+        return 2
+    }
+    let mut mode: *mut u8 = raw_arg(1)
+    if str_eq(mode, "build") { return build() }
+    if str_eq(mode, "test") { return test() }
+    if str_eq(mode, "examples") { return examples() }
+    if str_eq(mode, "install") {
+        if arg_count() < 3 { return 2 }
+        return install(raw_arg(2))
+    }
+    if str_eq(mode, "uninstall") {
+        if arg_count() < 3 { return 2 }
+        return uninstall(raw_arg(2))
+    }
+    print("error: unknown mode.")
+    return 2
+}
