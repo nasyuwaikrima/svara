@@ -11,7 +11,7 @@ Usage: svarac <input.svr>... -o <output>
 Flags:
 
 - `--help` / `-h` — print usage and exit 0 (prints to stdout)
-- `--version` — print `svarac 0.11.0` and exit 0
+- `--version` — print `svarac 0.12.0` and exit 0
 - `-o <output>` — required last two arguments in normal compile mode
 
 Behavior:
@@ -21,10 +21,11 @@ Behavior:
 - Invalid usage prints usage to stderr and exits 2.
 - Unreadable input exits 3; empty/oversized input exits 4.
 - Lexer/parser/type/codegen errors print diagnostics to stderr and exit 10/11/13; missing `main` exits 12.
+- Runtime bounds-check failures exit 134; runtime division/modulo traps exit 136.
 
 ## Tools
 
-- `bootstrap` (`tools/bootstrap.svr`): `build | test | examples | install <dir> | uninstall <dir>`
+- `bootstrap` (`tools/bootstrap.svr`): `build | test | examples | install <dir> | uninstall <dir>`. Negative corpus tests assert both the expected compiler exit code and diagnostic error token (stderr is captured for gen2 and gen3).
 - `svara-fmt` (`tools/format.svr`): conservative formatter (`--check [file]` supported); normalizes whitespace outside literals/comments.
 - `install.sh`: bootstraps, tests (by default), installs `svarac`, `svara`, and `svara-fmt`.
 

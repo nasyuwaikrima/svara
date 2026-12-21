@@ -4,7 +4,7 @@
 
 Svara is a self-hosted native language project. The compiler is written in Svara and emits static Linux x86-64 ELF binaries.
 
-Current implemented line: **Svara Core 0.11.0** (pre-1.0).
+Current implemented line: **Svara Core 0.12.0** (pre-1.0).
 
 ## Components
 
@@ -44,6 +44,6 @@ There is no IR or optimizer pipeline yet; code generation is direct AST-to-x86-6
 - Target: Linux x86-64 only.
 - No external runtime/stdlib linkage in generated binaries.
 - No real module/import system yet; multi-file means concatenating sources into one unit.
-- Safety model is partial: explicit `unsafe` gates pointer casts and `unsafe fn` calls, but not yet pointer dereference/index/field access; there is no borrow checker.
+- Safety model is partial: explicit `unsafe` gates pointer casts, pointer dereference/index/field access, the low-level memory/syscall builtins (`int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, `memset`), and `unsafe fn` calls. There is no borrow checker, ownership model, or lifetime analysis, and some low-level operations such as pointer arithmetic/comparisons and I/O builtins remain available in safe code.
 - No `str`/slice type, tagged unions, generics, traits, closures, `defer`, `loop`, `match`, `asm`, floats, or optimizer.
-- Basic struct/array by-value arguments, returns, and assignment are tested; a full aggregate ABI specification is still pending.
+- Natural aggregate layout and copy-by-value arguments, returns, and assignment use an internal compiler ABI (including hidden sret for aggregate returns); this is not a C/System V ABI guarantee. Aggregate equality is not implemented.

@@ -1,5 +1,5 @@
 struct Box { value: i64 small: u8 }
-fn main() -> i64 {
+unsafe fn main() -> i64 {
     let mut x: i64 = 10
     x += 5
     x -= 3

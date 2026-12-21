@@ -1,48 +1,48 @@
 // Entry module: command-line interface and multi-file compilation driver.
 
-fn fill_usage(b: *mut u8) -> i64 {
+unsafe fn fill_usage(b: *mut u8) -> i64 {
     return copy_cstr(b, 0, "Usage: svarac <input.svr>... -o <output>\n")
 }
 
-fn fill_help(b: *mut u8) -> i64 {
+unsafe fn fill_help(b: *mut u8) -> i64 {
     return copy_cstr(b, 0, "--help")
 }
 
-fn fill_h_flag(b: *mut u8) -> i64 {
+unsafe fn fill_h_flag(b: *mut u8) -> i64 {
     return copy_cstr(b, 0, "-h")
 }
 
-fn fill_o_flag(b: *mut u8) -> i64 {
+unsafe fn fill_o_flag(b: *mut u8) -> i64 {
     return copy_cstr(b, 0, "-o")
 }
 
-fn fill_version_flag(b: *mut u8) -> i64 {
+unsafe fn fill_version_flag(b: *mut u8) -> i64 {
     return copy_cstr(b, 0, "--version")
 }
 
-fn fill_version_text(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "svarac 0.11.0\n")
+unsafe fn fill_version_text(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "svarac 0.12.0\n")
 }
 
-fn fill_error_open(b: *mut u8) -> i64 {
+unsafe fn fill_error_open(b: *mut u8) -> i64 {
     return copy_cstr(b, 0, "error: could not open input file.\n")
 }
 
-fn fill_error_empty(b: *mut u8) -> i64 {
+unsafe fn fill_error_empty(b: *mut u8) -> i64 {
     return copy_cstr(b, 0, "error: input file is empty.\n")
 }
 
-fn fill_error_large(b: *mut u8) -> i64 {
+unsafe fn fill_error_large(b: *mut u8) -> i64 {
     return copy_cstr(b, 0, "error: input file is too large.\n")
 }
 
-fn print_usage(fd: i64) -> void {
+unsafe fn print_usage(fd: i64) -> void {
     let mut msg: *mut u8 = map_memory(128)
     let mut pj: i64 = fill_usage(msg)
     write_all_fd(fd, msg, pj)
 }
 
-fn main() -> i64 {
+unsafe fn main() -> i64 {
     let mut argc: i64 = arg_count()
     if argc == 2 {
         let mut a1: *mut u8 = raw_arg(1)

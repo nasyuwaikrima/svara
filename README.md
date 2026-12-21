@@ -2,7 +2,7 @@
 
 Svara is a small, self-hosted native programming language project. The compiler is written in Svara, compiles to static Linux x86-64 ELF binaries, and is bootstrapped from a committed seed binary.
 
-> Status: **experimental / pre-1.0**. The current implemented compiler is **Svara Core 0.11.0**. The project is not yet a general-purpose 1.0 language.
+> Status: **experimental / pre-1.0**. The current implemented compiler is **Svara Core 0.12.0**. The project is not yet a general-purpose 1.0 language.
 
 ## What works today
 
@@ -11,11 +11,15 @@ Svara is a small, self-hosted native programming language project. The compiler 
 - Multi-file compilation: all `.svr` inputs are concatenated into one compilation unit.
 - Implemented language surface:
   - functions, `let` / `let mut` / `const` bindings, type inference and optional explicit types;
-  - `i64`, `u8`, `bool`, `void`, `usize`/`isize` (64-bit aliases), `*T` / `*mut T` / `*const T` pointers, fixed arrays `[T; N]`, structs, C-like enums;
+  - `i64`, `u8`, `bool`, `void`, `usize`/`isize` (64-bit aliases), `*T` / `*mut T` / `*const T` pointers, fixed arrays `[T; N]` (including zero-length arrays), structs (including empty structs), C-like enums;
   - `if` / `else if` / `else`, `while`, C-style `for`, `break`, `continue`, `return`, `unsafe` blocks and `unsafe fn`;
   - integer literals (decimal, `0x` hex, `0b` binary, `_` separators), char/string literals with escapes, arrays, casts with `as`, address-of (`&`, `&mut`), dereference, pointer arithmetic/indexing/field access;
+  - pointer dereference, pointer indexing, pointer field access, and the low-level builtins (`int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, `memset`) require an `unsafe` context (error 99);
+  - natural aggregate layout and aggregate copy-by-value on binding, assignment, arguments, and returns (internal calling convention, not C ABI);
+  - integer arithmetic promotes to `i64`; `u8` narrowing wraps on explicit cast, storage, and compound assignment;
   - bounds checks on fixed-array indexing (out-of-range stops with exit code 134);
-  - basic struct/array by-value arguments, returns, and assignment.
+  - compile-time rejection of constant division/modulo problems (errors 102/122/123) and deterministic runtime division traps (exit code 136);
+  - non-void functions must return on every path under conservative analysis (error 124).
 - Builtins (English-only): `print`, `read`, `write`, `open`, `close`, `exit`, `int_to_ptr`, `ptr_to_int`, `arg_count`, `raw_arg`, `syscall`, `mmap`, `memcpy`, `memset`, `strlen`, `str_eq`, `write_all`, `read_all`.
 - Human-readable English diagnostics with error codes, source locations, expected/found context, and hints.
 - Conservative whitespace formatter (`svara-fmt`) with `--check`.
@@ -26,9 +30,11 @@ Svara is a small, self-hosted native programming language project. The compiler 
 - `str`/slice types, tagged unions, generics, traits, closures, `defer`, floats.
 - `loop`, `match`, and inline `asm` syntax.
 - Module/import system (multi-file currently means "merge sources into one unit").
-- Full general type checker, full `unsafe` gating for pointer dereference/index/field access, and a complete borrow/ownership model.
-- Full exhaustive ABI/calling-convention guarantees for every aggregate shape; only basic struct/array by-value cases are tested.
+- Full general type checker, complete borrow/ownership/lifetime analysis, and a full memory-safety guarantee.
+- Aggregate equality and ordering (`==`/`!=` on arrays/structs currently fail with error 113).
+- C-compatible/System V aggregate ABI and `extern "C"`/FFI; the aggregate ABI is an internal compiler convention.
 - Optimizer passes, non-x86_64 backends, and a standard library beyond the builtins.
+- Full `unsafe` gating for every low-level operation: pointer arithmetic/comparisons, `&`/`&mut`, and several I/O/string builtins are still available in safe code (see [docs/safety.md](docs/safety.md)).
 
 ## Quick start
 

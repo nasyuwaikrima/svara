@@ -32,8 +32,8 @@ Svara uses a seed-based bootstrap to keep the compiler self-hosted.
 - The project avoids external language toolchains in the main build path.
 - CI also enforces repository hygiene (no `.rs`, no `Makefile`, no shell scripts other than `install.sh`).
 
-## Current recorded hashes (0.11.0)
+## Current recorded hashes (0.12.0)
 
-- `sha256(seed/svarac)` = `5bbfa89a94f033b59d60c98d27cef5f4b7d35df801c0362af69cc0ece79e275a`
-- `sha256(gen2)` = `5bbfa89a94f033b59d60c98d27cef5f4b7d35df801c0362af69cc0ece79e275a`
-- `sha256(gen3)` = `5bbfa89a94f033b59d60c98d27cef5f4b7d35df801c0362af69cc0ece79e275a`
+- `sha256(seed/svarac)` = `b4c4511c6b94899e79fb0adc47a01d2ecf6883f868222c03a39ce03a4bd40199`
+- `sha256(gen2)` = `b4c4511c6b94899e79fb0adc47a01d2ecf6883f868222c03a39ce03a4bd40199`
+- `sha256(gen3)` = `b4c4511c6b94899e79fb0adc47a01d2ecf6883f868222c03a39ce03a4bd40199`

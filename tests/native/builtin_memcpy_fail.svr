@@ -1,0 +1,7 @@
+// 0.12.0: memcpy requires an unsafe context (error 99).
+fn main() -> i64 {
+    let mut b: u8 = 0
+    let mut p: *mut u8 = &mut b
+    memcpy(p, p, 1)
+    return 0
+}

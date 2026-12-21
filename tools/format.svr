@@ -12,11 +12,11 @@
 //   - the file ends with exactly one "\n".
 // Text literal and comment contents are copied verbatim.
 
-fn load_byte(p: *mut u8, i: i64) -> i64 {
+unsafe fn load_byte(p: *mut u8, i: i64) -> i64 {
     return ptr_to_int(*(p + i))
 }
 
-fn cstr_equal(p: *mut u8, text: *const u8) -> bool {
+unsafe fn cstr_equal(p: *mut u8, text: *const u8) -> bool {
     let mut i: i64 = 0
     while *(text + i) != 0 {
         if *(p + i) != *(text + i) { return false }
@@ -25,7 +25,7 @@ fn cstr_equal(p: *mut u8, text: *const u8) -> bool {
     return *(p + i) == 0
 }
 
-fn read_all_fd(fd: i64, buf: *mut u8, cap: i64) -> i64 {
+unsafe fn read_all_fd(fd: i64, buf: *mut u8, cap: i64) -> i64 {
     let mut pos: i64 = 0
     while pos < cap {
         let mut n: i64 = read(fd, buf + pos, cap - pos)
@@ -36,7 +36,7 @@ fn read_all_fd(fd: i64, buf: *mut u8, cap: i64) -> i64 {
     return pos
 }
 
-fn write_all_fd(fd: i64, buf: *mut u8, len: i64) -> bool {
+unsafe fn write_all_fd(fd: i64, buf: *mut u8, len: i64) -> bool {
     let mut pos: i64 = 0
     while pos < len {
         let mut n: i64 = write(fd, buf + pos, len - pos)
@@ -47,7 +47,7 @@ fn write_all_fd(fd: i64, buf: *mut u8, len: i64) -> bool {
 }
 
 // Format src[0..n] into dst; return the resulting length.
-fn format_buffer(src: *mut u8, n: i64, dst: *mut u8) -> i64 {
+unsafe fn format_buffer(src: *mut u8, n: i64, dst: *mut u8) -> i64 {
     let mut o: i64 = 0
     let mut i: i64 = 0
     let mut newline_run: i64 = 0
@@ -177,7 +177,7 @@ fn format_buffer(src: *mut u8, n: i64, dst: *mut u8) -> i64 {
     return o
 }
 
-fn buffers_differ(src: *mut u8, n: i64, dst: *mut u8, m: i64) -> bool {
+unsafe fn buffers_differ(src: *mut u8, n: i64, dst: *mut u8, m: i64) -> bool {
     if n != m { return true }
     let mut i: i64 = 0
     while i < n {
@@ -187,7 +187,7 @@ fn buffers_differ(src: *mut u8, n: i64, dst: *mut u8, m: i64) -> bool {
     return false
 }
 
-fn main() -> i64 {
+unsafe fn main() -> i64 {
     if arg_count() < 2 {
         print("Usage: format [--check] <file.svr>\n")
         return 2

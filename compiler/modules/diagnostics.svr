@@ -1,6 +1,6 @@
 // Diagnostics module: text utilities, message tables, and error reporting.
 
-fn write_all_fd(fd: i64, b: *mut u8, len: i64) -> void {
+unsafe fn write_all_fd(fd: i64, b: *mut u8, len: i64) -> void {
     let mut pos: i64 = 0
     while pos < len {
         let mut n: i64 = syscall(1, fd, b + pos, len - pos, 0, 0, 0)
@@ -9,7 +9,7 @@ fn write_all_fd(fd: i64, b: *mut u8, len: i64) -> void {
     }
 }
 
-fn append_number(b: *mut u8, pos0: i64, value0: i64) -> i64 {
+unsafe fn append_number(b: *mut u8, pos0: i64, value0: i64) -> i64 {
     let mut pos: i64 = pos0
     let mut value: i64 = value0
     if value < 0 {
@@ -37,7 +37,7 @@ fn append_number(b: *mut u8, pos0: i64, value0: i64) -> i64 {
     return pos
 }
 
-fn copy_bytes(b: *mut u8, pos: i64, src: *mut u8, len: i64) -> i64 {
+unsafe fn copy_bytes(b: *mut u8, pos: i64, src: *mut u8, len: i64) -> i64 {
     let mut i: i64 = 0
     while i < len {
         *(b + pos + i) = *(src + i)
@@ -46,7 +46,7 @@ fn copy_bytes(b: *mut u8, pos: i64, src: *mut u8, len: i64) -> i64 {
     return pos + len
 }
 
-fn cstr_equal(a: *mut u8, b: *mut u8) -> bool {
+unsafe fn cstr_equal(a: *mut u8, b: *mut u8) -> bool {
     let mut i: i64 = 0
     while true {
         if *(a + i) != *(b + i) { return false }
@@ -55,7 +55,7 @@ fn cstr_equal(a: *mut u8, b: *mut u8) -> bool {
     }
 }
 
-fn copy_cstr(b: *mut u8, pos: i64, s: *const u8) -> i64 {
+unsafe fn copy_cstr(b: *mut u8, pos: i64, s: *const u8) -> i64 {
     let mut i: i64 = 0
     while *(s + i) != 0 {
         *(b + pos + i) = *(s + i)
@@ -64,7 +64,7 @@ fn copy_cstr(b: *mut u8, pos: i64, s: *const u8) -> i64 {
     return pos + i
 }
 
-fn digit_count(value: i64) -> i64 {
+unsafe fn digit_count(value: i64) -> i64 {
     let mut n: i64 = value
     if n < 0 { n = 0 - n }
     let mut d: i64 = 1
@@ -75,7 +75,7 @@ fn digit_count(value: i64) -> i64 {
     return d
 }
 
-fn fill_spaces(b: *mut u8, pos: i64, count: i64) -> i64 {
+unsafe fn fill_spaces(b: *mut u8, pos: i64, count: i64) -> i64 {
     let mut i: i64 = 0
     while i < count {
         *(b + pos + i) = 32
@@ -84,7 +84,7 @@ fn fill_spaces(b: *mut u8, pos: i64, count: i64) -> i64 {
     return pos + count
 }
 
-fn error_message(code: i64) -> *const u8 {
+unsafe fn error_message(code: i64) -> *const u8 {
     if code == 10 { return "unknown character" }
     if code == 12 { return "function `main` not found" }
     if code == 20 { return "invalid array length" }
@@ -171,9 +171,11 @@ fn error_message(code: i64) -> *const u8 {
     if code == 120 { return "expected `}` closing enum" }
     if code == 121 { return "expected `{` after `unsafe`" }
     if code == 122 { return "division by zero" }
+    if code == 123 { return "division overflow in constant expression" }
+    if code == 124 { return "missing return in non-void function" }
     return "internal error"
 }
-fn error_help(code: i64) -> *const u8 {
+unsafe fn error_help(code: i64) -> *const u8 {
     if code == 60 { return "declare the name with `let`, `const`, or `fn` before use" }
     if code == 76 { return "check the function name spelling and make sure it is declared" }
     if code == 95 { return "use `let mut`, `*mut T`, or `&mut` for values that can change" }
@@ -188,9 +190,11 @@ fn error_help(code: i64) -> *const u8 {
     if code == 119 { return "write enum declarations as `enum Name { ... }`" }
     if code == 121 { return "write unsafe blocks as `unsafe { ... }`" }
     if code == 122 { return "ensure the divisor is non-zero before `/` or `%`" }
+    if code == 123 { return "avoid dividing the minimum i64 value by -1" }
+    if code == 124 { return "ensure every control-flow path returns a value" }
     return ""
 }
-fn file_for(k: *mut Context, pos: i64) -> *mut FileInfo {
+unsafe fn file_for(k: *mut Context, pos: i64) -> *mut FileInfo {
     if k.file_count <= 0 { return int_to_ptr(0) }
     let mut i: i64 = 0
     while i < k.file_count {
@@ -201,7 +205,7 @@ fn file_for(k: *mut Context, pos: i64) -> *mut FileInfo {
     return k.file_list + k.file_count - 1
 }
 
-fn line_start(k: *mut Context, pos: i64) -> i64 {
+unsafe fn line_start(k: *mut Context, pos: i64) -> i64 {
     let mut i: i64 = pos
     while i > 0 and load8(k.source + i - 1) != 10 {
         i = i - 1
@@ -209,7 +213,7 @@ fn line_start(k: *mut Context, pos: i64) -> i64 {
     return i
 }
 
-fn line_end(k: *mut Context, pos: i64) -> i64 {
+unsafe fn line_end(k: *mut Context, pos: i64) -> i64 {
     let mut i: i64 = pos
     while i < k.source_length and load8(k.source + i) != 10 {
         i = i + 1
@@ -217,7 +221,7 @@ fn line_end(k: *mut Context, pos: i64) -> i64 {
     return i
 }
 
-fn line_number(k: *mut Context, pos: i64) -> i64 {
+unsafe fn line_number(k: *mut Context, pos: i64) -> i64 {
     let mut b: i64 = 1
     let mut begin: i64 = 0
     let mut file: *mut FileInfo = file_for(k, pos)
@@ -230,7 +234,7 @@ fn line_number(k: *mut Context, pos: i64) -> i64 {
     return b
 }
 
-fn column_number(k: *mut Context, pos: i64) -> i64 {
+unsafe fn column_number(k: *mut Context, pos: i64) -> i64 {
     let mut c: i64 = 1
     let mut begin: i64 = 0
     let mut file: *mut FileInfo = file_for(k, pos)
@@ -243,7 +247,7 @@ fn column_number(k: *mut Context, pos: i64) -> i64 {
     return c
 }
 
-fn write_type(k: *mut Context, b: *mut u8, pos0: i64, t: *mut Type) -> i64 {
+unsafe fn write_type(k: *mut Context, b: *mut u8, pos0: i64, t: *mut Type) -> i64 {
     let mut pos: i64 = pos0
     if t == int_to_ptr(0) { return copy_cstr(b, pos, "?") }
     if t.tag == 1 { return copy_cstr(b, pos, "i64") }
@@ -272,7 +276,7 @@ fn write_type(k: *mut Context, b: *mut u8, pos0: i64, t: *mut Type) -> i64 {
     return copy_cstr(b, pos, "?")
 }
 
-fn write_error_base(k: *mut Context, msg: *mut u8, code: i64) -> i64 {
+unsafe fn write_error_base(k: *mut Context, msg: *mut u8, code: i64) -> i64 {
     let mut pos: i64 = copy_cstr(msg, 0, "error: ")
     pos = copy_cstr(msg, pos, error_message(code))
     pos = copy_cstr(msg, pos, " (error ")
@@ -281,7 +285,7 @@ fn write_error_base(k: *mut Context, msg: *mut u8, code: i64) -> i64 {
     return pos
 }
 
-fn write_error_help(msg: *mut u8, pos0: i64, code: i64) -> i64 {
+unsafe fn write_error_help(msg: *mut u8, pos0: i64, code: i64) -> i64 {
     let mut pos: i64 = pos0
     let mut h: *const u8 = error_help(code)
     if *(h) != 0 {
@@ -293,14 +297,14 @@ fn write_error_help(msg: *mut u8, pos0: i64, code: i64) -> i64 {
     return pos
 }
 
-fn report_error(k: *mut Context, code: i64) -> void {
+unsafe fn report_error(k: *mut Context, code: i64) -> void {
     let mut msg: *mut u8 = map_memory(2048)
     let mut pos: i64 = write_error_base(k, msg, code)
     pos = write_error_help(msg, pos, code)
     write(2, msg, pos)
 }
 
-fn report_error_at(k: *mut Context, code: i64, pos0: i64) -> void {
+unsafe fn report_error_at(k: *mut Context, code: i64, pos0: i64) -> void {
     // Buffer size scales with the source length so long source lines, type
     // names, and file paths never overflow.
     let mut msg: *mut u8 = map_memory(k.source_length * 8 + 16384)

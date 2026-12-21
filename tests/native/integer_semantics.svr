@@ -1,0 +1,77 @@
+// 0.12.0: integer promotion, u8 narrowing, casts, shifts, and division.
+enum Kind { Alpha = 1, Beta = 7 }
+
+fn narrow(v: i64) -> u8 {
+    return v as u8
+}
+
+fn wrap_add(a: u8, b: u8) -> u8 {
+    return (a + b) as u8
+}
+
+fn main() -> i64 {
+    let x: u8 = 250
+    let y: u8 = 10
+    if x + y != 260 { return 1 }
+    if x - 255 != -5 { return 2 }
+    if (x + y) as u8 != 4 { return 3 }
+    if x * 2 != 500 { return 4 }
+    if x < y or x <= 249 or not (x > y) { return 5 }
+
+    let mut m: u8 = 250
+    m += 10
+    if m != 4 { return 6 }
+    m -= 5
+    if m != 255 { return 7 }
+    m *= 2
+    if m != 254 { return 8 }
+    m /= 2
+    if m != 127 { return 9 }
+    m %= 10
+    if m != 7 { return 10 }
+    let mut s: u8 = 1
+    s -= 2
+    if s != 255 { return 11 }
+
+    let big: i64 = 300
+    if big as u8 != 44 { return 12 }
+    if (-1) as u8 != 255 { return 13 }
+    if 0 as bool != false { return 14 }
+    if (2 as bool) != true { return 15 }
+    if true as i64 != 1 or false as i64 != 0 { return 16 }
+    if wrap_add(200, 100) != 44 { return 17 }
+    if narrow(257) != 1 { return 18 }
+
+    let e: Kind = Kind.Beta
+    if e + 2 != 9 { return 19 }
+    if 2 + e != 9 { return 20 }
+    if (e + 2) * 2 != 18 { return 21 }
+    if e - 10 != -3 { return 22 }
+
+    let bits: u8 = 240
+    if (bits | 15) != 255 { return 23 }
+    if (bits & 15) != 0 { return 24 }
+    if (bits ^ 255) != 15 { return 25 }
+    if (bits << 1) != 480 { return 26 }
+    if (bits >> 4) != 15 { return 27 }
+    if (bits * 2) != 480 { return 28 }
+    if -bits != -240 { return 29 }
+    if (~bits) != -241 { return 30 }
+    if (~bits & 255) != 15 { return 31 }
+
+    let a: i64 = -7
+    let b: i64 = 2
+    if a / b != -3 { return 32 }
+    if a % b != -1 { return 33 }
+    if 7 / (-2) != -3 { return 34 }
+    if 7 % (-2) != 1 { return 35 }
+    if (-7) / (-2) != 3 { return 36 }
+    if (-7) % (-2) != -1 { return 37 }
+
+    let mut q: i64 = 100
+    q /= 7
+    if q != 14 { return 38 }
+    q %= 5
+    if q != 4 { return 39 }
+    return 0
+}

@@ -1,0 +1,64 @@
+// 0.12.0: pointer and low-level builtin operations work in unsafe contexts.
+struct Pair { a: i64 b: i64 }
+
+unsafe fn bump(p: *mut i64) -> i64 {
+    *p += 1
+    return *p
+}
+
+fn main() -> i64 {
+    let mut x: i64 = 41
+    let mut p: *mut i64 = &mut x
+    unsafe {
+        if *p != 41 { return 1 }
+        *p = 42
+        if p[0] != 42 { return 2 }
+        if bump(p) != 43 { return 3 }
+    }
+    if x != 43 { return 4 }
+
+    let mut pair: Pair = Pair { a: 10, b: 20 }
+    let mut pp: *mut Pair = &mut pair
+    unsafe {
+        if pp.a != 10 or pp.b != 20 { return 5 }
+        pp.b = 25
+        (*pp).a = 15
+    }
+    if pair.a != 15 or pair.b != 25 { return 6 }
+
+    let mut arr: [i64; 3] = [1, 2, 3]
+    let mut ap: *mut i64 = &mut arr[0]
+    unsafe {
+        ap[1] = 22
+        *(ap + 2) = 33
+        if ap[0] != 1 or (ap + 1)[0] != 22 { return 7 }
+    }
+    if arr[1] != 22 or arr[2] != 33 { return 8 }
+
+    let mut bytes: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
+    let mut src: [u8; 4] = [1, 2, 3, 4]
+    unsafe {
+        let mut dst_ptr: *mut u8 = &mut bytes[0]
+        let mut src_ptr: *mut u8 = &mut src[0]
+        memset(dst_ptr, 65, 4)
+        if bytes[0] != 65 or bytes[3] != 65 or bytes[4] != 0 { return 9 }
+        memcpy(dst_ptr, src_ptr, 4)
+        if bytes[0] != 1 or bytes[1] != 2 or bytes[2] != 3 or bytes[3] != 4 { return 10 }
+        if bytes[4] != 0 { return 11 }
+
+        let mut null_ptr: *mut i64 = int_to_ptr(0)
+        if null_ptr != int_to_ptr(0) or ptr_to_int(null_ptr) != 0 { return 12 }
+        let mut raw: i64 = ptr_to_int(dst_ptr)
+        let mut same: *mut u8 = raw as *mut u8
+        if same != dst_ptr { return 13 }
+
+        let mut memory: *mut u8 = mmap(32)
+        if memory == int_to_ptr(0) { return 14 }
+        *memory = 7
+        if *memory != 7 { return 15 }
+
+        let mut pid: i64 = syscall(39, 0, 0, 0, 0, 0, 0)
+        if pid <= 0 { return 16 }
+    }
+    return 0
+}

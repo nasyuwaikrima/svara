@@ -9,7 +9,7 @@ fn add(a: i64, b: i64) -> i64 {
     return a + b
 }
 
-fn main() -> i64 {
+unsafe fn main() -> i64 {
     const K: usize = 4
     let mut t: Point = Point { x: 3, y: 4 }
     let mut p: *mut Point = &mut t

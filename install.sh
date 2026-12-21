@@ -14,7 +14,7 @@
 #     CI rejects other .sh files.
 set -u
 
-INSTALLER_VERSION="0.11.0"
+INSTALLER_VERSION="0.12.0"
 DEFAULT_PREFIX="${SVARA_PREFIX:-$HOME/.local}"
 PREFIX="$DEFAULT_PREFIX"
 DO_TEST=1
@@ -224,7 +224,7 @@ Usage:
   svara version                     compiler version
   svara help                        show this help
 
-Note: the current compiler is Svara Core 0.11.0 (implemented native subset).
+Note: the current compiler is Svara Core 0.12.0 (implemented native subset).
 This wrapper is thin; other compiler options are forwarded to svarac.
 EOF
 }

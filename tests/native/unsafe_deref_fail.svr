@@ -1,0 +1,6 @@
+// 0.12.0: pointer dereference requires an unsafe context (error 99).
+fn main() -> i64 {
+    let mut x: i64 = 1
+    let mut p: *mut i64 = &mut x
+    return *p
+}

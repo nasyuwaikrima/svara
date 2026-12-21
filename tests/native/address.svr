@@ -1,5 +1,5 @@
 struct Point { x: i64 y: i64 }
-fn main() -> i64 {
+unsafe fn main() -> i64 {
     let mut x: i64 = 41
     let mut p: *mut i64 = &mut x
     if *p != 41 { return 1 }

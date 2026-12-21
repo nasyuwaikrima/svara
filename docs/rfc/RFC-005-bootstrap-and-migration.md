@@ -4,12 +4,12 @@
 |---|---|
 | RFC | 005 |
 | Title | Bootstrap and Migration |
-| Status | **Historical proposal / partly executed through 0.8.0–0.11.0 seed rotations** |
+| Status | **Historical proposal / partly executed through 0.8.0–0.12.0 seed rotations** |
 | Draft date | 2026-12-16 |
 | Depends on | RFC-001, RFC-004 |
 | Affects | RFC-006, RFC-009, RFC-010 |
 
-> **Implementation note (0.11.0):** The internationalization migration is complete in source/tools/tests/docs, and the seed was rotated to the final 0.11.0 compiler. Current seed/gen2/gen3 hash: `5bbfa89a94f033b59d60c98d27cef5f4b7d35df801c0362af69cc0ece79e275a`. The bootstrap chain and test corpus are the regression gate. See [../bootstrap.md](../bootstrap.md) and [../../docs/native/bootstrap.md](../native/bootstrap.md).
+> **Implementation note (0.12.0):** The internationalization migration is complete in source/tools/tests/docs, and the seed was rotated to the final 0.12.0 compiler. Current seed/gen2/gen3 hash: `b4c4511c6b94899e79fb0adc47a01d2ecf6883f868222c03a39ce03a4bd40199`. The bootstrap chain and test corpus (including negative tests that assert compiler exit codes and diagnostic error tokens) are the regression gate. See [../bootstrap.md](../bootstrap.md) and [../../docs/native/bootstrap.md](../native/bootstrap.md).
 
 ## 1. Summary
 

@@ -4,11 +4,11 @@
 |---|---|
 | RFC | 009 |
 | Title | Implementation Plan (Design-Only) |
-| Status | **Historical design proposal; later work executed in simplified form through 0.10.0–0.11.0** |
+| Status | **Historical design proposal; later work executed in simplified form through 0.10.0–0.12.0** |
 | Draft date | 2026-12-16 |
 | Depends on | RFC-001..008 |
 
-> **Implementation note (0.11.0):** This plan was a pre-implementation design checklist. Actual evolution completed: international English surface, modular compiler source, multi-file driver, diagnostics, seed rotations, tools/tests/docs migration. Remaining work is tracked in [../roadmap.md](../roadmap.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
+> **Implementation note (0.12.0):** This plan was a pre-implementation design checklist. Actual evolution completed through 0.12.0: international English surface, modular compiler source, multi-file driver, diagnostics, seed rotations, tools/tests/docs migration, unsafe gating for pointer dereference/index/field access and low-level builtins, aggregate copy/ABI behavior, numeric/division hardening, and missing-return checks. Remaining work is tracked in [../roadmap.md](../roadmap.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
 
 ## 1. Purpose
 
@@ -75,7 +75,7 @@ Plan phased implementation of the redesigned language/compiler without violating
 
 ## 4. Syntax migration matrix (early)
 
-Historical keyword/identifier mapping: legacy keywords and builtins -> English names; file/directory names -> English paths; compiler source modularized. See [../../CHANGELOG.md](../../CHANGELOG.md) for the actual 0.8.0 and 0.11.0 changes.
+Historical keyword/identifier mapping: legacy keywords and builtins -> English names; file/directory names -> English paths; compiler source modularized. See [../../CHANGELOG.md](../../CHANGELOG.md) for the actual 0.8.0, 0.11.0, and 0.12.0 changes.
 
 ## 5. Main risks
 

@@ -1,0 +1,6 @@
+// 0.12.0: a negative array index is rejected by the unsigned bounds check.
+fn main() -> i64 {
+    let mut a: [i64; 2] = [1, 2]
+    let i: i64 = 0 - 1
+    return a[i]
+}

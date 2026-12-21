@@ -4,12 +4,12 @@
 |---|---|
 | RFC | 008 |
 | Title | Decision Record (Priority A/B) |
-| Status | **Historical proposal / decision record; partly adopted through 0.10.0+** |
+| Status | **Historical proposal / decision record; partly adopted through 0.12.0** |
 | Draft date | 2026-12-16 |
 | Depends on | RFC-001..007 |
 | Affects | Finalization of RFC-003, RFC-004, RFC-005 |
 
-> **Implementation note (0.11.0):** This remains a proposal/decision record. Adopted through 0.11.0: `let`/`let mut`/`const`, `*mut`/`*const`, short-circuit logic, C-like enums without payload, `&mut`, limited `unsafe` for pointer casts/`unsafe fn` calls, fixed-array bounds checks, natural struct layout, stricter types, positioned English diagnostics, multi-file compilation without language imports/modules, modular compiler source. Still pending/not implemented: slices/`str`, tagged unions with payload, `defer`, full `unsafe` gating for pointer dereference/index/field access, full ABI specification for all aggregate cases. See [../syntax.md](../syntax.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
+> **Implementation note (0.12.0):** This remains a proposal/decision record. Adopted through 0.12.0: `let`/`let mut`/`const`, `*mut`/`*const`, short-circuit logic, C-like enums without payload, `&mut`, `unsafe` gating for pointer casts, pointer dereference/index/field access, low-level builtins (`int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, `memset`), and `unsafe fn` calls; fixed-array bounds checks including zero-length arrays; natural struct layout; aggregate copy-by-value bindings/assignment/arguments/returns with an internal hidden-sret convention; integer promotion/u8 wrapping/division traps/missing-return checks; positioned English diagnostics; multi-file compilation without language imports/modules; modular compiler source. Still pending/not implemented: slices/`str`, tagged unions with payload, `defer`, safe `str`/slice, complete aliasing/lifetime model, a complete `unsafe` policy for pointer arithmetic/comparisons and I/O/string builtins, C/System V aggregate ABI compatibility, aggregate equality, and exhaustive aggregate-shape conformance. See [../syntax.md](../syntax.md), [../safety.md](../safety.md), and [../roadmap-1.0.md](../roadmap-1.0.md).
 
 ## 1. Purpose
 
@@ -75,7 +75,7 @@ Open question: small/large threshold; initial recommendation: all struct/array r
 - No implicit coercion `str -> *const u8` or `str -> []u8`.
 - Explicit conversion via API (`as_bytes()`, `as_ptr()` proposed).
 - Rationale: avoid bytes/text/C-string confusion; make interop explicit.
-- Note: current 0.11.0 compiler uses a minimal C-string-like model (`*const u8` string literal); `str`/slices are not implemented.
+- Note: current 0.12.0 compiler uses a minimal C-string-like model (`*const u8` string literal); `str`/slices are not implemented.
 
 ### D-A6 — No array decay
 
@@ -85,7 +85,7 @@ No implicit `[T;N] -> []T`; require explicit `a.as_slice()`/address operation. K
 
 - `unsafe { ... }` block marks unsafe operations inside.
 - `unsafe fn` declares a function whose contract is not guaranteed safe; calling it requires an `unsafe` context.
-- Proposal: body of `unsafe fn` does not automatically make every operation unsafe; unsafe operations inside still need `unsafe {}` (debatable, open).
+- Current implementation treats the whole `unsafe fn` body as an unsafe context; call sites still require an `unsafe` context. The RFC's proposal that unsafe operations inside `unsafe fn` still need blocks remains an open design question.
 
 ### D-B2 — Address-of
 

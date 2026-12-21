@@ -1,6 +1,6 @@
 // Codegen module: compiles addresses, expressions, statements, and functions.
 
-fn store_value(k: *mut Context, t: *mut Type, address_reg: i64) -> void {
+unsafe fn store_value(k: *mut Context, t: *mut Type, address_reg: i64) -> void {
     if t.tag == 2 or t.tag == 3 {
         mov_ptr_rcx_al(k)
     } else {
@@ -8,7 +8,7 @@ fn store_value(k: *mut Context, t: *mut Type, address_reg: i64) -> void {
     }
 }
 
-fn count_args(k: *mut Context, args: i64) -> i64 {
+unsafe fn count_args(k: *mut Context, args: i64) -> i64 {
     let mut cnt: i64 = 0
     let mut q: i64 = args
     while q != 0 {
@@ -18,10 +18,17 @@ fn count_args(k: *mut Context, args: i64) -> i64 {
     return cnt
 }
 
+// Result type for arithmetic/bitwise operators. Integer operands (including
+// `u8` and enums) are promoted to `i64`; narrowing back to `u8` happens on
+// explicit cast, declaration storage, or compound assignment.
+unsafe fn integer_result_type(k: *mut Context, left: *mut Type, right: *mut Type) -> *mut Type {
+    return type_i64(k)
+}
+
 // Array bounds check: rax holds the index. Unsigned comparison rejects
 // negative indices and indices >= length. A violation stops the
 // process with exit code 134.
-fn check_array_bounds(k: *mut Context, length: i64) -> void {
+unsafe fn check_array_bounds(k: *mut Context, length: i64) -> void {
     emit8(k, 72)
     emit8(k, 61)
     emit32(k, length)
@@ -34,7 +41,52 @@ fn check_array_bounds(k: *mut Context, length: i64) -> void {
     patch_jump(k, l_ok, k.code_length)
 }
 
-fn compile_address(k: *mut Context, n: i64) -> *mut Type {
+// Normalize an expression result to the 8-bit `u8` domain. The value stays
+// in rax; only the low byte is significant.
+unsafe fn normalize_u8(k: *mut Context, t: *mut Type) -> void {
+    if t == int_to_ptr(0) { return }
+    if t.tag != 2 { return }
+    emit8(k, 72)
+    emit8(k, 37)
+    emit32(k, 255)
+}
+
+// Division trap: rax holds the dividend and rcx the divisor. Zero divisors
+// and the signed overflow case INT64_MIN / -1 stop the process with exit
+// code 136 (128 + SIGFPE) instead of relying on hardware faults.
+unsafe fn check_division(k: *mut Context) -> void {
+    emit8(k, 72)
+    emit8(k, 133)
+    emit8(k, 201)
+    let mut l_nonzero: i64 = jcc_placeholder(k, 5)
+    emit8(k, 191)
+    emit32(k, 136)
+    emit8(k, 184)
+    emit32(k, 60)
+    syscall_instr(k)
+    patch_jump(k, l_nonzero, k.code_length)
+    emit8(k, 72)
+    emit8(k, 131)
+    emit8(k, 249)
+    emit8(k, 255)
+    let mut l_not_neg_one: i64 = jcc_placeholder(k, 5)
+    emit8(k, 72)
+    emit8(k, 186)
+    emit64(k, 0 - 9223372036854775807 - 1)
+    emit8(k, 72)
+    emit8(k, 57)
+    emit8(k, 208)
+    let mut l_not_min: i64 = jcc_placeholder(k, 5)
+    emit8(k, 191)
+    emit32(k, 136)
+    emit8(k, 184)
+    emit32(k, 60)
+    syscall_instr(k)
+    patch_jump(k, l_not_neg_one, k.code_length)
+    patch_jump(k, l_not_min, k.code_length)
+}
+
+unsafe fn compile_address(k: *mut Context, n: i64) -> *mut Type {
     if k.error != 0 { return type_i64(k) }
     k.error_pos = (k.node + n).e
     let mut kind: i64 = (k.node + n).kind
@@ -76,6 +128,9 @@ fn compile_address(k: *mut Context, n: i64) -> *mut Type {
         }
         if !found_flag { k.error = 71
  return type_i64(k) }
+        if object_type.tag == 5 {
+            if !require_unsafe_context(k, pos_node(k, n)) { return type_i64(k) }
+        }
         let mut field_type: *mut Type = (t.field + i).type
         if offset != 0 {
             emit8(k, 72)
@@ -95,6 +150,7 @@ fn compile_address(k: *mut Context, n: i64) -> *mut Type {
             let mut index_type2: *mut Type = compile_expression(k, (k.node + n).b, type_i64(k))
             if !is_integer_type(index_type2) { k.error = 72
  return type_i64(k) }
+            if !require_unsafe_context(k, pos_node(k, n)) { return type_i64(k) }
             let mut elem_size: i64 = size_data(element)
             if elem_size != 1 {
                 emit8(k, 72)
@@ -128,7 +184,10 @@ fn compile_address(k: *mut Context, n: i64) -> *mut Type {
     }
     if kind == 33 and (k.node + n).a == 22 {
         let mut t: *mut Type = compile_expression(k, (k.node + n).b, int_to_ptr(0))
-        if t.tag == 5 { return t.element }
+        if t.tag == 5 {
+            if !require_unsafe_context(k, pos_node(k, n)) { return type_i64(k) }
+            return t.element
+        }
         k.error = 74
         return type_i64(k)
     }
@@ -139,7 +198,7 @@ fn compile_address(k: *mut Context, n: i64) -> *mut Type {
 // Expressions whose evaluation only overwrites rax (literals, variables,
 // bool/void, unary operators over them). A simple right side may be evaluated
 // while the left is already in rcx, without push/pop.
-fn is_simple_expr(k: *mut Context, n: i64) -> bool {
+unsafe fn is_simple_expr(k: *mut Context, n: i64) -> bool {
     let mut kind: i64 = (k.node + n).kind
     if kind == 30 or kind == 31 or kind == 41 or kind == 42 { return true }
     if kind == 33 {
@@ -151,7 +210,7 @@ fn is_simple_expr(k: *mut Context, n: i64) -> bool {
     return false
 }
 
-fn compile_syscall3(k: *mut Context, args: i64, number: i64) -> void {
+unsafe fn compile_syscall3(k: *mut Context, args: i64, number: i64) -> void {
     let mut cnt: i64 = 0
     let mut q: i64 = args
     while q != 0 {
@@ -175,7 +234,7 @@ fn compile_syscall3(k: *mut Context, args: i64, number: i64) -> void {
     syscall_instr(k)
 }
 
-fn compile_push_args(k: *mut Context, args: i64) -> void {
+unsafe fn compile_push_args(k: *mut Context, args: i64) -> void {
     let mut q: i64 = args
     while q != 0 {
         compile_expression(k, (k.node + q).a, int_to_ptr(0))
@@ -185,7 +244,7 @@ fn compile_push_args(k: *mut Context, args: i64) -> void {
     }
 }
 
-fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type {
+unsafe fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type {
     if k.error != 0 { return type_i64(k) }
     k.error_pos = (k.node + n).e
     let mut kind: i64 = (k.node + n).kind
@@ -273,7 +332,11 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
             emit8(k, 193)
             emit32(k, fb.offset)
             pop_rax(k)
-            store_value(k, fb.type, 0)
+            if fb.type.tag == 6 or fb.type.tag == 7 {
+                emit_copy_bytes(k, size_data(fb.type))
+            } else {
+                store_value(k, fb.type, 0)
+            }
             q = (k.node + q).d
         }
         pop_rax(k)
@@ -320,7 +383,11 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
             emit8(k, 193)
             emit32(k, idx * elem_size)
             pop_rax(k)
-            store_value(k, expected.element, 0)
+            if expected.element.tag == 6 or expected.element.tag == 7 {
+                emit_copy_bytes(k, size_data(expected.element))
+            } else {
+                store_value(k, expected.element, 0)
+            }
             idx = idx + 1
             q = (k.node + q).b
         }
@@ -367,6 +434,7 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
             return enum_from_expression(k, n)
         }
         let mut t: *mut Type = compile_address(k, n)
+        if t.tag == 6 or t.tag == 7 { return t }
         if t.tag == 2 or t.tag == 3 {
             emit8(k, 15)
             emit8(k, 182)
@@ -378,6 +446,7 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
     }
     if kind == 35 {
         let mut t: *mut Type = compile_address(k, n)
+        if t.tag == 6 or t.tag == 7 { return t }
         if t.tag == 2 or t.tag == 3 {
             emit8(k, 15)
             emit8(k, 182)
@@ -416,10 +485,13 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
         if op == 22 {
             let mut t: *mut Type = compile_expression(k, (k.node + n).b, expected)
             if t.tag == 5 {
+                if !require_unsafe_context(k, pos_node(k, n)) { return type_i64(k) }
                 if t.element.tag == 2 or t.element.tag == 3 {
                     emit8(k, 15)
                     emit8(k, 182)
                     emit8(k, 0)
+                } else if t.element.tag == 6 or t.element.tag == 7 {
+                    // Dereferencing an aggregate pointer yields its data address.
                 } else {
                     mov_rax_ptr_rax(k)
                 }
@@ -539,7 +611,9 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
                 return right
             }
             add_rax_rcx(k)
-            return left
+            let mut rt: *mut Type = integer_result_type(k, left, right)
+            normalize_u8(k, rt)
+            return rt
         }
         if op == 21 {
             if !shortcircuit { pop_rcx(k) }
@@ -547,9 +621,14 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
                 if right.tag == 5 {
                     sub_rcx_rax(k)
                     mov_rcx_rax(k)
-                    if size_data(left.element) != 1 {
+                    let mut esz: i64 = size_data(left.element)
+                    if esz == 0 {
+                        xor_rax_rax(k)
+                        return type_i64(k)
+                    }
+                    if esz != 1 {
                         push_rax(k)
-                        mov_rax_imm(k, size_data(left.element))
+                        mov_rax_imm(k, esz)
                         mov_rax_rcx(k)
                         pop_rax(k)
                         idiv_rcx(k)
@@ -568,12 +647,16 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
             }
             sub_rcx_rax(k)
             mov_rcx_rax(k)
-            return type_i64(k)
+            let mut rt2: *mut Type = integer_result_type(k, left, right)
+            normalize_u8(k, rt2)
+            return rt2
         }
         if op == 22 {
             if !shortcircuit { pop_rcx(k) }
             imul_rax_rcx(k)
-            return type_i64(k)
+            let mut rt3: *mut Type = integer_result_type(k, left, right)
+            normalize_u8(k, rt3)
+            return rt3
         }
         if op == 23 or op == 24 {
             if shortcircuit {
@@ -584,24 +667,33 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
                 mov_rax_rcx(k)
                 pop_rax(k)
             }
+            check_division(k)
             idiv_rcx(k)
             if op == 24 { mov_rax_rdx(k) }
-            return type_i64(k)
+            let mut rt4: *mut Type = integer_result_type(k, left, right)
+            normalize_u8(k, rt4)
+            return rt4
         }
         if op == 33 {
             if !shortcircuit { pop_rcx(k) }
             and_rax_rcx(k)
-            return type_i64(k)
+            let mut rt5: *mut Type = integer_result_type(k, left, right)
+            normalize_u8(k, rt5)
+            return rt5
         }
         if op == 34 {
             if !shortcircuit { pop_rcx(k) }
             or_rax_rcx(k)
-            return type_i64(k)
+            let mut rt6: *mut Type = integer_result_type(k, left, right)
+            normalize_u8(k, rt6)
+            return rt6
         }
         if op == 35 {
             if !shortcircuit { pop_rcx(k) }
             xor_rax_rcx(k)
-            return type_i64(k)
+            let mut rt7: *mut Type = integer_result_type(k, left, right)
+            normalize_u8(k, rt7)
+            return rt7
         }
         if op == 37 or op == 38 {
             if shortcircuit {
@@ -613,7 +705,9 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
                 pop_rax(k)
             }
             if op == 37 { shl_rax_cl(k) } else { sar_rax_cl(k) }
-            return type_i64(k)
+            let mut rt8: *mut Type = integer_result_type(k, left, right)
+            normalize_u8(k, rt8)
+            return rt8
         }
         if !shortcircuit { pop_rcx(k) }
         cmp_rcx_rax(k)
@@ -639,7 +733,7 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
         let mut length: i64 = (k.node + n).b
         let mut args: i64 = (k.node + n).c
         let mut h: i64 = hash_range(k, name, name + length)
-        validate_builtin(k, h, args)
+        validate_builtin(k, h, args, pos_node(k, n))
         if k.error != 0 { return type_i64(k) }
         let mut arg0: i64 = 0
         if args != 0 { arg0 = (k.node + args).a }
@@ -1134,28 +1228,57 @@ fn compile_expression(k: *mut Context, n: i64, expected: *mut Type) -> *mut Type
             k.error = 110
             return fcal.result
         }
+        let mut sret: bool = false
+        if fcal.result.tag == 6 or fcal.result.tag == 7 {
+            sret = true
+            let mut words: i64 = (size_data(fcal.result) + 7) / 8
+            if words == 0 { words = 1 }
+            if k.slot + words > 512 { k.error = 87
+ return fcal.result }
+            let mut rbase: i64 = 0 - 8 * (k.slot + words)
+            k.slot = k.slot + words
+            lea_rax_rbp(k, rbase)
+            push_rax(k)
+        }
         let mut i: i64 = 0
         let mut q: i64 = args
         while q != 0 {
-            if !check_value(k, (k.node + q).a, (fcal.param + i).type) {
+            let mut ptype: *mut Type = (fcal.param + i).type
+            if !check_value(k, (k.node + q).a, ptype) {
                 if k.error == 0 { k.error = 96 }
                 return fcal.result
             }
-            compile_expression(k, (k.node + q).a, (fcal.param + i).type)
+            compile_expression(k, (k.node + q).a, ptype)
             if k.error != 0 { return fcal.result }
+            if ptype.tag == 6 or ptype.tag == 7 {
+                push_rax(k)
+                let mut words: i64 = (size_data(ptype) + 7) / 8
+                if words == 0 { words = 1 }
+                if k.slot + words > 512 { k.error = 87
+ return fcal.result }
+                let mut abase: i64 = 0 - 8 * (k.slot + words)
+                k.slot = k.slot + words
+                lea_rax_rbp(k, abase)
+                mov_rax_rcx(k)
+                pop_rax(k)
+                emit_copy_bytes(k, size_data(ptype))
+                mov_rcx_rax(k)
+            }
             push_rax(k)
             i = i + 1
             q = (k.node + q).b
         }
         call_placeholder(k, f)
-        if fcal.param_count > 0 { add_rsp_imm(k, fcal.param_count * 8) }
+        let mut stack_words: i64 = fcal.param_count
+        if sret { stack_words = stack_words + 1 }
+        if stack_words > 0 { add_rsp_imm(k, stack_words * 8) }
         return fcal.result
     }
     k.error = 77
     return type_i64(k)
 }
 
-fn is_locked_lvalue(k: *mut Context, n: i64) -> bool {
+unsafe fn is_locked_lvalue(k: *mut Context, n: i64) -> bool {
     let mut kind: i64 = (k.node + n).kind
     if kind == 31 {
         let mut i: i64 = find_symbol(k, (k.token + (k.node + n).a).begin, (k.token + (k.node + n).a).end - (k.token + (k.node + n).a).begin)
@@ -1183,7 +1306,7 @@ fn is_locked_lvalue(k: *mut Context, n: i64) -> bool {
     return false
 }
 
-fn compile_statement(k: *mut Context, n: i64) -> void {
+unsafe fn compile_statement(k: *mut Context, n: i64) -> void {
     if k.error != 0 { return }
     k.error_pos = pos_node(k, n)
     let mut kind: i64 = (k.node + n).kind
@@ -1210,6 +1333,27 @@ fn compile_statement(k: *mut Context, n: i64) -> void {
             if value >= 0 {
                 compile_expression(k, value, t)
                 if k.error != 0 { return }
+                push_rax(k)
+                let mut slot_data: i64 = (size_data(t) + 7) / 8
+                if slot_data == 0 { slot_data = 1 }
+                if k.slot + 1 + slot_data > 512 { k.error = 87
+ return }
+                let mut offset_ptr: i64 = -8 * (k.slot + 1)
+                let mut base0: i64 = 0 - 8 * (k.slot + 1 + slot_data)
+                lea_rax_rbp(k, base0)
+                mov_rbp_rax(k, offset_ptr)
+                mov_rax_rcx(k)
+                pop_rax(k)
+                emit_copy_bytes(k, size_data(t))
+                k.slot = k.slot + 1 + slot_data
+                let mut s1: *mut Symbol = k.symbol + k.symbol_count
+                s1.name = (k.node + n).a
+                s1.name_length = (k.node + n).b
+                s1.type = t
+                s1.offset = offset_ptr
+                s1.is_const = key
+                k.symbol_count = k.symbol_count + 1
+                return
             } else {
                 let mut slot_data: i64 = (size_data(t) + 7) / 8
                 if slot_data == 0 { slot_data = 1 }
@@ -1268,6 +1412,17 @@ fn compile_statement(k: *mut Context, n: i64) -> void {
         if op == 26 {
             if !check_value(k, (k.node + n).c, t) {
                 if k.error == 0 { k.error = 96 }
+                return
+            }
+            if t.tag == 6 or t.tag == 7 {
+                if (k.node + (k.node + n).a).kind == 31 {
+                    // Local/parameter aggregate slots store a pointer to data.
+                    mov_rax_ptr_rax(k)
+                }
+                push_rax(k)
+                compile_expression(k, (k.node + n).c, t)
+                pop_rcx(k)
+                emit_copy_bytes(k, size_data(t))
                 return
             }
             push_rax(k)
@@ -1357,12 +1512,14 @@ fn compile_statement(k: *mut Context, n: i64) -> void {
         } else if op == 45 or op == 46 {
             mov_rax_rcx(k)
             pop_rax(k)
+            check_division(k)
             idiv_rcx(k)
             if op == 46 { mov_rax_rdx(k) }
         } else {
             k.error = 86
             return
         }
+        normalize_u8(k, t)
         pop_rcx(k)
         store_value(k, t, 0)
         return
@@ -1467,6 +1624,15 @@ fn compile_statement(k: *mut Context, n: i64) -> void {
                 return
             }
             compile_expression(k, (k.node + n).a, result)
+            if k.error != 0 { return }
+            if result.tag == 6 or result.tag == 7 {
+                if k.active_function != int_to_ptr(0) {
+                    let mut hidden: i64 = 16 + 8 * k.active_function.param_count
+                    mov_rcx_rbp(k, hidden)
+                    emit_copy_bytes(k, size_data(result))
+                    mov_rcx_rax(k)
+                }
+            }
         } else {
             if result.tag != 8 and k.active_function != int_to_ptr(0) {
                 k.error = 111
@@ -1522,7 +1688,7 @@ fn compile_statement(k: *mut Context, n: i64) -> void {
     k.error = 78
 }
 
-fn compile_block(k: *mut Context, n: i64) -> void {
+unsafe fn compile_block(k: *mut Context, n: i64) -> void {
     let mut store: i64 = k.symbol_count
     let mut p: i64 = (k.node + n).a
     while p != 0 and k.error == 0 {
@@ -1532,8 +1698,88 @@ fn compile_block(k: *mut Context, n: i64) -> void {
     k.symbol_count = store
 }
 
-fn compile_function(k: *mut Context, i: i64) -> void {
+// Conservative control-flow check used to reject non-void functions that can
+// fall off the end. A block returns when any statement returns; an `if`
+// returns only when both branches return. An unbounded loop without `break`
+// never falls through.
+unsafe fn block_contains_break(k: *mut Context, n: i64) -> bool {
+    let mut kind: i64 = (k.node + n).kind
+    if kind == 17 { return true }
+    if kind == 7 or kind == 8 { return false }
+    if kind == 6 {
+        if block_contains_break(k, (k.node + n).b) { return true }
+        if (k.node + n).c != 0 and block_contains_break(k, (k.node + n).c) { return true }
+        return false
+    }
+    if kind == 20 { return block_contains_break(k, (k.node + n).a) }
+    if kind == 11 {
+        let mut p: i64 = (k.node + n).a
+        while p != 0 {
+            if block_contains_break(k, (k.node + p).a) { return true }
+            p = (k.node + p).b
+        }
+        return false
+    }
+    if kind == 12 {
+        let mut p: i64 = (k.node + n).a
+        while p != 0 {
+            if block_contains_break(k, (k.node + p).a) { return true }
+            p = (k.node + p).b
+        }
+        return false
+    }
+    return false
+}
+
+unsafe fn statement_always_returns(k: *mut Context, n: i64) -> bool {
+    let mut kind: i64 = (k.node + n).kind
+    if kind == 9 { return true }
+    if kind == 6 {
+        if (k.node + n).c == 0 { return false }
+        return block_always_returns(k, (k.node + n).b) and block_always_returns(k, (k.node + n).c)
+    }
+    if kind == 7 {
+        let mut cond: i64 = (k.node + n).a
+        if (k.node + cond).kind == 41 and (k.node + cond).a != 0 {
+            if !block_contains_break(k, (k.node + n).b) { return true }
+        }
+        return false
+    }
+    if kind == 8 {
+        let mut forever: bool = (k.node + n).b == 0
+        if !forever and (k.node + (k.node + n).b).kind == 41 and (k.node + (k.node + n).b).a != 0 { forever = true }
+        if forever and !block_contains_break(k, (k.node + n).d) { return true }
+        return false
+    }
+    if kind == 20 { return block_always_returns(k, (k.node + n).a) }
+    if kind == 11 { return block_always_returns(k, n) }
+    if kind == 12 {
+        let mut p: i64 = (k.node + n).a
+        while p != 0 {
+            if statement_always_returns(k, (k.node + p).a) { return true }
+            p = (k.node + p).b
+        }
+        return false
+    }
+    return false
+}
+
+unsafe fn block_always_returns(k: *mut Context, n: i64) -> bool {
+    let mut p: i64 = (k.node + n).a
+    while p != 0 {
+        if statement_always_returns(k, (k.node + p).a) { return true }
+        p = (k.node + p).b
+    }
+    return false
+}
+
+unsafe fn compile_function(k: *mut Context, i: i64) -> void {
     let mut f: *mut Function = k.function_list + i
+    if f.result.tag != 8 and !block_always_returns(k, f.body) {
+        k.error = 124
+        if f.token_body < k.token_count { k.error_pos = (k.token + f.token_body).begin }
+        return
+    }
     f.address = k.code_length
     push_rbp(k)
     mov_rbp_rsp(k)

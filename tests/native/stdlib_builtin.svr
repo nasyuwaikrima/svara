@@ -1,6 +1,6 @@
 // Builtin stdlib 0.9.0: memcpy, memset, strlen,
 // str_eq, write_all, read_all. Success returns 0.
-fn main() -> i64 {
+unsafe fn main() -> i64 {
     let mut a: *mut u8 = mmap(64)
     let mut b: *mut u8 = mmap(64)
     memset(a, 65, 10)

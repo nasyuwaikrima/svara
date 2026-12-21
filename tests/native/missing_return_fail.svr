@@ -1,0 +1,10 @@
+// 0.12.0: a non-void function that can fall through is rejected (error 124).
+fn choose(flag: bool) -> i64 {
+    if flag {
+        return 1
+    }
+}
+
+fn main() -> i64 {
+    return choose(true)
+}

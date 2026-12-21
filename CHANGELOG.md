@@ -4,6 +4,38 @@ All notable changes to Svara are documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.12.0] - 2026-12-21
+
+Safety & ABI hardening release. Still pre-1.0; this is not a 1.0 stability or full memory-safety claim.
+
+### Added
+
+- `unsafe` gating (error 99) for pointer dereference (`*p`), pointer indexing (`p[i]`), field access through a pointer (`p.field`), and the low-level builtins `int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, and `memset`, in both type checking and code generation.
+- Aggregate copy-by-value semantics for bindings, assignment, arguments, and returns, using natural layout and an internal ABI: aggregate expressions yield data addresses, assignments copy `size_data` bytes, aggregate arguments are copied into caller-frame temporaries and passed by pointer, aggregate returns use a hidden sret pointer at `16 + 8 * param_count`, and calls with aggregate returns push the sret pointer before arguments and pop `param_count + 1` stack words.
+- Zero-length arrays (`[T; 0]`) and empty structs (`struct Empty { }`), including empty array literals (`[]`), 1-slot frame fallback for zero-sized aggregate storage, zero-length array bounds traps (exit 134), and guarded zero-size pointer arithmetic/difference.
+- Integer semantics: binary/bitwise/unary arithmetic promotes integer operands (`i64`, `u8`, enum) to `i64`; `u8` narrows/wraps on explicit `as u8` cast, declaration/parameter storage, and compound assignment (`+= -= *= /= %=`), which normalizes to the target type before storing.
+- Division/modulo handling: error 102 for zero in a global `const` expression, error 122 for statically recognizable zero divisors in `/`, `%`, `/=`, `%=`, error 123 for constant `INT64_MIN / -1` or `% -1`, and deterministic runtime checks (`check_division`) exiting with code 136 for zero divisors and signed overflow.
+- Conservative missing-return checking for non-void scalar/aggregate functions (error 124); `void` functions may fall through. Unbounded `while true`/`for` loops without `break` count as non-fallthrough; `if` requires both branches.
+- Diagnostics 123 (`division overflow in constant expression`) and 124 (`missing return in non-void function`) with hints; diagnostics table now has 88 message entries and 16 help entries, with matching docs and CI freshness checks.
+- Permanent native tests: positive `unsafe_context.svr`, `integer_semantics.svr`, `zero_size_aggregates.svr`, `aggregate_abi.svr`, `return_control.svr`; runtime trap tests for `/`, `%`, `/=`, `%=` division/modulo zero and overflow (exit 136) plus zero-length and negative array bounds (exit 134); negative tests for pointer dereference/index/field gating, each gated builtin, negative array length (error 20), constant division zero/overflow (102/123), missing returns (124), and unsupported aggregate equality (113).
+- Bootstrap `test` mode now captures compiler stderr for gen2 and gen3 and asserts each negative test's exact compiler exit code and diagnostic error token.
+
+### Changed
+
+- Aggregate layout now uses actual natural byte sizes: arrays are `N * sizeof(T)`, structs include tail padding to alignment, and there is no minimum size of 8. Struct literals zero-fill frame storage before initialization; array literals initialize every element; declared uninitialized aggregates are zero-filled.
+- Compiler and tool top-level functions are marked `unsafe fn` because they access `*mut Context` memory and low-level builtins directly; this is an implementation detail of the self-hosted tools.
+- Aggregate equality remains unsupported and is documented as error 113.
+- Compiler version raised to `svarac 0.12.0`; installer version and wrapper note updated to 0.12.0.
+- Documentation updated for implemented 0.12.0 behavior: safety model, types/layout/aggregate ABI, syntax, builtins, diagnostics, roadmap, stability, bootstrap notes, and RFC implementation notes. Docs continue to distinguish implemented versus planned work and do not claim 1.0.
+- Seed rotated to the verified 0.12.0 compiler (`gen2 == gen3` SHA-256 `b4c4511c6b94899e79fb0adc47a01d2ecf6883f868222c03a39ce03a4bd40199`); `fill_hash_seed` in `tools/bootstrap.svr` updated.
+
+### Fixed
+
+- Argument parsing now permits empty `[]` array literals by stopping at `]` as well as `)`.
+- Negative array lengths and constant division overflow are rejected instead of producing malformed layout/codegen output.
+- Runtime division/modulo no longer relies on hardware faults for zero-divisor or `INT64_MIN / -1` cases.
+- Pointer dereference/index/field gating is enforced consistently across type checking and code generation paths.
+
 ## [0.11.0] - 2026-12-18
 
 ### Breaking (internationalization / cleanup)

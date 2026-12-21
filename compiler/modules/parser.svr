@@ -1,17 +1,17 @@
 // Parser module: types, declarations, statements, and expressions.
 
-fn peek(k: *mut Context) -> i64 {
+unsafe fn peek(k: *mut Context) -> i64 {
     if k.pos >= k.token_count { return 0 }
     return (k.token + k.pos).kind
 }
 
-fn advance(k: *mut Context) -> i64 {
+unsafe fn advance(k: *mut Context) -> i64 {
     let mut kind: i64 = peek(k)
     k.pos = k.pos + 1
     return kind
 }
 
-fn accept(k: *mut Context, kind: i64) -> bool {
+unsafe fn accept(k: *mut Context, kind: i64) -> bool {
     if peek(k) == kind {
         k.pos = k.pos + 1
         return true
@@ -19,17 +19,17 @@ fn accept(k: *mut Context, kind: i64) -> bool {
     return false
 }
 
-fn skip_line(k: *mut Context) -> void {
+unsafe fn skip_line(k: *mut Context) -> void {
     while peek(k) == 3 { k.pos = k.pos + 1 }
 }
 
-fn statement_end(k: *mut Context) -> void {
+unsafe fn statement_end(k: *mut Context) -> void {
     skip_line(k)
     if peek(k) == 4 { k.pos = k.pos + 1 }
     skip_line(k)
 }
 
-fn node_new(k: *mut Context, kind: i64) -> i64 {
+unsafe fn node_new(k: *mut Context, kind: i64) -> i64 {
     let mut i: i64 = k.node_count
     k.node_count = k.node_count + 1
     (k.node + i).kind = kind
@@ -43,13 +43,13 @@ fn node_new(k: *mut Context, kind: i64) -> i64 {
     return i
 }
 
-fn pos_node(k: *mut Context, n: i64) -> i64 {
+unsafe fn pos_node(k: *mut Context, n: i64) -> i64 {
     let mut p: i64 = (k.node + n).f
     if p <= 0 { p = (k.node + n).e }
     return p
 }
 
-fn number_value(k: *mut Context, token: i64) -> i64 {
+unsafe fn number_value(k: *mut Context, token: i64) -> i64 {
     let mut i: i64 = (k.token + token).begin
     let mut end: i64 = (k.token + token).end
     let mut value: i64 = 0
@@ -95,7 +95,7 @@ fn number_value(k: *mut Context, token: i64) -> i64 {
 
 // Bump arena for compiler type objects: one mmap per 1 MiB chunk
 // replaces one mmap per type. Older chunks stay mapped.
-fn alloc_arena(k: *mut Context, size: i64) -> *mut u8 {
+unsafe fn alloc_arena(k: *mut Context, size: i64) -> *mut u8 {
     let mut needed: i64 = (size + 7) / 8 * 8
     if k.arena_pos + needed > k.arena_cap {
         let mut cap_new: i64 = 1048576
@@ -109,7 +109,7 @@ fn alloc_arena(k: *mut Context, size: i64) -> *mut u8 {
     return result
 }
 
-fn make_type(k: *mut Context, tag: i64, size: i64, element: *mut Type, length: i64) -> *mut Type {
+unsafe fn make_type(k: *mut Context, tag: i64, size: i64, element: *mut Type, length: i64) -> *mut Type {
     let mut t: *mut Type = int_to_ptr(alloc_arena(k, 88))
     t.tag = tag
     t.size = size
@@ -130,26 +130,26 @@ fn make_type(k: *mut Context, tag: i64, size: i64, element: *mut Type, length: i
 
 // Primitive types are singletons per compilation: never mutated
 // after creation (only struct and array types are filled in afterwards).
-fn type_i64(k: *mut Context) -> *mut Type {
+unsafe fn type_i64(k: *mut Context) -> *mut Type {
     if k.cache_i64 == int_to_ptr(0) { k.cache_i64 = make_type(k, 1, 8, int_to_ptr(0), 0) }
     return k.cache_i64
 }
-fn type_u8(k: *mut Context) -> *mut Type {
+unsafe fn type_u8(k: *mut Context) -> *mut Type {
     if k.cache_u8 == int_to_ptr(0) { k.cache_u8 = make_type(k, 2, 1, int_to_ptr(0), 0) }
     return k.cache_u8
 }
-fn type_bool(k: *mut Context) -> *mut Type {
+unsafe fn type_bool(k: *mut Context) -> *mut Type {
     if k.cache_bool == int_to_ptr(0) { k.cache_bool = make_type(k, 3, 1, int_to_ptr(0), 0) }
     return k.cache_bool
 }
-fn type_void(k: *mut Context) -> *mut Type {
+unsafe fn type_void(k: *mut Context) -> *mut Type {
     if k.cache_void == int_to_ptr(0) { k.cache_void = make_type(k, 8, 0, int_to_ptr(0), 0) }
     return k.cache_void
 }
-fn type_pointer_const(k: *mut Context, element: *mut Type) -> *mut Type {
+unsafe fn type_pointer_const(k: *mut Context, element: *mut Type) -> *mut Type {
     return make_type(k, 5, 8, element, 1)
 }
-fn type_pointer(k: *mut Context, element: *mut Type) -> *mut Type {
+unsafe fn type_pointer(k: *mut Context, element: *mut Type) -> *mut Type {
     let mut i: i64 = 0
     while i < k.pointer_cache_count {
         if int_to_ptr(*(k.cache_pointer_elem + i)) == element {
@@ -165,34 +165,32 @@ fn type_pointer(k: *mut Context, element: *mut Type) -> *mut Type {
     }
     return t
 }
-fn type_array(k: *mut Context, element: *mut Type, length: i64) -> *mut Type {
+unsafe fn type_array(k: *mut Context, element: *mut Type, length: i64) -> *mut Type {
     let mut t: *mut Type = make_type(k, 6, 8, element, length)
     t.size_data = length * size_data(element)
+    t.size = t.size_data
     t.alignment = element.alignment
     return t
 }
 
-fn size_value(t: *mut Type) -> i64 {
+unsafe fn size_value(t: *mut Type) -> i64 {
     if t.tag == 2 or t.tag == 3 { return 1 }
     if t.tag == 8 { return 0 }
     return 8
 }
 
-fn size_data(t: *mut Type) -> i64 {
-    if t.tag == 6 {
-        let mut u: i64 = t.length * size_data(t.element)
-        if u < 8 { return 8 }
-        return u
-    }
-    if t.tag == 7 {
-        if t.size_data < 8 { return 8 }
-        return t.size_data
-    }
+// Natural in-memory byte size of a value. Aggregates are laid out inline:
+// arrays are N * sizeof(T) and structs use their computed layout size
+// (including tail padding to their alignment). Frame storage rounds this
+// up to 8-byte slots at allocation sites.
+unsafe fn size_data(t: *mut Type) -> i64 {
+    if t.tag == 6 { return t.length * size_data(t.element) }
+    if t.tag == 7 { return t.size_data }
     if t.tag == 9 { return 8 }
     return size_value(t)
 }
 
-fn find_type_name(k: *mut Context, begin: i64, end: i64) -> *mut Type {
+unsafe fn find_type_name(k: *mut Context, begin: i64, end: i64) -> *mut Type {
     let mut i: i64 = 0
     while i < k.struct_count {
         let mut t: *mut Type = (k.struct_list + i).type
@@ -204,19 +202,19 @@ fn find_type_name(k: *mut Context, begin: i64, end: i64) -> *mut Type {
     return int_to_ptr(0)
 }
 
-fn find_struct(k: *mut Context, begin: i64, end: i64) -> *mut Type {
+unsafe fn find_struct(k: *mut Context, begin: i64, end: i64) -> *mut Type {
     let mut t: *mut Type = find_type_name(k, begin, end)
     if t != int_to_ptr(0) and t.tag == 7 { return t }
     return int_to_ptr(0)
 }
 
-fn find_enum(k: *mut Context, begin: i64, end: i64) -> *mut Type {
+unsafe fn find_enum(k: *mut Context, begin: i64, end: i64) -> *mut Type {
     let mut t: *mut Type = find_type_name(k, begin, end)
     if t != int_to_ptr(0) and t.tag == 9 { return t }
     return int_to_ptr(0)
 }
 
-fn find_constant(k: *mut Context, name: i64, length: i64) -> i64 {
+unsafe fn find_constant(k: *mut Context, name: i64, length: i64) -> i64 {
     let mut i: i64 = 0
     while i < k.constant_count {
         let mut c: *mut Constant = k.constant_list + i
@@ -228,7 +226,7 @@ fn find_constant(k: *mut Context, name: i64, length: i64) -> i64 {
     return -1
 }
 
-fn find_variant(k: *mut Context, t: *mut Type, name: i64, length: i64) -> *mut Field {
+unsafe fn find_variant(k: *mut Context, t: *mut Type, name: i64, length: i64) -> *mut Field {
     let mut i: i64 = 0
     while i < t.field_count {
         let mut b: *mut Field = t.field + i
@@ -240,7 +238,7 @@ fn find_variant(k: *mut Context, t: *mut Type, name: i64, length: i64) -> *mut F
     return int_to_ptr(0)
 }
 
-fn enum_from_expression(k: *mut Context, n: i64) -> *mut Type {
+unsafe fn enum_from_expression(k: *mut Context, n: i64) -> *mut Type {
     if (k.node + n).kind != 36 { return int_to_ptr(0) }
     let mut base: i64 = (k.node + n).a
     if (k.node + base).kind != 31 { return int_to_ptr(0) }
@@ -248,16 +246,18 @@ fn enum_from_expression(k: *mut Context, n: i64) -> *mut Type {
     return find_enum(k, (k.token + tok).begin, (k.token + tok).end)
 }
 
-fn variant_expression(k: *mut Context, n: i64) -> *mut Field {
+unsafe fn variant_expression(k: *mut Context, n: i64) -> *mut Field {
     let mut et: *mut Type = enum_from_expression(k, n)
     if et == int_to_ptr(0) { return int_to_ptr(0) }
     return find_variant(k, et, (k.node + n).b, (k.node + n).c)
 }
 
-fn parse_array_length(k: *mut Context) -> i64 {
+unsafe fn parse_array_length(k: *mut Context) -> i64 {
     if peek(k) == 2 {
         let mut v: i64 = number_value(k, k.pos)
         k.pos = k.pos + 1
+        if v < 0 { k.error = 20
+ return 0 }
         return v
     }
     if peek(k) == 1 {
@@ -267,6 +267,8 @@ fn parse_array_length(k: *mut Context) -> i64 {
             let mut c: *mut Constant = k.constant_list + ci
             if c.type.tag == 1 or c.type.tag == 2 or c.type.tag == 9 {
                 k.pos = k.pos + 1
+                if c.value < 0 { k.error = 20
+ return 0 }
                 return c.value
             }
         }
@@ -275,7 +277,7 @@ fn parse_array_length(k: *mut Context) -> i64 {
     return 0
 }
 
-fn type_alignment(k: *mut Context, t: *mut Type, depth: i64) -> i64 {
+unsafe fn type_alignment(k: *mut Context, t: *mut Type, depth: i64) -> i64 {
     if depth > 32 {
         k.error = 108
         return 8
@@ -287,7 +289,7 @@ fn type_alignment(k: *mut Context, t: *mut Type, depth: i64) -> i64 {
     return 8
 }
 
-fn ensure_layout(k: *mut Context, t: *mut Type, depth: i64) -> void {
+unsafe fn ensure_layout(k: *mut Context, t: *mut Type, depth: i64) -> void {
     if depth > 64 { k.error = 108
  return }
     if t.tag == 6 {
@@ -297,7 +299,7 @@ fn ensure_layout(k: *mut Context, t: *mut Type, depth: i64) -> void {
     if t.tag == 7 { struct_layout(k, t, depth + 1) }
 }
 
-fn struct_layout(k: *mut Context, t: *mut Type, depth: i64) -> void {
+unsafe fn struct_layout(k: *mut Context, t: *mut Type, depth: i64) -> void {
     if k.error != 0 { return }
     if t.declared == 2 { return }
     if t.declared == 3 { k.error = 108
@@ -327,7 +329,7 @@ fn struct_layout(k: *mut Context, t: *mut Type, depth: i64) -> void {
     t.declared = 2
 }
 
-fn compute_struct_layouts(k: *mut Context) -> void {
+unsafe fn compute_struct_layouts(k: *mut Context) -> void {
     let mut s: i64 = 0
     while s < k.struct_count and k.error == 0 {
         let mut t: *mut Type = (k.struct_list + s).type
@@ -344,7 +346,7 @@ fn compute_struct_layouts(k: *mut Context) -> void {
     }
 }
 
-fn parse_type(k: *mut Context) -> *mut Type {
+unsafe fn parse_type(k: *mut Context) -> *mut Type {
     if accept(k, 63) { return type_void(k) }
     if peek(k) == 72 or peek(k) == 73 {
         k.pos = k.pos + 1
@@ -391,7 +393,7 @@ fn parse_type(k: *mut Context) -> *mut Type {
     return t
 }
 
-fn parse_struct(k: *mut Context) -> void {
+unsafe fn parse_struct(k: *mut Context) -> void {
     if !accept(k, 51) { k.error = 23
  return }
     if peek(k) != 1 { k.error = 24
@@ -460,7 +462,7 @@ fn parse_struct(k: *mut Context) -> void {
     t.size = 0
 }
 
-fn parse_enum(k: *mut Context) -> void {
+unsafe fn parse_enum(k: *mut Context) -> void {
     if !accept(k, 74) { k.error = 119
  return }
     if peek(k) != 1 { k.error = 24
@@ -544,7 +546,7 @@ fn parse_enum(k: *mut Context) -> void {
  return }
 }
 
-fn eval_const(k: *mut Context, n: i64) -> i64 {
+unsafe fn eval_const(k: *mut Context, n: i64) -> i64 {
     let mut kind: i64 = (k.node + n).kind
     if kind == 30 { return (k.node + n).a }
     if kind == 41 { return (k.node + n).a }
@@ -617,50 +619,52 @@ fn eval_const(k: *mut Context, n: i64) -> i64 {
         if k.error != 0 { return 0 }
         let mut r: i64 = eval_const(k, (k.node + n).c)
         if k.error != 0 { return 0 }
-        if op == 20 { return l + r }
-        if op == 21 { return l - r }
-        if op == 22 { return l * r }
-        if op == 23 {
+        if op == 23 or op == 24 {
             if r == 0 { k.error = 102
  return 0 }
-            return l / r
-        }
-        if op == 24 {
-            if r == 0 { k.error = 102
+            if l == (0 - 9223372036854775807 - 1) and r == -1 { k.error = 123
  return 0 }
-            return l % r
         }
-        if op == 33 { return l & r }
-        if op == 34 { return l | r }
-        if op == 35 { return l ^ r }
-        if op == 37 { return l << r }
-        if op == 38 { return l >> r }
-        if op == 27 {
-            if l == r { return 1 } else { return 0 }
+        let mut result: i64 = 0
+        if op == 20 { result = l + r }
+        else if op == 21 { result = l - r }
+        else if op == 22 { result = l * r }
+        else if op == 23 { result = l / r }
+        else if op == 24 { result = l % r }
+        else if op == 33 { result = l & r }
+        else if op == 34 { result = l | r }
+        else if op == 35 { result = l ^ r }
+        else if op == 37 { result = l << r }
+        else if op == 38 { result = l >> r }
+        else if op == 27 {
+            if l == r { return 1 }
+            return 0
+        } else if op == 28 {
+            if l != r { return 1 }
+            return 0
+        } else if op == 29 {
+            if l < r { return 1 }
+            return 0
+        } else if op == 30 {
+            if l > r { return 1 }
+            return 0
+        } else if op == 31 {
+            if l <= r { return 1 }
+            return 0
+        } else if op == 32 {
+            if l >= r { return 1 }
+            return 0
+        } else {
+            k.error = 101
+            return 0
         }
-        if op == 28 {
-            if l != r { return 1 } else { return 0 }
-        }
-        if op == 29 {
-            if l < r { return 1 } else { return 0 }
-        }
-        if op == 30 {
-            if l > r { return 1 } else { return 0 }
-        }
-        if op == 31 {
-            if l <= r { return 1 } else { return 0 }
-        }
-        if op == 32 {
-            if l >= r { return 1 } else { return 0 }
-        }
-        k.error = 101
-        return 0
+        return result
     }
     k.error = 101
     return 0
 }
 
-fn parse_constant_global(k: *mut Context) -> void {
+unsafe fn parse_constant_global(k: *mut Context) -> void {
     if !accept(k, 71) { k.error = 100
  return }
     if peek(k) != 1 { k.error = 100
@@ -706,11 +710,11 @@ fn parse_constant_global(k: *mut Context) -> void {
     k.constant_count = k.constant_count + 1
 }
 
-fn parse_expression(k: *mut Context) -> i64 {
+unsafe fn parse_expression(k: *mut Context) -> i64 {
     return parse_or(k)
 }
 
-fn parse_or(k: *mut Context) -> i64 {
+unsafe fn parse_or(k: *mut Context) -> i64 {
     let mut left: i64 = parse_and(k)
     while peek(k) == 40 or peek(k) == 65 {
         let mut op: i64 = advance(k)
@@ -725,7 +729,7 @@ fn parse_or(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_and(k: *mut Context) -> i64 {
+unsafe fn parse_and(k: *mut Context) -> i64 {
     let mut left: i64 = parse_bit_or(k)
     while peek(k) == 39 or peek(k) == 64 {
         let mut op: i64 = advance(k)
@@ -740,7 +744,7 @@ fn parse_and(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_bit_or(k: *mut Context) -> i64 {
+unsafe fn parse_bit_or(k: *mut Context) -> i64 {
     let mut left: i64 = parse_bit_xor(k)
     while peek(k) == 34 {
         let mut op: i64 = advance(k)
@@ -755,7 +759,7 @@ fn parse_bit_or(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_bit_xor(k: *mut Context) -> i64 {
+unsafe fn parse_bit_xor(k: *mut Context) -> i64 {
     let mut left: i64 = parse_bit_and(k)
     while peek(k) == 35 {
         let mut op: i64 = advance(k)
@@ -770,7 +774,7 @@ fn parse_bit_xor(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_bit_and(k: *mut Context) -> i64 {
+unsafe fn parse_bit_and(k: *mut Context) -> i64 {
     let mut left: i64 = parse_equal(k)
     while peek(k) == 33 {
         let mut op: i64 = advance(k)
@@ -785,7 +789,7 @@ fn parse_bit_and(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_equal(k: *mut Context) -> i64 {
+unsafe fn parse_equal(k: *mut Context) -> i64 {
     let mut left: i64 = parse_compare(k)
     while peek(k) == 27 or peek(k) == 28 {
         let mut op: i64 = advance(k)
@@ -800,7 +804,7 @@ fn parse_equal(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_compare(k: *mut Context) -> i64 {
+unsafe fn parse_compare(k: *mut Context) -> i64 {
     let mut left: i64 = parse_shift(k)
     while peek(k) == 29 or peek(k) == 30 or peek(k) == 31 or peek(k) == 32 {
         let mut op: i64 = advance(k)
@@ -815,7 +819,7 @@ fn parse_compare(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_shift(k: *mut Context) -> i64 {
+unsafe fn parse_shift(k: *mut Context) -> i64 {
     let mut left: i64 = parse_add(k)
     while peek(k) == 37 or peek(k) == 38 {
         let mut op: i64 = advance(k)
@@ -830,7 +834,7 @@ fn parse_shift(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_add(k: *mut Context) -> i64 {
+unsafe fn parse_add(k: *mut Context) -> i64 {
     let mut left: i64 = parse_multiply(k)
     while peek(k) == 20 or peek(k) == 21 {
         let mut op: i64 = advance(k)
@@ -845,7 +849,7 @@ fn parse_add(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_as(k: *mut Context) -> i64 {
+unsafe fn parse_as(k: *mut Context) -> i64 {
     let mut left: i64 = parse_unary(k)
     while peek(k) == 77 and k.error == 0 {
         k.pos = k.pos + 1
@@ -860,7 +864,7 @@ fn parse_as(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_multiply(k: *mut Context) -> i64 {
+unsafe fn parse_multiply(k: *mut Context) -> i64 {
     let mut left: i64 = parse_as(k)
     while peek(k) == 22 or peek(k) == 23 or peek(k) == 24 {
         let mut op: i64 = advance(k)
@@ -875,7 +879,7 @@ fn parse_multiply(k: *mut Context) -> i64 {
     return left
 }
 
-fn parse_unary(k: *mut Context) -> i64 {
+unsafe fn parse_unary(k: *mut Context) -> i64 {
     if peek(k) == 21 or peek(k) == 36 or peek(k) == 41 or peek(k) == 66 or peek(k) == 33 or peek(k) == 22 {
         let mut op_start: i64 = 0
         if k.pos < k.token_count { op_start = (k.token + k.pos).begin }
@@ -898,11 +902,13 @@ fn parse_unary(k: *mut Context) -> i64 {
     return parse_postfix(k)
 }
 
-fn parse_argument(k: *mut Context) -> i64 {
+unsafe fn parse_argument(k: *mut Context) -> i64 {
     let mut head: i64 = 0
     let mut tail: i64 = 0
     skip_line(k)
-    if peek(k) == 11 { return 0 }
+    // `)` ends call arguments; `]` ends an array literal. The array-literal
+    // path reuses this helper, so an empty `[]` must stop here as well.
+    if peek(k) == 11 or peek(k) == 15 { return 0 }
     while true {
         let mut expression: i64 = parse_expression(k)
         let mut cell: i64 = node_new(k, 12)
@@ -917,7 +923,7 @@ fn parse_argument(k: *mut Context) -> i64 {
     return head
 }
 
-fn parse_postfix(k: *mut Context) -> i64 {
+unsafe fn parse_postfix(k: *mut Context) -> i64 {
     let mut n: i64 = parse_primary(k)
     while true {
         if accept(k, 10) {
@@ -968,14 +974,14 @@ fn parse_postfix(k: *mut Context) -> i64 {
     return n
 }
 
-fn hex_digit_value(c: i64) -> i64 {
+unsafe fn hex_digit_value(c: i64) -> i64 {
     if c >= 48 and c <= 57 { return c - 48 }
     if c >= 97 and c <= 102 { return c - 87 }
     if c >= 65 and c <= 70 { return c - 55 }
     return -1
 }
 
-fn parse_primary(k: *mut Context) -> i64 {
+unsafe fn parse_primary(k: *mut Context) -> i64 {
     let mut start_pos: i64 = 0
     if k.pos < k.token_count { start_pos = (k.token + k.pos).begin }
     if peek(k) == 67 {
@@ -1165,7 +1171,7 @@ fn parse_primary(k: *mut Context) -> i64 {
     return 0
 }
 
-fn parse_statement(k: *mut Context) -> i64 {
+unsafe fn parse_statement(k: *mut Context) -> i64 {
     let mut start: i64 = 0
     if k.pos < k.token_count { start = (k.token + k.pos).begin }
     let mut n: i64 = parse_statement_inner(k)
@@ -1173,7 +1179,7 @@ fn parse_statement(k: *mut Context) -> i64 {
     return n
 }
 
-fn parse_statement_inner(k: *mut Context) -> i64 {
+unsafe fn parse_statement_inner(k: *mut Context) -> i64 {
     if peek(k) == 75 {
         k.pos = k.pos + 1
         skip_line(k)
@@ -1293,7 +1299,7 @@ fn parse_statement_inner(k: *mut Context) -> i64 {
     return n
 }
 
-fn parse_block(k: *mut Context) -> i64 {
+unsafe fn parse_block(k: *mut Context) -> i64 {
     if !accept(k, 12) { k.error = 41
  return 0 }
     let mut head: i64 = 0
@@ -1317,7 +1323,7 @@ fn parse_block(k: *mut Context) -> i64 {
     return block
 }
 
-fn parse_function(k: *mut Context, is_unsafe: i64) -> void {
+unsafe fn parse_function(k: *mut Context, is_unsafe: i64) -> void {
     if !accept(k, 50) { k.error = 43
  return }
     if peek(k) != 1 { k.error = 44
@@ -1406,7 +1412,7 @@ fn parse_function(k: *mut Context, is_unsafe: i64) -> void {
     k.error = 50
 }
 
-fn parse_program(k: *mut Context) -> void {
+unsafe fn parse_program(k: *mut Context) -> void {
     k.pos = 0
     skip_line(k)
     while peek(k) != 0 and k.error == 0 {

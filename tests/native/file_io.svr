@@ -1,4 +1,4 @@
-fn main() -> i64 {
+unsafe fn main() -> i64 {
     let path: *const u8 = "build/native/tests/io_result.txt"
     let mut fd: i64 = open(path, 577, 493)
     if fd < 0 { return 1 }

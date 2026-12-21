@@ -43,6 +43,7 @@ unsafe fn add_raw(p: *const i64) -> i64 {
 - Function parameter types are required.
 - Result type is optional (defaults to `void`).
 - `return` with no value is allowed in `void` functions; `return expr` must match the result type.
+- Non-void functions must return on every path under conservative analysis (error 124). `void` functions may fall through. An unbounded `while true`/`for` loop with no `break` counts as non-fallthrough; an `if` requires both branches to return.
 - `unsafe fn` may only be called from an `unsafe` block or inside another `unsafe fn`.
 
 ## Bindings and mutability
@@ -120,7 +121,7 @@ fn main() -> i64 {
 }
 ```
 
-Fields are laid out in declaration order with natural alignment/padding. Struct literals require all fields.
+Fields are laid out in declaration order with natural alignment/padding; struct literals require all fields. Empty structs (`struct Empty { }`) are supported. Struct values copy by value on binding, assignment, arguments, and returns; aggregate equality (`==`/`!=`) is not implemented.
 
 ## Enums
 
@@ -152,8 +153,11 @@ fn main() -> i64 {
 ```
 
 - Fixed array indexing is bounds-checked, including negative indexes; out-of-range stops the program with exit code 134.
-- Pointer indexing is not bounds-checked.
-- Array literals must match the declared element count.
+- Zero-length arrays `[T; 0]` are supported; any index traps with exit code 134, and `[]` is a valid literal for `[T; 0]`.
+- Negative array lengths are rejected at parse time (error 20).
+- Pointer indexing is not bounds-checked and requires an `unsafe` context.
+- Array literals must match the declared element count; arrays copy by value.
+- Array/struct equality (`==`/`!=`) is not implemented (error 113).
 
 ## Expressions
 
@@ -175,7 +179,9 @@ let wide: u8 = (x as u8)
 - Dereference: `*p`
 - Postfix: `f(args...)`, `obj.field`, `arr[index]`, `ptr[index]`
 
-`u8` values widen implicitly to `i64`; narrowing requires an explicit `as` cast. `bool` does not implicitly convert to/from integers.
+`u8` values widen implicitly to `i64`; integer arithmetic promotes operands to `i64` and produces `i64`. Narrowing to `u8` requires an explicit `as` cast, occurs on storage into `u8` declarations/parameters, and wraps on compound assignment to a `u8` target. `bool` does not implicitly convert to/from integers. `~` is bitwise NOT on integer values.
+
+Division/modulo by a statically recognizable zero (literal `0`, a zero global `const`, unary negation of a zero, or a cast of a zero) in `/`, `%`, `/=`, or `%=` is rejected at compile time (error 122); zero in a global `const` expression is error 102, constant `INT64_MIN / -1` or `% -1` is error 123, and runtime zero divisors or signed overflow trap with exit code 136.
 
 ## Pointers and unsafe
 
@@ -183,18 +189,22 @@ let wide: u8 = (x as u8)
 fn main() -> i64 {
     let mut x: i64 = 41
     let mut p: *mut i64 = &mut x
-    *p += 1
-    let q: *const i64 = p
-    return *q
+    unsafe {
+        *p += 1
+        let q: *const i64 = p
+        return *q
+    }
 }
 ```
 
-`unsafe { ... }` blocks and `unsafe fn` are supported. Currently `unsafe` is required for:
+`unsafe { ... }` blocks and `unsafe fn` are supported. `unsafe` is required for:
 
-- pointer↔integer casts and pointer casts between different element types,
-- calling an `unsafe fn`.
+- pointer↔integer casts and pointer casts between different element types;
+- pointer dereference (`*p`), pointer indexing (`p[i]`), and field access through a pointer (`p.field`);
+- calling an `unsafe fn`;
+- the low-level builtins `int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, and `memset`.
 
-Note: pointer dereference/index/field access is not yet gated by `unsafe` (see [safety.md](safety.md)).
+Pointer arithmetic and comparisons, address-of (`&`/`&mut`), and several I/O/string builtins remain available in safe code; see [safety.md](safety.md) for the remaining gaps.
 
 ## Literals
 

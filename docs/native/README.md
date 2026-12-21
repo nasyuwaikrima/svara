@@ -2,7 +2,7 @@
 
 This folder contains native-core contract notes.
 
-- For implemented 0.11.0 behavior, prefer:
+- For implemented 0.12.0 behavior, prefer:
   - [../syntax.md](../syntax.md)
   - [../types.md](../types.md)
   - [../stdlib.md](../stdlib.md)

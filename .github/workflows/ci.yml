@@ -115,12 +115,12 @@ jobs:
         run: |
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          sed -n '/^fn error_message(/,/^fn error_help(/p' compiler/modules/diagnostics.svr \
+          sed -n '/^unsafe fn error_message(/,/^unsafe fn error_help(/p' compiler/modules/diagnostics.svr \
             | sed -n 's/^    if code == \([0-9][0-9]*\) { return "\(.*\)" }$/\1\t\2/p' > "$tmp/messages"
-          sed -n '/^fn error_help(/,/^fn file_for(/p' compiler/modules/diagnostics.svr \
+          sed -n '/^unsafe fn error_help(/,/^unsafe fn file_for(/p' compiler/modules/diagnostics.svr \
             | sed -n 's/^    if code == \([0-9][0-9]*\) { return "\(.*\)" }$/\1\t\2/p' > "$tmp/help"
-          test "$(wc -l < "$tmp/messages")" -eq 86
-          test "$(wc -l < "$tmp/help")" -eq 14
+          test "$(wc -l < "$tmp/messages")" -eq 88
+          test "$(wc -l < "$tmp/help")" -eq 16
           awk -F '\t' 'NR==FNR { h[$1]=$2; next } { print "| " $1 " | " $2 " | " (($1 in h) ? h[$1] : "") " |" }' "$tmp/help" "$tmp/messages" > "$tmp/expected"
           sed -n '/^## Error code table/,$p' docs/diagnostics.md | grep '^| [0-9]' > "$tmp/actual"
           diff -u "$tmp/expected" "$tmp/actual"

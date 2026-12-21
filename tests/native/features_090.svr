@@ -8,7 +8,9 @@ unsafe fn add_raw(p: *const i64) -> i64 { return *p + 1 }
 fn main() -> i64 {
     let mut x: i64 = 41
     let mut p: *mut i64 = &mut x
-    if *p != 41 { return 1 }
+    unsafe {
+        if *p != 41 { return 1 }
+    }
     let q: *const i64 = p
     let mut n: i64 = 0
     let mut r: *mut i64 = p
@@ -18,8 +20,10 @@ fn main() -> i64 {
         r = n as *mut i64
         result = add_raw(&mut x)
     }
-    *r = 60
-    if x != 60 { return 2 }
+    unsafe {
+        *r = 60
+        if x != 60 { return 2 }
+    }
     if result != 42 { return 3 }
     let mut c: Mixed = Mixed { a: 1, b: 258, c: 3 }
     let pa: *const u8 = &mut c.a

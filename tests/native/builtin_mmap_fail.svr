@@ -1,0 +1,5 @@
+// 0.12.0: mmap requires an unsafe context (error 99).
+fn main() -> i64 {
+    let mut p: *mut u8 = mmap(16)
+    return 0
+}

@@ -1,0 +1,99 @@
+// 0.12.0: zero-length arrays and empty structs.
+struct Empty { }
+struct ZeroWrap { head: u8 zero: [i64; 0] tail: u8 }
+struct WrapPair { first: ZeroWrap second: u8 }
+struct EmptyHolder { e: Empty n: i64 }
+
+fn eat_empty(e: Empty, n: i64) -> i64 {
+    return n + 1
+}
+
+fn make_empty() -> Empty {
+    return Empty { }
+}
+
+fn empty_arr_count(a: [Empty; 3], n: i64) -> i64 {
+    return n + 5
+}
+
+fn make_empty_arr() -> [Empty; 3] {
+    return [Empty { }, Empty { }, Empty { }]
+}
+
+fn zero_sum(z: [i64; 0], base: i64) -> i64 {
+    return base + 2
+}
+
+fn make_zero() -> [i64; 0] {
+    return []
+}
+
+fn eat_wrap(w: ZeroWrap) -> i64 {
+    return w.head + w.tail
+}
+
+fn main() -> i64 {
+    let mut z: [i64; 0] = []
+    let mut z2: [i64; 0] = make_zero()
+    let mut z3: [i64; 0] = z
+    if zero_sum(z, 3) != 5 { return 1 }
+    if zero_sum(z2, 4) != 6 { return 2 }
+    if zero_sum(z3, 5) != 7 { return 3 }
+    if zero_sum([], 6) != 8 { return 4 }
+    if zero_sum(make_zero(), 7) != 9 { return 5 }
+    let mut zr: [i64; 0] = make_zero()
+    zr = z2
+    zr = []
+
+    let mut p: *mut [i64; 0] = &mut z
+    let mut e: Empty = Empty { }
+    let mut ep: *mut Empty = &mut e
+    unsafe {
+        if (p + 5) != p { return 6 }
+        if (ep + 9) != ep { return 7 }
+        if (p + 3) - p != 0 { return 8 }
+        if (ep + 2) - ep != 0 { return 9 }
+        if ptr_to_int(p) != ptr_to_int(&mut z) { return 10 }
+        let mut e_copy: Empty = *ep
+        if eat_empty(e_copy, 9) != 10 { return 11 }
+    }
+
+    let mut e1: Empty = make_empty()
+    let mut e2: Empty = Empty { }
+    let mut e3: Empty = e1
+    if eat_empty(e1, 3) != 4 { return 12 }
+    if eat_empty(e2, 4) != 5 { return 13 }
+    if eat_empty(e3, 5) != 6 { return 14 }
+    if eat_empty(make_empty(), 6) != 7 { return 15 }
+
+    let mut ea: [Empty; 3] = [Empty { }, Empty { }, Empty { }]
+    let mut eb: [Empty; 3] = make_empty_arr()
+    if empty_arr_count(ea, 1) != 6 { return 16 }
+    if empty_arr_count(eb, 2) != 7 { return 17 }
+    if empty_arr_count(make_empty_arr(), 3) != 8 { return 18 }
+    unsafe {
+        let mut base_ea: i64 = ptr_to_int(&mut ea)
+        if ptr_to_int(&mut ea[1]) != base_ea { return 19 }
+        if ptr_to_int(&mut eb[2]) != ptr_to_int(&mut eb) { return 20 }
+    }
+
+    let mut zw: ZeroWrap = ZeroWrap { head: 3, zero: [], tail: 4 }
+    if zw.head != 3 or zw.tail != 4 { return 21 }
+    if eat_wrap(zw) != 7 { return 22 }
+    let mut wp: WrapPair = WrapPair { first: ZeroWrap { head: 5, zero: [], tail: 6 }, second: 9 }
+    if wp.first.head != 5 or wp.first.tail != 6 or wp.second != 9 { return 23 }
+    unsafe {
+        let mut zw_base: i64 = ptr_to_int(&mut zw)
+        if ptr_to_int(&mut zw.head) != zw_base { return 24 }
+        if ptr_to_int(&mut zw.zero) - zw_base != 8 { return 25 }
+        if ptr_to_int(&mut zw.tail) - zw_base != 8 { return 26 }
+        let mut wp_base: i64 = ptr_to_int(&mut wp)
+        if ptr_to_int(&mut wp.second) - wp_base != 16 { return 27 }
+    }
+
+    let mut eh: EmptyHolder = EmptyHolder { e: e1, n: 7 }
+    if eh.n != 7 or eat_empty(eh.e, 8) != 9 { return 28 }
+    eh = EmptyHolder { e: make_empty(), n: 8 }
+    if eh.n != 8 { return 29 }
+    return 0
+}

@@ -1,20 +1,20 @@
 // ELF64 module: writes a static binary with a single PT_LOAD.
 
-fn write8(buf: *mut u8, position: i64, value: i64) -> void { *(buf + position) = (value & 255) as u8 }
-fn write16(buf: *mut u8, position: i64, value: i64) -> void {
+unsafe fn write8(buf: *mut u8, position: i64, value: i64) -> void { *(buf + position) = (value & 255) as u8 }
+unsafe fn write16(buf: *mut u8, position: i64, value: i64) -> void {
     write8(buf, position, value)
     write8(buf, position + 1, value >> 8)
 }
-fn write32(buf: *mut u8, position: i64, value: i64) -> void {
+unsafe fn write32(buf: *mut u8, position: i64, value: i64) -> void {
     write16(buf, position, value)
     write16(buf, position + 2, value >> 16)
 }
-fn write64(buf: *mut u8, position: i64, value: i64) -> void {
+unsafe fn write64(buf: *mut u8, position: i64, value: i64) -> void {
     write32(buf, position, value)
     write32(buf, position + 4, value >> 32)
 }
 
-fn write_elf(k: *mut Context, output: *mut u8) -> i64 {
+unsafe fn write_elf(k: *mut Context, output: *mut u8) -> i64 {
     let mut padded_code: i64 = (k.code_length + 7) & 4294967288
     let mut total: i64 = 128 + padded_code + 16 + k.text_length
     let mut file: *mut u8 = map_memory(total)

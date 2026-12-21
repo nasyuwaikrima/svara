@@ -1,0 +1,15 @@
+// 0.12.0: aggregate non-void functions must return on every path (error 124).
+struct Pair {
+    a: i64
+    b: i64
+}
+
+fn make(flag: bool) -> Pair {
+    if flag {
+        return Pair { a: 1, b: 2 }
+    }
+}
+
+fn main() -> i64 {
+    return 0
+}

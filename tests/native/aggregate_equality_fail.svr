@@ -1,0 +1,14 @@
+// 0.12.0: aggregate equality is not implemented (error 113).
+struct Pair {
+    a: i64
+    b: i64
+}
+
+fn main() -> i64 {
+    let mut x: Pair = Pair { a: 1, b: 2 }
+    let mut y: Pair = Pair { a: 1, b: 2 }
+    if x == y {
+        return 1
+    }
+    return 0
+}

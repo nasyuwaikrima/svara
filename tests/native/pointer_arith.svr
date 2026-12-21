@@ -1,5 +1,5 @@
 struct Pair { left: i64 right: i64 }
-fn main() -> i64 {
+unsafe fn main() -> i64 {
     let mut p: *mut Pair = int_to_ptr(syscall(9, 0, 4096, 3, 34, -1, 0))
     let mut q: *mut Pair = p + 1
     let mut r: *mut Pair = p + 3

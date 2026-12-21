@@ -165,19 +165,19 @@ struct Context {
 // 30-47 bitwise, logical, and compound operators.
 // 50-77 keywords, 67 string literal, 68 character literal.
 
-fn map_memory(size: i64) -> *mut u8 {
+unsafe fn map_memory(size: i64) -> *mut u8 {
     return int_to_ptr(syscall(9, 0, size, 3, 34, -1, 0))
 }
 
-fn load8(p: *mut u8) -> i64 {
+unsafe fn load8(p: *mut u8) -> i64 {
     return ptr_to_int(*p)
 }
 
-fn store8(p: *mut u8, value: i64) -> void {
+unsafe fn store8(p: *mut u8, value: i64) -> void {
     *p = value as u8
 }
 
-fn hash_range(k: *mut Context, begin: i64, end: i64) -> i64 {
+unsafe fn hash_range(k: *mut Context, begin: i64, end: i64) -> i64 {
     let mut h: i64 = 2166136261
     let mut i: i64 = begin
     while i < end {
@@ -188,7 +188,7 @@ fn hash_range(k: *mut Context, begin: i64, end: i64) -> i64 {
     return h
 }
 
-fn ranges_equal(k: *mut Context, a_begin: i64, a_end: i64, b_begin: i64, b_end: i64) -> bool {
+unsafe fn ranges_equal(k: *mut Context, a_begin: i64, a_end: i64, b_begin: i64, b_end: i64) -> bool {
     if a_end - a_begin != b_end - b_begin { return false }
     let mut i: i64 = 0
     while i < a_end - a_begin {
@@ -200,6 +200,6 @@ fn ranges_equal(k: *mut Context, a_begin: i64, a_end: i64, b_begin: i64, b_end: 
     return true
 }
 
-fn names_equal(k: *mut Context, name: i64, length: i64, token: i64) -> bool {
+unsafe fn names_equal(k: *mut Context, name: i64, length: i64, token: i64) -> bool {
     return ranges_equal(k, name, name + length, (k.token + token).begin, (k.token + token).end)
 }

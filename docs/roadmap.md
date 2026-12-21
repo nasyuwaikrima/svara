@@ -2,21 +2,23 @@
 
 This roadmap is directional. Items move only when implemented, tested, and documented.
 
-## 0.11.x (current stabilization line)
+## 0.12.x (current stabilization line)
 
-- English-only language surface (keywords/builtins/diagnostics/docs) — done in 0.11.0.
-- Compiler source modularization and clearer internal layout — done in 0.11.0.
-- Documentation accuracy pass and diagnostics reference — done in 0.11.0.
-- CI formatter idempotence, wrapper CLI smoke, legacy guard, and diagnostics freshness checks — done in 0.11.0.
-- Better diagnostics and type/error coverage.
+- `unsafe` gating for pointer dereference/index/field access and low-level memory/syscall builtins — done in 0.12.0.
+- Aggregate layout, copy-by-value bindings/assignment/arguments/returns, internal sret ABI, empty structs, and zero-length arrays — done in 0.12.0.
+- Numeric/type edge cases: integer promotion to `i64`, `u8` narrowing/wrapping, constant division diagnostics (102/122/123), deterministic runtime division traps (exit 136) — done in 0.12.0.
+- Conservative missing-return checking for non-void functions (error 124) — done in 0.12.0.
+- Diagnostics reference, formatter/tests/docs updates, and expanded negative tests with exit/error assertions — done in 0.12.0.
+- Better diagnostics and type/error coverage for remaining edge cases.
 - More tests (including negative/edge cases) and doc accuracy checks.
 
-## Toward 0.12+
+## Toward 0.13+ / 1.0
 
-- Stronger type checking and clearer `unsafe` boundaries (gate pointer deref/index/field).
 - Safer string/slice abstractions (without claiming full ownership yet).
+- Finer `unsafe` policy for remaining low-level operations (pointer arithmetic/comparisons, I/O/string builtins).
+- Decide aggregate equality/ordering and document or implement it.
+- Define whether a C/System V ABI or `extern "C"` layer is in scope.
 - Better multi-file/project ergonomics (still honest about the single-unit model until real modules exist).
-- Improved aggregate ABI/layout conformance tests and specification.
 - Loop/match ergonomics (`loop`, `match`) if accepted by proposal.
 - Fuzz/property tests for lexer/parser/type checker/codegen where practical.
 

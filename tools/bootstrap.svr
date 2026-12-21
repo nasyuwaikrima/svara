@@ -11,7 +11,7 @@
 //
 // All child processes are executed through fork/execve/wait4 syscalls.
 
-fn copy_bytes(dst: *mut u8, pos: i64, src: *mut u8, len: i64) -> i64 {
+unsafe fn copy_bytes(dst: *mut u8, pos: i64, src: *mut u8, len: i64) -> i64 {
     let mut i: i64 = 0
     while i < len {
         *(dst + pos + i) = *(src + i)
@@ -20,7 +20,7 @@ fn copy_bytes(dst: *mut u8, pos: i64, src: *mut u8, len: i64) -> i64 {
     return pos + len
 }
 
-fn copy_cstr(dst: *mut u8, pos: i64, src: *const u8) -> i64 {
+unsafe fn copy_cstr(dst: *mut u8, pos: i64, src: *const u8) -> i64 {
     let mut i: i64 = 0
     while *(src + i) != 0 {
         *(dst + pos + i) = *(src + i)
@@ -29,7 +29,7 @@ fn copy_cstr(dst: *mut u8, pos: i64, src: *const u8) -> i64 {
     return pos + i
 }
 
-fn join_path(base: *const u8, suffix: *const u8) -> *mut u8 {
+unsafe fn join_path(base: *const u8, suffix: *const u8) -> *mut u8 {
     let mut out: *mut u8 = mmap(1024)
     let mut pos: i64 = copy_cstr(out, 0, base)
     pos = copy_cstr(out, pos, suffix)
@@ -37,7 +37,7 @@ fn join_path(base: *const u8, suffix: *const u8) -> *mut u8 {
     return out
 }
 
-fn build_path(prefix: *const u8, name: *const u8, suffix: *const u8) -> *mut u8 {
+unsafe fn build_path(prefix: *const u8, name: *const u8, suffix: *const u8) -> *mut u8 {
     let mut out: *mut u8 = mmap(512)
     let mut pos: i64 = copy_cstr(out, 0, prefix)
     pos = copy_cstr(out, pos, name)
@@ -46,7 +46,7 @@ fn build_path(prefix: *const u8, name: *const u8, suffix: *const u8) -> *mut u8 
     return out
 }
 
-fn write_fd(fd: i64, buf: *mut u8, len: i64) -> void {
+unsafe fn write_fd(fd: i64, buf: *mut u8, len: i64) -> void {
     let mut pos: i64 = 0
     while pos < len {
         let mut n: i64 = write(fd, buf + pos, len - pos)
@@ -55,7 +55,7 @@ fn write_fd(fd: i64, buf: *mut u8, len: i64) -> void {
     }
 }
 
-fn load_file(path: *const u8, buf: *mut u8, cap: i64) -> i64 {
+unsafe fn load_file(path: *const u8, buf: *mut u8, cap: i64) -> i64 {
     let mut fd: i64 = open(path, 0, 0)
     if fd < 0 { return -1 }
     let mut pos: i64 = 0
@@ -72,7 +72,7 @@ fn load_file(path: *const u8, buf: *mut u8, cap: i64) -> i64 {
     return pos
 }
 
-fn files_equal(pa: *const u8, pb: *const u8, ba: *mut u8, bb: *mut u8, cap: i64) -> bool {
+unsafe fn files_equal(pa: *const u8, pb: *const u8, ba: *mut u8, bb: *mut u8, cap: i64) -> bool {
     let mut la: i64 = load_file(pa, ba, cap)
     if la < 0 { return false }
     let mut lb: i64 = load_file(pb, bb, cap)
@@ -86,14 +86,14 @@ fn files_equal(pa: *const u8, pb: *const u8, ba: *mut u8, bb: *mut u8, cap: i64)
     return true
 }
 
-fn argv_add(arr: *mut i64, idx: i64, arg: *const u8) -> i64 {
+unsafe fn argv_add(arr: *mut i64, idx: i64, arg: *const u8) -> i64 {
     *(arr + idx) = ptr_to_int(arg)
     return idx + 1
 }
 
 // Execute a child process and return its exit code.
 // 127 means execve failed in the child; -1 means fork/wait failed.
-fn run_process(path: *const u8, argv: *mut i64) -> i64 {
+unsafe fn run_process(path: *const u8, argv: *mut i64) -> i64 {
     let mut area: *mut u8 = mmap(4096)
     let mut status_ptr: *mut i64 = int_to_ptr(area + 512)
     *(status_ptr + 0) = 0
@@ -115,7 +115,35 @@ fn run_process(path: *const u8, argv: *mut i64) -> i64 {
     return (status >> 8) & 255
 }
 
-fn run_binary(path: *const u8) -> i64 {
+// Execute a child process with stderr redirected to errpath.
+unsafe fn run_process_capture(path: *const u8, argv: *mut i64, errpath: *const u8) -> i64 {
+    let mut area: *mut u8 = mmap(4096)
+    let mut status_ptr: *mut i64 = int_to_ptr(area + 512)
+    *(status_ptr + 0) = 0
+    let mut pid: i64 = syscall(57, 0, 0, 0, 0, 0, 0)
+    if pid < 0 { return -1 }
+    if pid == 0 {
+        let mut efd: i64 = open(errpath, 577, 420)
+        if efd >= 0 {
+            syscall(33, efd, 2, 0, 0, 0, 0)
+            close(efd)
+        }
+        syscall(59, path, argv, 0, 0, 0, 0)
+        syscall(60, 127, 0, 0, 0, 0, 0)
+    }
+    let mut wait_rc: i64 = syscall(61, pid, status_ptr, 0, 0, 0, 0)
+    let mut attempts: i64 = 0
+    while wait_rc < 0 {
+        attempts = attempts + 1
+        if attempts > 100 { return -1 }
+        wait_rc = syscall(61, pid, status_ptr, 0, 0, 0, 0)
+    }
+    let mut status: i64 = *(status_ptr + 0)
+    if (status & 127) != 0 { return 128 + (status & 127) }
+    return (status >> 8) & 255
+}
+
+unsafe fn run_binary(path: *const u8) -> i64 {
     let mut arr: *mut i64 = int_to_ptr(mmap(64))
     let mut ai: i64 = 0
     ai = argv_add(arr, ai, path)
@@ -123,11 +151,11 @@ fn run_binary(path: *const u8) -> i64 {
     return run_process(path, arr)
 }
 
-fn mkdir_one(path: *const u8) -> void {
+unsafe fn mkdir_one(path: *const u8) -> void {
     syscall(83, path, 493, 0, 0, 0, 0)
 }
 
-fn make_dirs(path: *const u8, len: i64) -> void {
+unsafe fn make_dirs(path: *const u8, len: i64) -> void {
     let mut work: *mut u8 = mmap(len + 2)
     let mut i: i64 = 0
     while i < len {
@@ -151,11 +179,11 @@ fn make_dirs(path: *const u8, len: i64) -> void {
     syscall(83, work, 493, 0, 0, 0, 0)
 }
 
-fn chmod755(path: *const u8) -> i64 {
+unsafe fn chmod755(path: *const u8) -> i64 {
     return syscall(90, path, 493, 0, 0, 0, 0)
 }
 
-fn copy_file(src: *const u8, dst: *const u8) -> bool {
+unsafe fn copy_file(src: *const u8, dst: *const u8) -> bool {
     let mut buf: *mut u8 = mmap(1048576)
     let mut len: i64 = load_file(src, buf, 1048575)
     if len < 0 { return false }
@@ -174,15 +202,15 @@ fn copy_file(src: *const u8, dst: *const u8) -> bool {
     return true
 }
 
-fn m32(x: i64) -> i64 {
+unsafe fn m32(x: i64) -> i64 {
     return x & 4294967295
 }
 
-fn rotr32(x: i64, n: i64) -> i64 {
+unsafe fn rotr32(x: i64, n: i64) -> i64 {
     return ((x >> n) | (x << (32 - n))) & 4294967295
 }
 
-fn k_constant(i: i64) -> i64 {
+unsafe fn k_constant(i: i64) -> i64 {
     if i == 0 { return 1116352408 }
     if i == 1 { return 1899447441 }
     if i == 2 { return -1245643825 }
@@ -250,7 +278,7 @@ fn k_constant(i: i64) -> i64 {
     return 0
 }
 
-fn h_constant(i: i64) -> i64 {
+unsafe fn h_constant(i: i64) -> i64 {
     if i == 0 { return 1779033703 }
     if i == 1 { return -1150833019 }
     if i == 2 { return 1013904242 }
@@ -262,12 +290,12 @@ fn h_constant(i: i64) -> i64 {
     return 0
 }
 
-fn fill_hash_seed(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "5bbfa89a94f033b59d60c98d27cef5f4b7d35df801c0362af69cc0ece79e275a")
+unsafe fn fill_hash_seed(b: *mut u8) -> i64 {
+    return copy_cstr(b, 0, "b4c4511c6b94899e79fb0adc47a01d2ecf6883f868222c03a39ce03a4bd40199")
 }
 
 // SHA-256 of the file must match the seed digest recorded in fill_hash_seed.
-fn sha256_matches(path: *const u8) -> bool {
+unsafe fn sha256_matches(path: *const u8) -> bool {
     let mut data: *mut u8 = mmap(2097152)
     let mut length: i64 = load_file(path, data, 2097151)
     if length < 0 { return false }
@@ -368,7 +396,7 @@ fn sha256_matches(path: *const u8) -> bool {
     return true
 }
 
-fn compile_compiler(compiler: *const u8, output: *const u8) -> i64 {
+unsafe fn compile_compiler(compiler: *const u8, output: *const u8) -> i64 {
     let mut arr: *mut i64 = int_to_ptr(mmap(256))
     let mut ai: i64 = 0
     ai = argv_add(arr, ai, compiler)
@@ -387,7 +415,7 @@ fn compile_compiler(compiler: *const u8, output: *const u8) -> i64 {
     return run_process(compiler, arr)
 }
 
-fn compile_one(compiler: *const u8, source: *const u8, output: *const u8) -> i64 {
+unsafe fn compile_one(compiler: *const u8, source: *const u8, output: *const u8) -> i64 {
     let mut arr: *mut i64 = int_to_ptr(mmap(128))
     let mut ai: i64 = 0
     ai = argv_add(arr, ai, compiler)
@@ -398,7 +426,41 @@ fn compile_one(compiler: *const u8, source: *const u8, output: *const u8) -> i64
     return run_process(compiler, arr)
 }
 
-fn compile_two(compiler: *const u8, source1: *const u8, source2: *const u8, output: *const u8) -> i64 {
+unsafe fn compile_one_capture(compiler: *const u8, source: *const u8, output: *const u8, errpath: *const u8) -> i64 {
+    let mut arr: *mut i64 = int_to_ptr(mmap(128))
+    let mut ai: i64 = 0
+    ai = argv_add(arr, ai, compiler)
+    ai = argv_add(arr, ai, source)
+    ai = argv_add(arr, ai, "-o")
+    ai = argv_add(arr, ai, output)
+    *(arr + ai) = 0
+    return run_process_capture(compiler, arr, errpath)
+}
+
+// Return true when the captured stderr contains the token "error <code>".
+unsafe fn file_has_error(path: *const u8, code: i64) -> bool {
+    let mut buf: *mut u8 = mmap(65536)
+    let mut len: i64 = load_file(path, buf, 65535)
+    if len < 0 { return false }
+    let mut i: i64 = 0
+    while i + 6 < len {
+        if *(buf + i) == 101 and *(buf + i + 1) == 114 and *(buf + i + 2) == 114 and *(buf + i + 3) == 111 and *(buf + i + 4) == 114 and *(buf + i + 5) == 32 {
+            let mut j: i64 = i + 6
+            let mut value: i64 = 0
+            let mut digits: i64 = 0
+            while j < len and *(buf + j) >= 48 and *(buf + j) <= 57 {
+                value = value * 10 + (*(buf + j) - 48)
+                digits = digits + 1
+                j = j + 1
+            }
+            if digits > 0 and value == code { return true }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+unsafe fn compile_two(compiler: *const u8, source1: *const u8, source2: *const u8, output: *const u8) -> i64 {
     let mut arr: *mut i64 = int_to_ptr(mmap(128))
     let mut ai: i64 = 0
     ai = argv_add(arr, ai, compiler)
@@ -410,28 +472,28 @@ fn compile_two(compiler: *const u8, source1: *const u8, source2: *const u8, outp
     return run_process(compiler, arr)
 }
 
-fn report_fail(name: *const u8, stage: i64) -> void {
+unsafe fn report_fail(name: *const u8, stage: i64) -> void {
     print("FAIL: ")
     print(name)
     print(" stage ")
     print(stage)
 }
 
-fn report_ok(name: *const u8, code: i64) -> void {
+unsafe fn report_ok(name: *const u8, code: i64) -> void {
     print("OK: ")
     print(name)
     print(" exited ")
     print(code)
 }
 
-fn gen_ready() -> bool {
+unsafe fn gen_ready() -> bool {
     let mut fd: i64 = open("build/native/svarac-gen2", 0, 0)
     if fd < 0 { return false }
     close(fd)
     return true
 }
 
-fn run_positive(name: *const u8, expected: i64) -> i64 {
+unsafe fn run_positive(name: *const u8, expected: i64) -> i64 {
     let mut source: *mut u8 = build_path("tests/native/", name, ".svr")
     let mut out2: *mut u8 = build_path("build/native/tests/", name, "-gen2")
     let mut out3: *mut u8 = build_path("build/native/tests/", name, "-gen3")
@@ -465,26 +527,36 @@ fn run_positive(name: *const u8, expected: i64) -> i64 {
     return 0
 }
 
-// Negative test: compilation must fail on gen2 and gen3 (exit code not 0).
-fn run_negative(name: *const u8) -> i64 {
+// Negative test: compilation must fail with the expected exit code and error token.
+unsafe fn run_negative(name: *const u8, expected: i64, expected_error: i64) -> i64 {
     let mut source: *mut u8 = build_path("tests/native/", name, ".svr")
     let mut out2: *mut u8 = build_path("build/native/tests/", name, "-gen2")
     let mut out3: *mut u8 = build_path("build/native/tests/", name, "-gen3")
-    let mut rc: i64 = compile_one("build/native/svarac-gen2", source, out2)
-    if rc == 0 {
+    let mut err2: *mut u8 = build_path("build/native/tests/", name, "-gen2.err")
+    let mut err3: *mut u8 = build_path("build/native/tests/", name, "-gen3.err")
+    let mut rc: i64 = compile_one_capture("build/native/svarac-gen2", source, out2, err2)
+    if rc != expected {
         report_fail(name, 41)
         return 41
     }
-    let mut rc3: i64 = compile_one("build/native/svarac-gen3", source, out3)
-    if rc3 == 0 {
+    if !file_has_error(err2, expected_error) {
         report_fail(name, 42)
         return 42
+    }
+    let mut rc3: i64 = compile_one_capture("build/native/svarac-gen3", source, out3, err3)
+    if rc3 != expected {
+        report_fail(name, 43)
+        return 43
+    }
+    if !file_has_error(err3, expected_error) {
+        report_fail(name, 44)
+        return 44
     }
     report_ok(name, rc)
     return 0
 }
 
-fn test_multifile() -> i64 {
+unsafe fn test_multifile() -> i64 {
     let mut out2: *mut u8 = build_path("build/native/tests/", "multifile", "-gen2")
     let mut out3: *mut u8 = build_path("build/native/tests/", "multifile", "-gen3")
     let mut rc: i64 = compile_two("build/native/svarac-gen2", "tests/multifile/helper.svr", "tests/multifile/main.svr", out2)
@@ -524,7 +596,7 @@ fn test_multifile() -> i64 {
     return 0
 }
 
-fn run_example(name: *const u8) -> i64 {
+unsafe fn run_example(name: *const u8) -> i64 {
     let mut source: *mut u8 = build_path("examples/", name, ".svr")
     let mut out2: *mut u8 = build_path("build/native/examples/", name, "-gen2")
     let mut out3: *mut u8 = build_path("build/native/examples/", name, "-gen3")
@@ -554,7 +626,7 @@ fn run_example(name: *const u8) -> i64 {
     return 0
 }
 
-fn build() -> i64 {
+unsafe fn build() -> i64 {
     if !sha256_matches("seed/svarac") {
         print("error: seed/svarac hash does not match the recorded digest.")
         return 11
@@ -585,7 +657,7 @@ fn build() -> i64 {
     return 0
 }
 
-fn test() -> i64 {
+unsafe fn test() -> i64 {
     if !gen_ready() {
         print("error: gen2 not found; run the build mode first.")
         return 21
@@ -611,38 +683,66 @@ fn test() -> i64 {
     if run_positive("exit", 7) != 0 { failures = failures + 1 }
     if run_positive("print", 0) != 0 { failures = failures + 1 }
     if run_positive("array_literal", 83) != 0 { failures = failures + 1 }
-    if run_negative("must_fail") != 0 { failures = failures + 1 }
+    if run_negative("must_fail", 13, 76) != 0 { failures = failures + 1 }
     if run_positive("address", 99) != 0 { failures = failures + 1 }
-    if run_negative("evil_comment") != 0 { failures = failures + 1 }
+    if run_negative("evil_comment", 10, 59) != 0 { failures = failures + 1 }
     if run_positive("arithmetic", 106) != 0 { failures = failures + 1 }
     if run_positive("struct_literal", 42) != 0 { failures = failures + 1 }
     if run_positive("features_080", 16) != 0 { failures = failures + 1 }
-    if run_negative("immutable_fail") != 0 { failures = failures + 1 }
-    if run_negative("const_ptr_fail") != 0 { failures = failures + 1 }
+    if run_negative("immutable_fail", 13, 95) != 0 { failures = failures + 1 }
+    if run_negative("const_ptr_fail", 13, 95) != 0 { failures = failures + 1 }
     if run_positive("features_090", 44) != 0 { failures = failures + 1 }
     if run_positive("stdlib_builtin", 0) != 0 { failures = failures + 1 }
     if run_positive("array_bounds", 134) != 0 { failures = failures + 1 }
-    if run_negative("type_fail") != 0 { failures = failures + 1 }
-    if run_negative("arg_fail") != 0 { failures = failures + 1 }
-    if run_negative("return_fail") != 0 { failures = failures + 1 }
-    if run_negative("condition_fail") != 0 { failures = failures + 1 }
-    if run_negative("cast_unsafe_fail") != 0 { failures = failures + 1 }
-    if run_negative("call_unsafe_fail") != 0 { failures = failures + 1 }
-    if run_negative("cast_fail") != 0 { failures = failures + 1 }
-    if run_negative("duplicate_fail") != 0 { failures = failures + 1 }
-    if run_negative("array_mixed_fail") != 0 { failures = failures + 1 }
-    if run_negative("builtin_fail") != 0 { failures = failures + 1 }
+    if run_negative("type_fail", 13, 96) != 0 { failures = failures + 1 }
+    if run_negative("arg_fail", 13, 96) != 0 { failures = failures + 1 }
+    if run_negative("return_fail", 13, 111) != 0 { failures = failures + 1 }
+    if run_negative("condition_fail", 13, 98) != 0 { failures = failures + 1 }
+    if run_negative("cast_unsafe_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("call_unsafe_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("cast_fail", 13, 97) != 0 { failures = failures + 1 }
+    if run_negative("duplicate_fail", 11, 118) != 0 { failures = failures + 1 }
+    if run_negative("array_mixed_fail", 13, 113) != 0 { failures = failures + 1 }
+    if run_negative("builtin_fail", 13, 96) != 0 { failures = failures + 1 }
     if run_positive("strict_types", 42) != 0 { failures = failures + 1 }
-    if run_negative("narrowing_fail") != 0 { failures = failures + 1 }
-    if run_negative("literal_u8_fail") != 0 { failures = failures + 1 }
-    if run_negative("div_zero_fail") != 0 { failures = failures + 1 }
-    if run_negative("unary_fail") != 0 { failures = failures + 1 }
-    if run_negative("ptr_compare_fail") != 0 { failures = failures + 1 }
-    if run_negative("stmt_expr_fail") != 0 { failures = failures + 1 }
-    if run_negative("enum_mixed_fail") != 0 { failures = failures + 1 }
-    if run_negative("compound_narrow_fail") != 0 { failures = failures + 1 }
-    if run_negative("modulo_zero_fail") != 0 { failures = failures + 1 }
+    if run_negative("narrowing_fail", 13, 96) != 0 { failures = failures + 1 }
+    if run_negative("literal_u8_fail", 13, 96) != 0 { failures = failures + 1 }
+    if run_negative("div_zero_fail", 13, 122) != 0 { failures = failures + 1 }
+    if run_negative("unary_fail", 13, 113) != 0 { failures = failures + 1 }
+    if run_negative("ptr_compare_fail", 13, 113) != 0 { failures = failures + 1 }
+    if run_negative("stmt_expr_fail", 13, 113) != 0 { failures = failures + 1 }
+    if run_negative("enum_mixed_fail", 13, 96) != 0 { failures = failures + 1 }
+    if run_negative("compound_narrow_fail", 13, 96) != 0 { failures = failures + 1 }
+    if run_negative("modulo_zero_fail", 13, 122) != 0 { failures = failures + 1 }
     if run_positive("compound_u8", 3) != 0 { failures = failures + 1 }
+    if run_positive("unsafe_context", 0) != 0 { failures = failures + 1 }
+    if run_negative("unsafe_deref_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("unsafe_index_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("unsafe_field_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("builtin_int_to_ptr_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("builtin_ptr_to_int_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("builtin_syscall_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("builtin_mmap_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("builtin_memcpy_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_negative("builtin_memset_fail", 13, 99) != 0 { failures = failures + 1 }
+    if run_positive("integer_semantics", 0) != 0 { failures = failures + 1 }
+    if run_positive("zero_size_aggregates", 0) != 0 { failures = failures + 1 }
+    if run_positive("return_control", 0) != 0 { failures = failures + 1 }
+    if run_positive("aggregate_abi", 0) != 0 { failures = failures + 1 }
+    if run_negative("negative_length_fail", 11, 20) != 0 { failures = failures + 1 }
+    if run_negative("const_div_zero_fail", 11, 102) != 0 { failures = failures + 1 }
+    if run_negative("const_div_overflow_fail", 11, 123) != 0 { failures = failures + 1 }
+    if run_negative("missing_return_fail", 13, 124) != 0 { failures = failures + 1 }
+    if run_negative("missing_return_aggregate_fail", 13, 124) != 0 { failures = failures + 1 }
+    if run_negative("aggregate_equality_fail", 13, 113) != 0 { failures = failures + 1 }
+    if run_positive("division_zero_trap", 136) != 0 { failures = failures + 1 }
+    if run_positive("modulo_zero_trap", 136) != 0 { failures = failures + 1 }
+    if run_positive("division_overflow_trap", 136) != 0 { failures = failures + 1 }
+    if run_positive("modulo_overflow_trap", 136) != 0 { failures = failures + 1 }
+    if run_positive("compound_division_zero_trap", 136) != 0 { failures = failures + 1 }
+    if run_positive("compound_modulo_overflow_trap", 136) != 0 { failures = failures + 1 }
+    if run_positive("zero_array_bounds", 134) != 0 { failures = failures + 1 }
+    if run_positive("negative_array_bounds", 134) != 0 { failures = failures + 1 }
     if test_multifile() != 0 { failures = failures + 1 }
     print("Tests finished with failures: ")
     print(failures)
@@ -650,7 +750,7 @@ fn test() -> i64 {
     return 0
 }
 
-fn examples() -> i64 {
+unsafe fn examples() -> i64 {
     if !gen_ready() {
         print("error: gen2 not found; run the build mode first.")
         return 21
@@ -669,7 +769,7 @@ fn examples() -> i64 {
     return 0
 }
 
-fn install(folder: *const u8) -> i64 {
+unsafe fn install(folder: *const u8) -> i64 {
     if !gen_ready() {
         print("error: gen2 not found; run the build mode first.")
         return 41
@@ -684,7 +784,7 @@ fn install(folder: *const u8) -> i64 {
     return 0
 }
 
-fn uninstall(folder: *const u8) -> i64 {
+unsafe fn uninstall(folder: *const u8) -> i64 {
     let mut dst: *mut u8 = join_path(folder, "/svarac")
     let mut rc: i64 = syscall(87, dst, 0, 0, 0, 0, 0)
     if rc < 0 {
@@ -697,7 +797,7 @@ fn uninstall(folder: *const u8) -> i64 {
     return 0
 }
 
-fn main() -> i64 {
+unsafe fn main() -> i64 {
     if arg_count() < 2 {
         print("Usage: bootstrap build|test|examples|install <dir>|uninstall <dir>")
         return 2

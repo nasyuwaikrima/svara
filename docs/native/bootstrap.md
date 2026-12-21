@@ -23,6 +23,6 @@
 - confirmation that gen2 == gen3
 - test corpus and examples result
 
-## Current recorded seed/gen hash (0.11.0)
+## Current recorded seed/gen hash (0.12.0)
 
-`5bbfa89a94f033b59d60c98d27cef5f4b7d35df801c0362af69cc0ece79e275a`
+`b4c4511c6b94899e79fb0adc47a01d2ecf6883f868222c03a39ce03a4bd40199`

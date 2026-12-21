@@ -4,12 +4,12 @@
 |---|---|
 | RFC | 004 |
 | Title | Syntax and Grammar |
-| Status | **Historical proposal / draft; core syntax partly adopted in 0.8.0–0.11.0** |
+| Status | **Historical proposal / draft; core syntax partly adopted in 0.8.0–0.12.0** |
 | Draft date | 2026-12-16 |
 | Depends on | RFC-001, RFC-002, RFC-003 |
 | Affects | RFC-005, RFC-006, RFC-009 |
 
-> **Implementation note (0.11.0):** The implemented syntax is documented in [../syntax.md](../syntax.md) and [../grammar.md](../grammar.md). It uses `fn`, `let`, `let mut`, `const`, `struct`, `enum`, `if`/`else`, `while`, C-style `for`, `break`, `continue`, `return`, `unsafe`, `and`/`or`/`not` plus `&&`/`||`/`!`, `*mut`/`*const`, `[T; N]`, `&`/`&mut` expressions. Not implemented: `loop`, `match`, `defer`, `asm`, `[]T`/`str` slice syntax, `&T` reference types, closures, generics, modules/imports.
+> **Implementation note (0.12.0):** The implemented syntax is documented in [../syntax.md](../syntax.md) and [../grammar.md](../grammar.md). It uses `fn`, `let`, `let mut`, `const`, `struct`, `enum`, `if`/`else`, `while`, C-style `for`, `break`, `continue`, `return`, `unsafe`, `and`/`or`/`not` plus `&&`/`||`/`!`, `*mut`/`*const`, `[T; N]` (including `[T; 0]`), `&`/`&mut` expressions, empty structs, and aggregate literals. 0.12.0 adds `unsafe` gates for pointer dereference/index/field access and low-level builtins. Not implemented: `loop`, `match`, `defer`, `asm`, `[]T`/`str` slice syntax, `&T` reference types, closures, generics, modules/imports, aggregate equality.
 
 ## 1. Summary
 
@@ -120,7 +120,7 @@ C-like enum without payload, optional explicit integer values, `Code.B` variant 
 - `&x` -> `*const T`; `&mut x` -> `*mut T`.
 - `*p` dereference; `p[i]` pointer index (unchecked); `p.field` field access.
 - `unsafe { ... }` and `unsafe fn`.
-- Current compiler gates pointer casts and unsafe fn calls with `unsafe`; pointer deref/index/field gating is still pending.
+- Current compiler gates pointer casts, pointer deref/index/field access, low-level builtins (`int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, `memset`), and `unsafe fn` calls with `unsafe` (error 99). Pointer arithmetic/comparisons and several I/O/string builtins remain available in safe code; see [../safety.md](../safety.md).
 
 ## 9. Error pattern syntax (proposal)
 

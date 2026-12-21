@@ -1,6 +1,6 @@
 // Type checking module: compatibility, casts, and builtin validation.
 
-fn find_function(k: *mut Context, name: i64, length: i64) -> i64 {
+unsafe fn find_function(k: *mut Context, name: i64, length: i64) -> i64 {
     let mut i: i64 = 0
     while i < k.function_count {
         let mut f: *mut Function = k.function_list + i
@@ -12,7 +12,7 @@ fn find_function(k: *mut Context, name: i64, length: i64) -> i64 {
     return -1
 }
 
-fn find_symbol(k: *mut Context, name: i64, length: i64) -> i64 {
+unsafe fn find_symbol(k: *mut Context, name: i64, length: i64) -> i64 {
     let mut i: i64 = k.symbol_count - 1
     while i >= 0 {
         let mut s: *mut Symbol = k.symbol + i
@@ -24,7 +24,7 @@ fn find_symbol(k: *mut Context, name: i64, length: i64) -> i64 {
     return -1
 }
 
-fn types_equal(a: *mut Type, b: *mut Type) -> bool {
+unsafe fn types_equal(a: *mut Type, b: *mut Type) -> bool {
     if a.tag != b.tag { return false }
     if a.tag == 5 { return a.length == b.length and types_equal(a.element, b.element) }
     if a.tag == 6 { return a.length == b.length and types_equal(a.element, b.element) }
@@ -32,7 +32,7 @@ fn types_equal(a: *mut Type, b: *mut Type) -> bool {
     return true
 }
 
-fn types_match(target_type: *mut Type, source: *mut Type) -> bool {
+unsafe fn types_match(target_type: *mut Type, source: *mut Type) -> bool {
     if target_type == int_to_ptr(0) or source == int_to_ptr(0) { return true }
     if target_type.tag == 8 or source.tag == 8 { return target_type.tag == source.tag }
     if target_type.tag == 3 or source.tag == 3 { return target_type.tag == source.tag }
@@ -63,7 +63,7 @@ fn types_match(target_type: *mut Type, source: *mut Type) -> bool {
     return types_equal(target_type, source)
 }
 
-fn enum_has_value(t: *mut Type, value: i64) -> bool {
+unsafe fn enum_has_value(t: *mut Type, value: i64) -> bool {
     if t.tag != 9 { return false }
     let mut i: i64 = 0
     while i < t.field_count {
@@ -74,12 +74,12 @@ fn enum_has_value(t: *mut Type, value: i64) -> bool {
     return false
 }
 
-fn is_integer_type(t: *mut Type) -> bool {
+unsafe fn is_integer_type(t: *mut Type) -> bool {
     if t.tag == 1 or t.tag == 2 or t.tag == 9 { return true }
     return false
 }
 
-fn is_castable_scalar(t: *mut Type) -> bool {
+unsafe fn is_castable_scalar(t: *mut Type) -> bool {
     if t.tag == 1 or t.tag == 2 or t.tag == 3 or t.tag == 9 { return true }
     return false
 }
@@ -87,7 +87,7 @@ fn is_castable_scalar(t: *mut Type) -> bool {
 // Validation of `as` casts shared by the parser/type checker and codegen.
 // Returns 0 when valid, 97 when the types cannot be cast, 99 when a
 // pointer<->integer or pointer<->pointer cast of different types needs unsafe.
-fn cast_error_code(k: *mut Context, src: *mut Type, dst: *mut Type) -> i64 {
+unsafe fn cast_error_code(k: *mut Context, src: *mut Type, dst: *mut Type) -> i64 {
     let mut needs_unsafe: bool = false
     if src == int_to_ptr(0) or dst == int_to_ptr(0) { return 97 }
     if src.tag == 8 or dst.tag == 8 { return 97 }
@@ -111,7 +111,22 @@ fn cast_error_code(k: *mut Context, src: *mut Type, dst: *mut Type) -> i64 {
     return 0
 }
 
-fn argument_node(k: *mut Context, args: i64, index: i64) -> i64 {
+unsafe fn require_unsafe_context(k: *mut Context, pos: i64) -> bool {
+    if k.unsafe_depth == 0 {
+        k.error = 99
+        k.error_pos = pos
+        return false
+    }
+    return true
+}
+
+unsafe fn builtin_requires_unsafe(h: i64) -> bool {
+    if h == 1394536479 or h == 2576608217 or h == 4057121178 { return true }
+    if h == 776417966 or h == 2757553252 or h == 3414215686 { return true }
+    return false
+}
+
+unsafe fn argument_node(k: *mut Context, args: i64, index: i64) -> i64 {
     let mut q: i64 = args
     let mut i: i64 = 0
     while q != 0 and i < index {
@@ -122,20 +137,20 @@ fn argument_node(k: *mut Context, args: i64, index: i64) -> i64 {
     return (k.node + q).a
 }
 
-fn argument_type(k: *mut Context, args: i64, index: i64) -> *mut Type {
+unsafe fn argument_type(k: *mut Context, args: i64, index: i64) -> *mut Type {
     let mut n: i64 = argument_node(k, args, index)
     if n == 0 { return int_to_ptr(0) }
     return expr_type(k, n)
 }
 
-fn fail_argument(k: *mut Context, args: i64, index: i64, expected: *mut Type, found: *mut Type) -> void {
+unsafe fn fail_argument(k: *mut Context, args: i64, index: i64, expected: *mut Type, found: *mut Type) -> void {
     let mut n: i64 = argument_node(k, args, index)
     if n != 0 { k.error_pos = pos_node(k, n) }
     k.type_expected = expected
     k.type_found = found
 }
 
-fn check_arg_raw(k: *mut Context, args: i64, index: i64) -> bool {
+unsafe fn check_arg_raw(k: *mut Context, args: i64, index: i64) -> bool {
     let mut t: *mut Type = argument_type(k, args, index)
     if k.error != 0 { return false }
     if t == int_to_ptr(0) {
@@ -148,7 +163,7 @@ fn check_arg_raw(k: *mut Context, args: i64, index: i64) -> bool {
     return false
 }
 
-fn check_arg_integer(k: *mut Context, args: i64, index: i64) -> bool {
+unsafe fn check_arg_integer(k: *mut Context, args: i64, index: i64) -> bool {
     let mut t: *mut Type = argument_type(k, args, index)
     if k.error != 0 { return false }
     if t == int_to_ptr(0) {
@@ -160,7 +175,7 @@ fn check_arg_integer(k: *mut Context, args: i64, index: i64) -> bool {
     return false
 }
 
-fn check_arg_u8_ptr(k: *mut Context, args: i64, index: i64) -> bool {
+unsafe fn check_arg_u8_ptr(k: *mut Context, args: i64, index: i64) -> bool {
     let mut t: *mut Type = argument_type(k, args, index)
     if k.error != 0 { return false }
     if t == int_to_ptr(0) {
@@ -174,18 +189,20 @@ fn check_arg_u8_ptr(k: *mut Context, args: i64, index: i64) -> bool {
 
 // Check builtin arity and argument types. Called from expr_type
 // and compile_expression so statement expressions are still validated.
-fn validate_builtin(k: *mut Context, h: i64, args: i64) -> void {
+unsafe fn validate_builtin(k: *mut Context, h: i64, args: i64, pos: i64) -> void {
     let mut cnt: i64 = count_args(k, args)
     if h == 1394536479 {
         if cnt != 1 { k.error = 81
  return }
         if !check_arg_raw(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
         return
     }
     if h == 2576608217 {
         if cnt != 1 { k.error = 82
  return }
         if !check_arg_raw(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
         return
     }
     if h == 1283228775 {
@@ -209,6 +226,7 @@ fn validate_builtin(k: *mut Context, h: i64, args: i64) -> void {
             }
             i = i + 1
         }
+        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
         return
     }
     if h == 3470762949 or h == 3190202204 {
@@ -231,6 +249,7 @@ fn validate_builtin(k: *mut Context, h: i64, args: i64) -> void {
         if cnt != 1 { k.error = 88
  return }
         if !check_arg_integer(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
         return
     }
     if h == 372738696 {
@@ -252,6 +271,7 @@ fn validate_builtin(k: *mut Context, h: i64, args: i64) -> void {
         if !check_arg_u8_ptr(k, args, 0) or !check_arg_u8_ptr(k, args, 1) or !check_arg_integer(k, args, 2) {
             if k.error == 0 { k.error = 96 }
         }
+        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
         return
     }
     if h == 3414215686 {
@@ -260,6 +280,7 @@ fn validate_builtin(k: *mut Context, h: i64, args: i64) -> void {
         if !check_arg_u8_ptr(k, args, 0) or !check_arg_integer(k, args, 1) or !check_arg_integer(k, args, 2) {
             if k.error == 0 { k.error = 96 }
         }
+        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
         return
     }
     if h == 1488600471 {
@@ -286,9 +307,18 @@ fn validate_builtin(k: *mut Context, h: i64, args: i64) -> void {
     }
 }
 
-fn is_zero_expr(k: *mut Context, n: i64) -> bool {
+unsafe fn is_zero_expr(k: *mut Context, n: i64) -> bool {
     let mut kind: i64 = (k.node + n).kind
     if kind == 30 { return (k.node + n).a == 0 }
+    if kind == 31 {
+        let mut tok: i64 = (k.node + n).a
+        let mut name: i64 = (k.token + tok).begin
+        let mut length: i64 = (k.token + tok).end - (k.token + tok).begin
+        if find_symbol(k, name, length) >= 0 { return false }
+        let mut ci: i64 = find_constant(k, name, length)
+        if ci >= 0 { return (k.constant_list + ci).value == 0 }
+        return false
+    }
     if kind == 33 and (k.node + n).a == 21 {
         return is_zero_expr(k, (k.node + n).b)
     }
@@ -298,7 +328,7 @@ fn is_zero_expr(k: *mut Context, n: i64) -> bool {
     return false
 }
 
-fn expr_type(k: *mut Context, n: i64) -> *mut Type {
+unsafe fn expr_type(k: *mut Context, n: i64) -> *mut Type {
     let mut kind: i64 = (k.node + n).kind
     if kind == 30 { return type_i64(k) }
     if kind == 43 { return type_pointer_const(k, type_u8(k)) }
@@ -334,7 +364,7 @@ fn expr_type(k: *mut Context, n: i64) -> *mut Type {
         let mut args: i64 = (k.node + n).c
         let mut h: i64 = hash_range(k, name, name + length)
         let mut cnt: i64 = count_args(k, args)
-        validate_builtin(k, h, args)
+        validate_builtin(k, h, args, pos_node(k, n))
         if k.error != 0 { return type_void(k) }
         if h == 1394536479 {
             if cnt != 1 { k.error = 81
@@ -440,6 +470,7 @@ fn expr_type(k: *mut Context, n: i64) -> *mut Type {
                 k.type_found = inner
                 return type_void(k)
             }
+            if !require_unsafe_context(k, pos_node(k, n)) { return type_void(k) }
             return inner.element
         }
         let mut inner: *mut Type = expr_type(k, (k.node + n).b)
@@ -501,10 +532,7 @@ fn expr_type(k: *mut Context, n: i64) -> *mut Type {
         if op == 20 {
             if left.tag == 5 and left.element.tag != 8 and is_integer_type(right) { return left }
             if right.tag == 5 and right.element.tag != 8 and is_integer_type(left) { return right }
-            if is_integer_type(left) and is_integer_type(right) {
-                if left.tag == 1 or right.tag == 1 or left.tag == 9 or right.tag == 9 { return type_i64(k) }
-                return left
-            }
+            if is_integer_type(left) and is_integer_type(right) { return type_i64(k) }
             k.type_expected = left
             k.type_found = right
             k.error_pos = pos_node(k, n)
@@ -523,10 +551,7 @@ fn expr_type(k: *mut Context, n: i64) -> *mut Type {
                 return type_i64(k)
             }
             if left.tag == 5 and left.element.tag != 8 and is_integer_type(right) { return left }
-            if is_integer_type(left) and is_integer_type(right) {
-                if left.tag == 1 or right.tag == 1 or left.tag == 9 or right.tag == 9 { return type_i64(k) }
-                return left
-            }
+            if is_integer_type(left) and is_integer_type(right) { return type_i64(k) }
             k.type_expected = left
             k.type_found = right
             k.error_pos = pos_node(k, n)
@@ -549,7 +574,7 @@ fn expr_type(k: *mut Context, n: i64) -> *mut Type {
             }
         }
         if left.tag == 1 or right.tag == 1 or left.tag == 9 or right.tag == 9 { return type_i64(k) }
-        return left
+        return type_i64(k)
     }
     if kind == 36 {
         let mut ve: *mut Field = variant_expression(k, n)
@@ -567,6 +592,7 @@ fn expr_type(k: *mut Context, n: i64) -> *mut Type {
         while i < t.field_count {
             let mut b: *mut Field = t.field + i
             if ranges_equal(k, b.name, b.name + b.name_length, (k.node + n).b, (k.node + n).b + (k.node + n).c) {
+                if object.tag == 5 and !require_unsafe_context(k, pos_node(k, n)) { return type_void(k) }
                 return b.type
             }
             i = i + 1
@@ -594,6 +620,7 @@ fn expr_type(k: *mut Context, n: i64) -> *mut Type {
                 k.type_found = object
                 return type_void(k)
             }
+            if !require_unsafe_context(k, pos_node(k, n)) { return type_void(k) }
             return object.element
         }
         k.error = 62
@@ -635,7 +662,7 @@ fn expr_type(k: *mut Context, n: i64) -> *mut Type {
     return type_i64(k)
 }
 
-fn check_value(k: *mut Context, n: i64, target_type: *mut Type) -> bool {
+unsafe fn check_value(k: *mut Context, n: i64, target_type: *mut Type) -> bool {
     if (k.node + n).kind == 40 and target_type.tag == 6 {
         let mut cnt: i64 = 0
         let mut q: i64 = (k.node + n).a
@@ -672,7 +699,7 @@ fn check_value(k: *mut Context, n: i64, target_type: *mut Type) -> bool {
     return true
 }
 
-fn check_condition(k: *mut Context, n: i64) -> bool {
+unsafe fn check_condition(k: *mut Context, n: i64) -> bool {
     let mut kt: *mut Type = expr_type(k, n)
     if k.error != 0 { return false }
     if !types_match(type_bool(k), kt) {

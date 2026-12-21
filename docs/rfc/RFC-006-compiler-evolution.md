@@ -8,7 +8,7 @@
 | Draft date | 2026-12-16 |
 | Depends on | RFC-002, RFC-003, RFC-004, RFC-005 |
 
-> **Implementation note (0.11.0):** The compiler still uses direct AST-to-x86-64 code generation with no IR/optimizer, modular source under `compiler/main.svr` + `compiler/modules/*`. See [../roadmap.md](../roadmap.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
+> **Implementation note (0.12.0):** The compiler still uses direct AST-to-x86-64 code generation with no IR/optimizer, modular source under `compiler/main.svr` + `compiler/modules/*`. 0.12.0 adds aggregate layout/copy helpers, the internal sret convention, division trap code emission, missing-return analysis, and `unsafe` gates. See [../roadmap.md](../roadmap.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
 
 ## 1. Summary
 

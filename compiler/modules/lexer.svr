@@ -1,28 +1,28 @@
 // Lexer module: tokenizes Svara Core source.
 
-fn add_token(k: *mut Context, kind: i64, begin: i64, end: i64) -> void {
+unsafe fn add_token(k: *mut Context, kind: i64, begin: i64, end: i64) -> void {
     (k.token + k.token_count).kind = kind
     (k.token + k.token_count).begin = begin
     (k.token + k.token_count).end = end
     k.token_count = k.token_count + 1
 }
 
-fn letter(c: i64) -> bool {
+unsafe fn letter(c: i64) -> bool {
     if c >= 97 and c <= 122 { return true }
     if c >= 65 and c <= 90 { return true }
     if c == 95 { return true }
     return false
 }
 
-fn number(c: i64) -> bool {
+unsafe fn number(c: i64) -> bool {
     return c >= 48 and c <= 57
 }
 
-fn space(c: i64) -> bool {
+unsafe fn space(c: i64) -> bool {
     return c == 32 or c == 9 or c == 13
 }
 
-fn kind_word(h: i64) -> i64 {
+unsafe fn kind_word(h: i64) -> i64 {
     if h == 2462236192 { return 51 }
     if h == 1663232469 { return 50 }
     if h == 2246981567 { return 58 }
@@ -49,7 +49,7 @@ fn kind_word(h: i64) -> i64 {
     return 1
 }
 
-fn lex(k: *mut Context) -> void {
+unsafe fn lex(k: *mut Context) -> void {
     let mut i: i64 = 0
     k.token_count = 0
     while i < k.source_length {

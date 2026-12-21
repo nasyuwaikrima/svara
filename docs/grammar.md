@@ -10,7 +10,7 @@ function     := "unsafe"? "fn" ident "(" params? ")" ("->" type)? block
 params       := param ("," param)*
 param        := ident ":" type
 
-struct_def   := "struct" ident "{" field_sep* field (field_sep+ field)* field_sep* "}"
+struct_def   := "struct" ident "{" field_sep* (field (field_sep+ field)* field_sep*)? "}"
 field        := ident ":" type
 field_sep    := "," | ";" | newline
 
@@ -61,7 +61,7 @@ shift        := additive (("<<" | ">>") additive)*
 additive     := term (("+" | "-") term)*
 term         := cast (("*" | "/" | "%") cast)*
 cast         := unary ("as" type)*
-unary        := ("!" | "not" | "-" | "*" | "&" "mut"?) unary | postfix
+unary        := ("!" | "not" | "-" | "~" | "*" | "&" "mut"?) unary | postfix
 postfix      := primary ("(" args? ")" | "." ident | "[" expr "]")*
 primary      := integer | char_lit | string_lit | "true" | "false"
               | ident | "(" expr ")" | array_lit | struct_lit
@@ -76,6 +76,9 @@ struct_lit   := ident "{" (ident ":" expr (","? ident ":" expr)*)? "}"
 - `let mut` is the mutable binding form; `*mut T`/`*const T` are pointer types; `&x` produces `*const T`, `&mut x` produces `*mut T`.
 - A global `const` without an explicit type defaults to `i64`; an annotated global `const` must be scalar.
 - A local `let`/`const` without a type requires an initializer. Typed bindings without an initializer are zero-initialized.
-- Fixed arrays use `[T; N]` only; prefix-style array types are rejected.
+- Fixed arrays use `[T; N]` only; prefix-style array types are rejected. `N` must be a non-negative integer literal or integer `const`; zero-length arrays `[T; 0]` are supported.
+- Empty structs (`struct Empty { }`) and empty struct literals (`Empty { }`) are supported.
+- Non-void functions must return on every path under conservative analysis (error 124).
+- Address-of, pointer arithmetic, pointer dereference/index/field access, and low-level builtins follow the `unsafe` rules in [safety.md](safety.md).
 - `for` is C-style (`init; condition; step`), not range-based.
 - The parser/compiler rejects constructs that look plausible but are not implemented (`var`, `loop`, `match`, `in`, `defer`, `asm`, `&T` reference types, generic syntax, etc.).

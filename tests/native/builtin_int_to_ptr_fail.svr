@@ -1,0 +1,5 @@
+// 0.12.0: int_to_ptr requires an unsafe context (error 99).
+fn main() -> i64 {
+    let mut p: *mut i64 = int_to_ptr(0)
+    return 0
+}

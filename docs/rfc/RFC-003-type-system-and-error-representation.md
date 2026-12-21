@@ -4,12 +4,12 @@
 |---|---|
 | RFC | 003 |
 | Title | Type System and Error Representation |
-| Status | **Historical proposal / draft; type subset partly adopted through 0.10.0** |
+| Status | **Historical proposal / draft; type subset partly adopted through 0.12.0** |
 | Draft date | 2026-12-16 |
 | Depends on | RFC-001, RFC-002 |
 | Affects | RFC-006, RFC-007 |
 
-> **Implementation note (0.11.0):** Implemented types: `i64`, `u8`, `bool`, `void`, `usize`/`isize` (64-bit aliases), `*T`/`*mut T`/`*const T`, fixed arrays `[T; N]`, structs, C-like enums. No slices/`str`, tagged unions, floats, generics, traits, or function types. Type rules include safe `u8`/enum widening to `i64`, explicit narrowing casts, literal/operator/argument/return/condition checks, constant div/mod zero rejection, and positioned English diagnostics with expected/found/hint. It is not a full general type checker yet. See [../types.md](../types.md) and [../diagnostics.md](../diagnostics.md).
+> **Implementation note (0.12.0):** Implemented types: `i64`, `u8`, `bool`, `void`, `usize`/`isize` (64-bit aliases), `*T`/`*mut T`/`*const T`, fixed arrays `[T; N]` (including zero-length arrays), structs (including empty structs), C-like enums. No slices/`str`, tagged unions, floats, generics, traits, or function types, and no aggregate equality/ordering. Type rules include safe `u8`/enum widening to `i64`, integer arithmetic promotion to `i64`, `u8` narrowing/wrapping on cast/storage/compound assignment, explicit narrowing casts, literal/operator/argument/return/condition checks, constant division diagnostics (102/122/123), runtime division traps (exit 136), missing-return validation (error 124), `unsafe` gating for pointer operations and low-level builtins, and positioned English diagnostics with expected/found/hint. It is not a full general type checker yet. See [../types.md](../types.md), [../safety.md](../safety.md), and [../diagnostics.md](../diagnostics.md).
 
 ## 1. Summary
 

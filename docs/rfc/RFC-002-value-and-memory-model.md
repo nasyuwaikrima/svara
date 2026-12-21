@@ -4,12 +4,12 @@
 |---|---|
 | RFC | 002 |
 | Title | Value and Memory Model |
-| Status | **Historical proposal / draft; partially adopted in 0.8.0–0.10.0** |
+| Status | **Historical proposal / draft; partially adopted in 0.8.0–0.12.0** |
 | Draft date | 2026-12-16 |
 | Depends on | RFC-001 |
 | Affects | RFC-003, RFC-004, RFC-005, RFC-006, RFC-007 |
 
-> **Implementation note (0.11.0):** Implemented today: raw pointers (`*mut`/`*const`), `let`/`let mut`/`const`, `*const` write rejection, `&mut`, limited `unsafe` (pointer casts and `unsafe fn` calls), fixed-array bounds checks, natural struct layout, stricter typing, positioned diagnostics, multi-file driver (concatenated unit, no language imports/modules), modular compiler source, and seed rotation evidence. Not implemented: `str`/slice, full aggregate copy/ABI beyond tested cases, pointer deref/index/field `unsafe` gating, ownership/borrow checking. See [../syntax.md](../syntax.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
+> **Implementation note (0.12.0):** Implemented today: raw pointers (`*mut`/`*const`), `let`/`let mut`/`const`, `*const` write rejection, `&mut`, `unsafe` gating for pointer casts, pointer dereference/index/field access, low-level builtins (`int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, `memset`), and `unsafe fn` calls; fixed-array bounds checks; natural aggregate layout; copy-by-value aggregate bindings, assignment, arguments, and returns with an internal hidden-sret convention; zero-length arrays and empty structs; deterministic integer/division rules; missing-return checking; positioned diagnostics; multi-file driver (concatenated unit, no language imports/modules); modular compiler source; and seed rotation evidence. Not implemented: `str`/slice, ownership/borrow checking, complete lifetime/aliasing safety, a complete `unsafe` policy for pointer arithmetic/comparisons and I/O/string builtins, aggregate equality, or a C/System V ABI. See [../syntax.md](../syntax.md), [../safety.md](../safety.md), and [../roadmap-1.0.md](../roadmap-1.0.md).
 
 ## 1. Summary
 

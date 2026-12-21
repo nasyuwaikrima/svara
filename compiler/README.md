@@ -28,7 +28,8 @@ From the repository root:
 
 ## Notes
 
-- The active language is Svara Core 0.11.0 (implemented native subset).
+- The active language is Svara Core 0.12.0 (implemented native subset).
+- All top-level compiler/tool functions are marked `unsafe fn` because they access raw context memory and low-level builtins directly; this is an implementation detail of the self-hosted tools, not a language-level safety guarantee.
 - Canonical keywords and builtins are English only; legacy aliases are not accepted.
 - The language entry point is `main` only.
 - See `docs/syntax.md`, `docs/types.md`, `docs/stdlib.md`, and `docs/diagnostics.md` for the implemented contract.

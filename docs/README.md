@@ -1,6 +1,6 @@
 # Svara Documentation
 
-This documentation describes the **implemented** Svara Core compiler in this repository (version 0.11.0). It is intentionally explicit about what works today versus what is planned.
+This documentation describes the **implemented** Svara Core compiler in this repository (version 0.12.0). It is intentionally explicit about what works today versus what is planned.
 
 ## Start here
 
@@ -32,7 +32,8 @@ This documentation describes the **implemented** Svara Core compiler in this rep
 
 ## Status notes
 
-- Current implemented version: **0.11.0** (pre-1.0).
+- Current implemented version: **0.12.0** (pre-1.0).
 - Target platform: Linux x86-64 static ELF.
 - The compiler is self-hosted and bootstrapped from `seed/svarac`.
 - Legacy keyword/builtin aliases were removed in 0.11.0; use the English names documented here.
+- 0.12.0 adds `unsafe` gating for pointer dereference/index/field access and low-level builtins, natural aggregate copy/layout behavior, zero-length arrays, division/missing-return diagnostics, and deterministic runtime division traps. It is still pre-1.0 and not a full memory-safety or type-safety guarantee.

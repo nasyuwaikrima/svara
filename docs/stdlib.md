@@ -37,7 +37,8 @@ Svara Core currently exposes a small set of compiler builtins. There is not yet 
 
 ## Notes
 
-- Builtin names are English-only in 0.11.0.
+- Builtin names are English-only.
 - Argument counts and types are validated at compile time (errors 81-88, 96).
-- Some builtins are intentionally low-level and unsafe-by-nature (`int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, `memset`).
+- Low-level builtins `int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, and `memset` require an `unsafe` context (error 99).
+- Other builtins that accept raw pointers (`print` with a `*u8`, `read`, `write`, `open`, `strlen`, `str_eq`, `write_all`, `read_all`) and `raw_arg` remain callable in safe code in 0.12.0; this is a documented gap in [safety.md](safety.md).
 - Exact code generation behavior is defined in `compiler/modules/codegen.svr`.

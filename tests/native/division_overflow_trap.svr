@@ -1,0 +1,6 @@
+// 0.12.0: INT64_MIN / -1 traps at runtime with exit code 136.
+fn main() -> i64 {
+    let a: i64 = 0 - 9223372036854775807 - 1
+    let d: i64 = 0 - 1
+    return a / d
+}
