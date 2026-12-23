@@ -4,13 +4,13 @@ const START: i64 = 40
 
 fn main() -> i64 {
     let mut x: i64 = START
-    let mut p: *mut i64 = &mut x
     unsafe {
+        let mut p: *mut i64 = &mut x
         *p = START + Color.Blue
         if *p != 46 { return 1 }
+        print(*p)
+        print("\n")
     }
     if 300 as u8 != 44 { return 2 }
-    unsafe { print(*p) }
-    print("\n")
     return 0
 }

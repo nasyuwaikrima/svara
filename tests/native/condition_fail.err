@@ -1,0 +1,7 @@
+error: condition must have type `bool` (error 98)
+  --> tests/native/condition_fail.svr:2:8
+  2 |     if 1 { return 7 }
+    |        ^
+  = expected: `bool`
+  = found: `i64`
+  = help: conditions of `if`, `while`, and `for` must have type `bool`

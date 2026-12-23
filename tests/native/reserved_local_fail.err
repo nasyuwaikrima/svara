@@ -1,0 +1,5 @@
+error: name is reserved for a builtin or primitive type (error 128)
+  --> tests/native/reserved_local_fail.svr:2:13
+  2 |     let mut strlen: i64 = 1
+    |             ^
+  = help: choose another name; keywords, primitives, and builtin names cannot be redeclared

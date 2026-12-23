@@ -1,0 +1,7 @@
+// 0.13 allows `unsafe fn main` explicitly for raw-pointer tools.
+unsafe fn main(argc: i64, argv: i64) -> i64 {
+    if argc < 1 { return 1 }
+    let name: *const u8 = raw_arg(0)
+    if strlen(name) <= 0 { return 2 }
+    return 0
+}

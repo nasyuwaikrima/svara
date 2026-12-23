@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_write_all_fail.svr:2:18
+  2 |     let n: i64 = write_all(1, "x", 1)
+    |                  ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

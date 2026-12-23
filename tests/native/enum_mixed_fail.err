@@ -1,0 +1,7 @@
+error: type mismatch (error 96)
+  --> tests/native/enum_mixed_fail.svr:7:16
+  7 |     let b: B = a
+    |                ^
+  = expected: `B`
+  = found: `A`
+  = help: check the type; use `as Type` for an explicit conversion

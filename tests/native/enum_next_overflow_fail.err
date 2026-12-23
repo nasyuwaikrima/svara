@@ -1,0 +1,5 @@
+error: numeric literal out of range (error 125)
+  --> tests/native/enum_next_overflow_fail.svr:1:35
+  1 | enum E { A = 9223372036854775807, B }
+    |                                   ^
+  = help: use a decimal, hex, or binary literal within the target integer range

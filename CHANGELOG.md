@@ -4,6 +4,51 @@ All notable changes to Svara are documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.13.0] - 2026-12-23
+
+Contract and failure-safety hardening release. Still pre-1.0; this is not a 1.0 stability or full memory-safety claim.
+
+### Breaking (migration notes)
+
+- **Entry-point contract:** `main` must be exactly `fn main() -> i64` or `fn main(argc: i64, argv: i64) -> i64`; `unsafe fn main` is explicitly allowed. Missing or invalid shapes fail with error 12 (exit 12) before codegen. *Migration:* use one of the supported shapes for entry points and test helpers.
+- **Reserved names:** user declarations (functions, structs, enums, fields, variants, constants, parameters, locals) may not redeclare builtin names or primitive type names `i64`/`u8`/`bool`; conflicts fail with error 128. *Migration:* rename conflicting user declarations.
+- **Complete first-phase `unsafe` gates (error 99):** pointer arithmetic (`+`/`-`), all pointer comparisons (`< <= > >= == !=`), and address-of (`&`/`&mut`) now require `unsafe`; raw-pointer builtin roles (`print` with pointer, `read`, `write`, `open`, `raw_arg`, `strlen`, `str_eq`, `write_all`, `read_all`) also require `unsafe`. Scalar `print` (`i64`/`u8`/`bool`/enum), `close`, `exit`, and `arg_count` stay safe. *Migration:* wrap raw-pointer code in `unsafe { ... }` or mark helpers `unsafe fn`; examples and the `svara init` template now wrap string `print` in `unsafe`.
+- **Numeric literal and shift rules:** decimal/hex/binary literals must fit the target integer range instead of wrapping (error 125); `INT64_MIN` is written as unary minus plus the magnitude literal. Compile-time-foldable shift counts must be 0..63 (error 126) in parser, constant evaluation, type checking, and codegen; runtime shift counts are masked to 6 bits. *Migration:* replace out-of-range literals with in-range spellings or explicit casts; keep constant shift counts in 0..63.
+- **New compiler exit codes:** resource/capacity exhaustion reports error 129 and exits 5; output I/O failure exits 6 without leaving a partial output file. Existing exit codes 2/3/4/10/11/12/13 are retained. *Migration:* handle exit codes 5 and 6 in tooling/scripts.
+
+### Added
+
+- Exact entry-point validation in the driver (`compiler/main.svr`) plus positive/negative tests for arity, parameter types, result type, `void main`, missing `main`, and `unsafe fn main`; runtime startup now passes argc/argv correctly to two-parameter `main` and saves them for `arg_count`/`raw_arg`.
+- Reserved-name diagnostics (error 128) and exact-byte matching for keywords (`kind_word`) and builtins (`builtin_id`) after 32-bit hash prefilters; centralized builtin IDs and reserved-name checks in `core.svr`.
+- Centralized compiler metadata/limits/exit codes in `compiler/modules/core.svr` (`VERSION_*`, `MAX_*`, `EXIT_*`): 256 input files, 1 MiB per file, 2 MiB total, 512 frame slots, 256 parameters/fields, 512 constants, 1024 symbols, 512 loop depth, 128 pointer-cache entries, diagnostic scale 16.
+- `--check` CLI mode (before/between/after inputs, rejects `-o` and duplicate flag) that performs lex/parse/entry/type/codegen validation without writing an ELF; wrapper `svara check` uses it.
+- Checked compiler resources and I/O: `mmap`/allocation failure checks; checked buffer-size arithmetic; token/node/function/struct/constant/code/reloc/data/symbol/text/break/continue/loop/arena capacity checks; error 129 mapped to exit 5; checked ELF size arithmetic and partial-write retrying with `EINTR`; open/write/close/chmod failure mapped to exit 6; partial output removed on failure.
+- Numeric diagnostics 125 (`numeric literal out of range`) and 126 (`shift count must be between 0 and 63`); exact-base literal parsing with `INT64_MIN` unary-minus support; enum value/auto-increment overflow checks; compile-time shift validation in constant evaluation/type checking/codegen; runtime shift masking (`and rcx, 63`).
+- Safe `print` scalar path / unsafe gating for raw-pointer builtin roles in type checking and codegen; `unsafe` gates for pointer arithmetic/comparisons and address-of; pointer ordering uses unsigned condition codes (`setb/seta/setbe/setae`).
+- `seed/SHA256` as the single source of truth for the expected seed digest; `bootstrap build` verifies it instead of hardcoded `fill_hash_seed`; `bootstrap test` verifies compiler version/`--version`, installer version, `docs/README.md` version, and seed digest metadata.
+- Manifest-driven native test registry `tests/native.manifest` (`positive <name> <exit>` / `negative <name> <exit> <error>`), physical-corpus coverage check, golden stderr snapshots `tests/native/<name>.err`, full stderr equality on gen2/gen3 and `--check`, and no-partial-output assertions for negatives.
+- Tests: 39 new native files (6 positive: `entry_args`, `entry_unsafe_main`, `pointer_compare`, `numeric_boundaries`, `shift_runtime`, `safe_builtins`; 33 negative covering entry validation, reserved names, unsafe gates, literal/enum overflow, shifts); corpus now 116 files (45 positive, 71 negative) with 71 golden diagnostics.
+- Bootstrap tests for empty/missing/oversized/total-limit inputs, too-many-inputs limit logic, resource overflow (513 constants -> exit 5/error 129), output failure (directory path -> exit 6), and `--check` argument handling.
+- Diagnostics 12 (updated message/help), 125, 126, 128, and 129 with hints; table now has 92 message entries and 21 help entries.
+
+### Changed
+
+- Compiler version raised to `svarac 0.13.0`; installer version, wrapper note, README/docs versions, and RFC implementation notes aligned; docs updated for entry/namespace contracts, limits, exit codes, safety gates/migration, numeric/shift rules, `--check`, golden/manifest tests, and `seed/SHA256`.
+- `install.sh` wrapper `check` now calls native `svarac --check`; `init` template wraps raw-pointer `print` in `unsafe`; smoke tests cover the new flow.
+- CI diagnostics-table counts updated to 92/21; added metadata/version, seed-digest, and manifest/golden consistency guards.
+- Compiler/tool paths that failed earlier now report deterministic diagnostics instead of crashing/truncating: `Context` setup, arena fallback, lexer/parser node/token limits, emitter code/patch/reloc capacity, codegen frame/loop/break/continue/string tables, and diagnostics formatting bounded buffers.
+- Seed deliberately rotated to the verified 0.13.0 fixpoint compiler: `sha256(seed/svarac) == sha256(gen2) == sha256(gen3) == 0f91f7dc63bb99bc1e78b1a1593c2fb5705f87bfb77a64e1a07161565ebcd479`, recorded in `seed/SHA256`. Previous 0.12.0 seed hash `b4c4511c6b94899e79fb0adc47a01d2ecf6883f868222c03a39ce03a4bd40199` remains in Git history.
+
+### Fixed
+
+- Numeric literals no longer wrap silently at `INT64_MAX`/`u64` boundaries; invalid base digits and out-of-range literals produce errors 125/54/55.
+- Pointer ordering above the sign bit is correct via unsigned comparisons.
+- Hash collisions no longer misresolve keywords/builtins or entry `main`; declarations cannot shadow builtins/primitives.
+- Runtime division/modulo and shift rules are consistent between constant evaluation and codegen; runtime shifts mask counts consistently.
+- ELF output truncation/partial write and output I/O errors are detected and cleaned up instead of silently succeeding/crashing.
+- Invalid entry programs and unsupported entry shapes fail deterministically with error 12/exit 12.
+- Seed hash checking no longer depends on duplicated hardcoded digest in bootstrap source.
+
 ## [0.12.0] - 2026-12-21
 
 Safety & ABI hardening release. Still pre-1.0; this is not a 1.0 stability or full memory-safety claim.

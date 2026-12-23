@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/builtin_memcpy_fail.svr:4:26
+  4 |     let mut p: *mut u8 = &mut b
+    |                          ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

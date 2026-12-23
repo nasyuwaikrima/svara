@@ -1,0 +1,4 @@
+fn before(a: *const i64, b: *const i64) -> bool {
+    return a < b
+}
+fn main() -> i64 { return 0 }

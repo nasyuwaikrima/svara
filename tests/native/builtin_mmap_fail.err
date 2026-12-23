@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/builtin_mmap_fail.svr:3:26
+  3 |     let mut p: *mut u8 = mmap(16)
+    |                          ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

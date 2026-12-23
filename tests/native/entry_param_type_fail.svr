@@ -1,0 +1,3 @@
+fn main(argc: u8, argv: i64) -> i64 {
+    return 0
+}

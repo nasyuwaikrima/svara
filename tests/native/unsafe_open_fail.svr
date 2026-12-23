@@ -1,0 +1,4 @@
+fn main() -> i64 {
+    let fd: i64 = open("x", 0, 0)
+    return fd
+}

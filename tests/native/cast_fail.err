@@ -1,0 +1,7 @@
+error: invalid cast (error 97)
+  --> tests/native/cast_fail.svr:4:18
+  4 |     let n: i64 = t as i64
+    |                  ^
+  = expected: `i64`
+  = found: `T`
+  = help: casts are for scalars only; dangerous pointer casts require `unsafe`

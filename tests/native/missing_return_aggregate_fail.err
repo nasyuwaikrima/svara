@@ -1,0 +1,5 @@
+error: missing return in non-void function (error 124)
+  --> tests/native/missing_return_aggregate_fail.svr:7:29
+  7 | fn make(flag: bool) -> Pair {
+    |                             ^
+  = help: ensure every control-flow path returns a value

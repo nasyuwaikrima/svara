@@ -1,0 +1,7 @@
+error: type mismatch (error 96)
+  --> tests/native/builtin_fail.svr:2:14
+  2 |     write(1, 2, 3)
+    |              ^
+  = expected: `*const u8`
+  = found: `i64`
+  = help: check the type; use `as Type` for an explicit conversion

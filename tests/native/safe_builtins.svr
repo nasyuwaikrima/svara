@@ -1,0 +1,10 @@
+// Scalar print, close, exit, and arg_count stay safe outside unsafe.
+fn main() -> i64 {
+    let n: i64 = arg_count()
+    if n < 1 { return 1 }
+    print(n)
+    let r: i64 = close(999)
+    if r >= 0 { return 2 }
+    exit(0)
+    return 0
+}

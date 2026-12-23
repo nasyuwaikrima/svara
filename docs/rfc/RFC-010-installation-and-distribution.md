@@ -9,7 +9,7 @@
 | Depends on | RFC-005, RFC-006 |
 | Affects | Release/docs/tooling |
 
-> **Implementation note (0.12.0):** `install.sh` builds `bootstrap` with `seed/svarac`, runs `bootstrap build` (seed -> gen2 -> gen3 verification), runs tests unless `--no-test` (including negative tests checking compiler exit codes and diagnostic error tokens), installs `svarac`/`svara`/`svara-fmt`, and supports `--prefix`, `--no-build`, `--no-test`, `--uninstall`. See [../install.md](../install.md).
+> **Implementation note (0.13.0):** `install.sh` (version 0.13.0) builds `bootstrap` with `seed/svarac`, runs `bootstrap build` (verifies `seed/SHA256` and seed -> gen2 -> gen3 equality), runs tests unless `--no-test` (manifest/golden corpus including compiler exit codes, error tokens, full stderr snapshots, and `--check`), installs `svarac`/`svara`/`svara-fmt`, and supports `--prefix`, `--no-build`, `--no-test`, `--uninstall`. The wrapper's `check` uses native `svarac --check`, and `svara init` wraps raw-pointer `print` in `unsafe`. See [../install.md](../install.md).
 
 ## 1. Summary
 

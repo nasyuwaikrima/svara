@@ -8,7 +8,7 @@
 | Draft date | 2026-12-16 |
 | Depends on | RFC-002, RFC-003, RFC-004, RFC-006 |
 
-> **Implementation note (0.12.0):** There is no separate standard library package system yet. Implemented builtins: `print`, `read`, `write`, `open`, `close`, `exit`, `int_to_ptr`, `ptr_to_int`, `arg_count`, `raw_arg`, `syscall`, `mmap`, `memcpy`, `memset`, `strlen`, `str_eq`, `write_all`, `read_all`. `int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, and `memset` require an `unsafe` context. See [../stdlib.md](../stdlib.md) and [../safety.md](../safety.md).
+> **Implementation note (0.13.0):** There is no separate standard library package system yet. Implemented builtins: `print`, `read`, `write`, `open`, `close`, `exit`, `int_to_ptr`, `ptr_to_int`, `arg_count`, `raw_arg`, `syscall`, `mmap`, `memcpy`, `memset`, `strlen`, `str_eq`, `write_all`, `read_all`. `int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, `memset`, and raw-pointer roles (`print` with a pointer, `read`, `write`, `open`, `raw_arg`, `strlen`, `str_eq`, `write_all`, `read_all`) require an `unsafe` context; scalar `print`, `close`, `exit`, and `arg_count` stay safe. See [../stdlib.md](../stdlib.md) and [../safety.md](../safety.md).
 
 ## 1. Summary
 
@@ -60,7 +60,7 @@ RFC-007 sketches minimum core library layers for the native compiler ecosystem: 
 ## 6. Unsafe boundary
 
 - Builtins that touch raw memory/syscalls are low-level and unsafe-by-nature (`int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, `memset`).
-- As of 0.12.0 these low-level builtins require an `unsafe` context (error 99). I/O/string builtins that accept raw pointers (`print`, `read`, `write`, `open`, `strlen`, `str_eq`, `write_all`, `read_all`) and `raw_arg` remain callable in safe code; this is a documented gap in [../safety.md](../safety.md).
+- As of 0.13.0 these low-level builtins require an `unsafe` context (error 99). Raw-pointer roles of I/O/string builtins (`print` with a pointer argument, `read`, `write`, `open`, `raw_arg`, `strlen`, `str_eq`, `write_all`, `read_all`) also require `unsafe`; scalar `print`, `close`, `exit`, and `arg_count` remain callable in safe code. Safe `str`/slice wrappers remain planned work; see [../safety.md](../safety.md).
 - Compiler validates builtin arity and argument types at compile time.
 
 ## 7. Impact on self-hosting

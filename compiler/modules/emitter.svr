@@ -1,6 +1,11 @@
 // x86-64 emitter module: code bytes, basic instructions, jumps, relocations.
 
 unsafe fn emit8(k: *mut Context, value: i64) -> void {
+    if k.error != 0 { return }
+    if k.code_length < 0 or k.code_length >= k.code_capacity {
+        k.error = 129
+        return
+    }
     *(k.code + k.code_length) = value as u8
     k.code_length = k.code_length + 1
 }
@@ -23,6 +28,11 @@ unsafe fn emit64(k: *mut Context, value: i64) -> void {
 }
 
 unsafe fn patch32(k: *mut Context, position: i64, value: i64) -> void {
+    if k.error != 0 { return }
+    if position < 0 or position > k.code_length - 4 {
+        k.error = 129
+        return
+    }
     *(k.code + position) = (value & 255) as u8
     *(k.code + position + 1) = ((value >> 8) & 255) as u8
     *(k.code + position + 2) = ((value >> 16) & 255) as u8
@@ -30,6 +40,11 @@ unsafe fn patch32(k: *mut Context, position: i64, value: i64) -> void {
 }
 
 unsafe fn patch8(k: *mut Context, position: i64, value: i64) -> void {
+    if k.error != 0 { return }
+    if position < 0 or position >= k.code_length {
+        k.error = 129
+        return
+    }
     *(k.code + position) = value as u8
 }
 
@@ -234,20 +249,32 @@ unsafe fn patch_jump(k: *mut Context, position: i64, target: i64) -> void {
 }
 
 unsafe fn call_placeholder(k: *mut Context, target: i64) -> void {
+    if k.error != 0 { return }
+    if k.reloc_count < 0 or k.reloc_count >= k.reloc_capacity {
+        k.error = 129
+        return
+    }
     emit8(k, 232)
     let mut pos: i64 = k.code_length
     emit32(k, 0)
+    if k.error != 0 { return }
     (k.reloc + k.reloc_count).position = pos
     (k.reloc + k.reloc_count).target = target
     k.reloc_count = k.reloc_count + 1
 }
 
 unsafe fn data_placeholder(k: *mut Context, target: i64) -> void {
+    if k.error != 0 { return }
+    if k.reloc_data_count < 0 or k.reloc_data_count >= k.reloc_data_capacity {
+        k.error = 129
+        return
+    }
     emit8(k, 72)
     emit8(k, 139)
     emit8(k, 5)
     let mut pos: i64 = k.code_length
     emit32(k, 0)
+    if k.error != 0 { return }
     (k.reloc_data + k.reloc_data_count).position = pos
     (k.reloc_data + k.reloc_data_count).target = target
     k.reloc_data_count = k.reloc_data_count + 1

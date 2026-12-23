@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_field_fail.svr:9:29
+  9 |     let mut q: *mut Point = &mut p
+    |                             ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

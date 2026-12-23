@@ -1,0 +1,29 @@
+// Integer literal, cast, enum, and constant shift boundaries.
+const MAXI: i64 = 9223372036854775807
+const MINI: i64 = -9223372036854775808
+const HEXMAX: i64 = 0x7fffffffffffffff
+const BINMAX: i64 = 0b0111111111111111111111111111111111111111111111111111111111111111
+const U8MAX: u8 = 255
+const SHIFTED: i64 = 1 << 62
+const RIGHTSHIFTED: i64 = 8 >> 2
+enum Edge { Zero = 0, Max = 9223372036854775807 }
+
+fn main() -> i64 {
+    if MAXI != HEXMAX { return 1 }
+    if MINI != -0x8000000000000000 { return 2 }
+    if MINI + MAXI != -1 { return 3 }
+    if BINMAX != MAXI { return 4 }
+    let a: u8 = 255
+    if a != U8MAX { return 5 }
+    let b: u8 = 256 as u8
+    if b != 0 { return 6 }
+    let c: u8 = -1 as u8
+    if c != 255 { return 7 }
+    if (0 - 1) as u8 != 255 { return 8 }
+    if SHIFTED != 4611686018427387904 { return 9 }
+    if RIGHTSHIFTED != 2 { return 10 }
+    let e: Edge = Edge.Max
+    if e != MAXI { return 11 }
+    if Edge.Zero != 0 { return 12 }
+    return 0
+}

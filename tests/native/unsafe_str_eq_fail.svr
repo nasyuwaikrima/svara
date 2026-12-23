@@ -1,0 +1,4 @@
+fn main() -> i64 {
+    let b: bool = str_eq("a", "b")
+    return 0
+}

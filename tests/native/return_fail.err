@@ -1,0 +1,7 @@
+error: `return` value type mismatch (error 111)
+  --> tests/native/return_fail.svr:1:24
+  1 | fn f() -> i64 { return true }
+    |                        ^
+  = expected: `i64`
+  = found: `bool`
+  = help: match the `return` value to the function result type

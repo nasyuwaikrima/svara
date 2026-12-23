@@ -1,0 +1,7 @@
+error: operator operand type mismatch (error 113)
+  --> tests/native/stmt_expr_fail.svr:3:5
+  3 |     1 + true
+    |     ^
+  = expected: `i64`
+  = found: `bool`
+  = help: check the left and right operand types; use `as` when needed

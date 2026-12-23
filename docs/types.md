@@ -1,6 +1,6 @@
 # Types, Layout, and Aggregate Behavior
 
-This document describes the type behavior implemented by the current compiler (0.12.0).
+This document describes the type behavior implemented by the current compiler (0.13.0).
 
 ## Primitive types
 
@@ -13,17 +13,37 @@ This document describes the type behavior implemented by the current compiler (0
 | `usize` | 8 | currently an alias for `i64` |
 | `isize` | 8 | currently an alias for `i64` |
 
-Other primitive type names (such as `i32`, `u32`, `u64`, `char`, floats) are **not implemented**.
+Other primitive type names (such as `i32`, `u32`, `u64`, `char`, floats) are **not implemented**. The primitive type names `i64`, `u8`, and `bool` (and keywords) are reserved for declarations; redeclaring them is error 128.
+
+## Numeric literals
+
+- Decimal, `0x`/`0X` hexadecimal, and `0b`/`0B` binary integer literals are parsed with exact byte arithmetic; `_` separators are allowed.
+- Positive literals must fit in `0..9223372036854775807` (`INT64_MAX`). Larger decimal/hex/binary literals are rejected with error 125 instead of wrapping silently.
+- The standard `INT64_MIN` spelling is unary minus applied to the magnitude literal: `-9223372036854775808` (also `-0x8000000000000000` and the equivalent binary spelling). The positive magnitude by itself is out of range and rejected with error 125.
+- Malformed literals and invalid digits in a base are rejected by the lexer/parser (errors 54/55), not accepted as truncated values.
+- `u8` literals must be in `0..255`; `300 as u8` and `(-1) as u8` wrap to the low 8 bits via explicit cast.
+- Enum variant values are `i64` literals (optionally negated); out-of-range variant values and automatic increment past `INT64_MAX` are rejected with error 125.
+- Global `const` evaluation uses the same range and overflow checks.
+
+## Shift rules
+
+- Shift operators are `<<` and `>>` on integer values; operands promote to `i64`.
+- A compile-time-foldable shift count must be in `0..63`; otherwise compilation fails with error 126 in parser/constant evaluation, type checking, and code generation. This includes global `const` expressions and ordinary expressions whose right side constant-folds (for example `1 << 64`, `1 << -1`).
+- Runtime shift counts are masked to six bits (`count & 63`) before the shift, both for `<<` and `>>`. For example `1 << 64` with a runtime count yields `1`.
+- `<<` wraps modulo 64 bits; `>>` is an arithmetic shift preserving the sign bit (for example `-8 >> 2 == -2`).
+- Division/modulo rules are separate from shifts: zero divisors and `INT64_MIN / -1` / `% -1` remain compile-time errors (102/122/123) or runtime traps (exit 136).
 
 ## Pointers
 
 - `*T` and `*mut T` are mutable raw pointers (8 bytes).
 - `*const T` is a const raw pointer (8 bytes).
-- `&x` produces a `*const T`; `&mut x` produces a `*mut T`.
+- `&x` produces a `*const T`; `&mut x` produces a `*mut T`; both require an `unsafe` context (error 99).
 - Pointer element types matter: comparing or assigning pointers with different element types requires explicit unsafe casts (error 96/99 otherwise).
 - `*mut T` can safely convert to `*const T`; writing through `*const T` is rejected (error 95).
 - `*void` is compatible with pointer types (used by `int_to_ptr`).
-- Dereferencing (`*p`), pointer indexing (`p[i]`), and field access through a pointer (`p.field`) require an `unsafe` context (error 99). Pointer arithmetic and comparisons are not gated yet; see [safety.md](safety.md).
+- The following require an `unsafe` context (error 99): pointer dereference (`*p`), pointer indexing (`p[i]`), field access through a pointer (`p.field`), pointer arithmetic (`+`/`-` involving pointers, including `p - q`), and all pointer comparisons (`< <= > >= == !=`).
+- Pointer `< <= > >=` use unsigned address comparison in generated code (`setb/setae/setbe/seta`), so addresses above the sign bit order correctly. Ordering is only meaningful for related pointers; equality is the appropriate identity check.
+- Pointer arithmetic with a zero-sized pointee is guarded: adding an offset preserves the pointer and pointer difference is 0.
 
 There are no Rust-style `&T` / `&mut T` reference types in the current type syntax.
 
@@ -75,7 +95,7 @@ enum Code { A, B = 5, C }
 ```
 
 - C-like enums without payload/tagged variants.
-- Variant values default to successive integers starting at 0, or may be set explicitly (`B = 5`).
+- Variant values default to successive integers starting at 0, or may be set explicitly (`B = 5`); values must fit in `i64` and automatic increment past `INT64_MAX` is error 125.
 - Enum values are 8 bytes.
 - Access variants with `Enum.Variant`; casting scalar values with `as` is supported.
 - In integer arithmetic, enum values promote to `i64`.
@@ -112,9 +132,11 @@ let p2: *mut u8 = n as *mut u8
 
 ## Limits / not implemented
 
-- No `str`/slice language type (strings are `*const u8` C-style byte pointers).
+- `usize`/`isize` remain aliases of `i64`; distinct semantics are deferred.
+- No `str`/slice language type (strings are `*const u8` C-style byte pointers; raw-pointer operations require `unsafe`).
 - No generics, traits, or tagged unions.
 - No floating point types.
 - No aggregate equality/ordering.
 - No C/System V aggregate ABI or `extern "C"`/FFI.
 - No explicit alignment/packed-layout control; layout is the compiler's natural layout.
+- Compiler resource limits (input sizes, 512 frame slots, 256 parameters/fields, 512 constants, symbol/loop/cache limits) are documented in [compiler.md](compiler.md) and centralized in `compiler/modules/core.svr`; exhaustion reports error 129 and exit 5.

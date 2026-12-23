@@ -1,0 +1,24 @@
+// Runtime shift counts are masked to six bits.
+fn shift_left(v: i64, n: i64) -> i64 {
+    return v << n
+}
+fn shift_right(v: i64, n: i64) -> i64 {
+    return v >> n
+}
+fn main() -> i64 {
+    let mut n: i64 = 64
+    if (1 << n) != 1 { return 1 }
+    let mut m: i64 = 65
+    if (1 << m) != 2 { return 2 }
+    let mut k: i64 = 63
+    if (1 << k) != -9223372036854775808 { return 3 }
+    let mut neg: i64 = -8
+    let mut two: i64 = 2
+    if (neg >> two) != -2 { return 4 }
+    if shift_left(1, 64) != 1 { return 5 }
+    if shift_right(neg, 64) != -8 { return 6 }
+    if shift_left(1, 66) != 4 { return 7 }
+    let mut high: i64 = 130
+    if (16 >> high) != 4 { return 8 }
+    return 0
+}

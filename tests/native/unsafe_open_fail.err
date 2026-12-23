@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_open_fail.svr:2:19
+  2 |     let fd: i64 = open("x", 0, 0)
+    |                   ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

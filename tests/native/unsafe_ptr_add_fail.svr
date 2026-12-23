@@ -1,0 +1,4 @@
+fn bump(p: *mut i64) -> *mut i64 {
+    return p + 1
+}
+fn main() -> i64 { return 0 }

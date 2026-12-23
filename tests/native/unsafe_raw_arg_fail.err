@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_raw_arg_fail.svr:2:24
+  2 |     let p: *const u8 = raw_arg(0)
+    |                        ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

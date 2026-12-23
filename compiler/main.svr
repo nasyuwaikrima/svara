@@ -1,154 +1,259 @@
 // Entry module: command-line interface and multi-file compilation driver.
 
 unsafe fn fill_usage(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "Usage: svarac <input.svr>... -o <output>\n")
-}
-
-unsafe fn fill_help(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "--help")
-}
-
-unsafe fn fill_h_flag(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "-h")
-}
-
-unsafe fn fill_o_flag(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "-o")
-}
-
-unsafe fn fill_version_flag(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "--version")
+    return copy_cstr_cap(b, 0, 256, "Usage: svarac <input.svr>... -o <output>\n       svarac <input.svr>... --check\n       svarac --help | --version\n")
 }
 
 unsafe fn fill_version_text(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "svarac 0.12.0\n")
+    let mut pos: i64 = copy_cstr_cap(b, 0, 64, "svarac ")
+    pos = append_number(b, pos, 64, VERSION_MAJOR)
+    pos = copy_cstr_cap(b, pos, 64, ".")
+    pos = append_number(b, pos, 64, VERSION_MINOR)
+    pos = copy_cstr_cap(b, pos, 64, ".")
+    pos = append_number(b, pos, 64, VERSION_PATCH)
+    pos = copy_cstr_cap(b, pos, 64, "\n")
+    return pos
 }
 
-unsafe fn fill_error_open(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "error: could not open input file.\n")
-}
-
-unsafe fn fill_error_empty(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "error: input file is empty.\n")
-}
-
-unsafe fn fill_error_large(b: *mut u8) -> i64 {
-    return copy_cstr(b, 0, "error: input file is too large.\n")
-}
-
-unsafe fn print_usage(fd: i64) -> void {
-    let mut msg: *mut u8 = map_memory(128)
+unsafe fn print_usage(fd: i64) -> bool {
+    let mut msg: *mut u8 = map_memory(256)
+    if msg == int_to_ptr(0) { return false }
     let mut pj: i64 = fill_usage(msg)
-    write_all_fd(fd, msg, pj)
+    return write_all_fd(fd, msg, pj)
+}
+
+unsafe fn fail_cli(code: i64, message: *const u8, help: *const u8) -> i64 {
+    write_cli_error(2, message, help)
+    return code
+}
+
+unsafe fn fail_resource() -> i64 {
+    write_cli_error(2, "error: compiler resource limit exceeded (error 129)\n", "reduce source size or program complexity; see docs/compiler.md for limits")
+    return EXIT_RESOURCE
+}
+
+unsafe fn fail_output() -> i64 {
+    return fail_cli(EXIT_OUTPUT, "error: could not write output file.\n", "check the output path and filesystem permissions")
+}
+
+unsafe fn stage_exit(error: i64, normal: i64) -> i64 {
+    if error == 129 { return EXIT_RESOURCE }
+    return normal
+}
+
+unsafe fn emit_data_reloc(k: *mut Context, target: i64) -> void {
+    if k.error != 0 { return }
+    if k.reloc_data_count < 0 or k.reloc_data_count >= k.reloc_data_capacity {
+        k.error = 129
+        return
+    }
+    let mut pos: i64 = k.code_length
+    emit32(k, 0)
+    if k.error != 0 { return }
+    (k.reloc_data + k.reloc_data_count).position = pos
+    (k.reloc_data + k.reloc_data_count).target = target
+    k.reloc_data_count = k.reloc_data_count + 1
 }
 
 unsafe fn main() -> i64 {
     let mut argc: i64 = arg_count()
     if argc == 2 {
         let mut a1: *mut u8 = raw_arg(1)
-        let mut tmp: *mut u8 = map_memory(32)
-        fill_help(tmp)
-        if cstr_equal(a1, tmp) {
-            print_usage(1)
+        if cstr_equals(a1, "--help") or cstr_equals(a1, "-h") {
+            if !print_usage(1) { return EXIT_OUTPUT }
             return 0
         }
-        fill_h_flag(tmp)
-        if cstr_equal(a1, tmp) {
-            print_usage(1)
-            return 0
-        }
-        fill_version_flag(tmp)
-        if cstr_equal(a1, tmp) {
-            let mut pjv: i64 = fill_version_text(tmp)
-            write_all_fd(1, tmp, pjv)
+        if cstr_equals(a1, "--version") {
+            let mut vb: *mut u8 = map_memory(64)
+            if vb == int_to_ptr(0) { return fail_resource() }
+            let mut vl: i64 = fill_version_text(vb)
+            if !write_all_fd(1, vb, vl) { return EXIT_OUTPUT }
             return 0
         }
     }
-    if argc < 4 {
-        print_usage(2)
-        return 2
+    let mut input_args: *mut i64 = int_to_ptr(map_memory(MAX_INPUT_FILES * 8))
+    if input_args == int_to_ptr(0) { return fail_resource() }
+    let mut input_count: i64 = 0
+    let mut check_mode: i64 = 0
+    let mut output: *mut u8 = int_to_ptr(0)
+    let mut ai: i64 = 1
+    while ai < argc {
+        let mut arg: *mut u8 = raw_arg(ai)
+        if cstr_equals(arg, "--check") {
+            if check_mode != 0 {
+                print_usage(EXIT_USAGE)
+                return EXIT_USAGE
+            }
+            check_mode = 1
+            ai = ai + 1
+            continue
+        }
+        if cstr_equals(arg, "-o") {
+            if output != int_to_ptr(0) or ai + 1 >= argc {
+                print_usage(EXIT_USAGE)
+                return EXIT_USAGE
+            }
+            output = raw_arg(ai + 1)
+            ai = ai + 2
+            continue
+        }
+        if *(arg + 0) == 45 {
+            print_usage(EXIT_USAGE)
+            return EXIT_USAGE
+        }
+        if input_count >= MAX_INPUT_FILES {
+            return fail_cli(EXIT_INPUT, "error: too many input files (limit 256).\n", "pass at most 256 source files")
+        }
+        *(input_args + input_count) = ptr_to_int(arg)
+        input_count = input_count + 1
+        ai = ai + 1
     }
-    let mut output: *mut u8 = raw_arg(argc - 1)
-    let mut flag: *mut u8 = raw_arg(argc - 2)
-    let mut dash_o: *mut u8 = map_memory(16)
-    fill_o_flag(dash_o)
-    if !cstr_equal(flag, dash_o) {
-        print_usage(2)
-        return 2
+    if input_count == 0 {
+        print_usage(EXIT_USAGE)
+        return EXIT_USAGE
     }
-    let mut input_count: i64 = argc - 3
-    if input_count < 1 {
-        print_usage(2)
-        return 2
+    if check_mode != 0 and output != int_to_ptr(0) {
+        print_usage(EXIT_USAGE)
+        return EXIT_USAGE
     }
-    let mut size: i64 = 1048576
-    let mut source: *mut u8 = map_memory(input_count * size + 64)
+    if check_mode == 0 and output == int_to_ptr(0) {
+        print_usage(EXIT_USAGE)
+        return EXIT_USAGE
+    }
+    let mut source_size: i64 = checked_buffer_size(MAX_TOTAL_SOURCE_BYTES, 1, MAX_INPUT_FILES + 64)
+    if source_size < 0 { return fail_resource() }
+    let mut source: *mut u8 = map_memory(source_size)
+    if source == int_to_ptr(0) { return fail_resource() }
+    let mut file_list_size: i64 = checked_buffer_size(input_count, 24, 64)
+    if file_list_size < 0 { return fail_resource() }
+    let mut file_list: *mut FileInfo = int_to_ptr(map_memory(file_list_size))
+    if file_list == int_to_ptr(0) { return fail_resource() }
     let mut length: i64 = 0
-    let mut file_list: *mut FileInfo = int_to_ptr(map_memory(input_count * 24 + 64))
+    let mut raw_total: i64 = 0
     let mut bi: i64 = 0
     while bi < input_count {
-        let mut input: *mut u8 = raw_arg(bi + 1)
+        let mut input: *mut u8 = int_to_ptr(*(input_args + bi))
         let mut fd: i64 = syscall(2, input, 0, 0, 0, 0, 0)
         if fd < 0 {
-            let mut mg: *mut u8 = map_memory(128)
-            let mut pg: i64 = fill_error_open(mg)
-            write_all_fd(2, mg, pg)
-            return 3
+            return fail_cli(EXIT_INPUT_OPEN, "error: could not open input file.\n", "check that each input path exists and is readable")
         }
         let mut file_start: i64 = length
         let mut bytes_read: i64 = 0
-        while bytes_read < size {
-            let mut n: i64 = syscall(0, fd, source + length + bytes_read, size - bytes_read, 0, 0, 0)
-            if n <= 0 { break }
+        let mut read_failure: i64 = 0
+        while true {
+            if bytes_read == MAX_INPUT_FILE_BYTES {
+                let mut probe: i64 = syscall(0, fd, source + length + bytes_read, 1, 0, 0, 0)
+                if probe == -4 { continue }
+                if probe < 0 {
+                    read_failure = 3
+                    break
+                }
+                if probe > 0 {
+                    read_failure = 1
+                    break
+                }
+                break
+            }
+            let mut remaining_total: i64 = MAX_TOTAL_SOURCE_BYTES - raw_total - bytes_read
+            if remaining_total <= 0 {
+                let mut probe2: i64 = syscall(0, fd, source + length + bytes_read, 1, 0, 0, 0)
+                if probe2 == -4 { continue }
+                if probe2 < 0 {
+                    read_failure = 3
+                    break
+                }
+                if probe2 > 0 {
+                    read_failure = 2
+                    break
+                }
+                break
+            }
+            let mut want: i64 = MAX_INPUT_FILE_BYTES - bytes_read
+            if remaining_total < want { want = remaining_total }
+            let mut n: i64 = syscall(0, fd, source + length + bytes_read, want, 0, 0, 0)
+            if n == -4 { continue }
+            if n < 0 {
+                read_failure = 3
+                break
+            }
+            if n == 0 { break }
             bytes_read = bytes_read + n
         }
-        if bytes_read >= size {
-            let mut remaining: *mut u8 = map_memory(16)
-            let mut more: i64 = syscall(0, fd, remaining, 1, 0, 0, 0)
-            if more > 0 {
-                syscall(3, fd, 0, 0, 0, 0, 0)
-                let mut mb: *mut u8 = map_memory(128)
-                let mut pb: i64 = fill_error_large(mb)
-                write_all_fd(2, mb, pb)
-                return 4
-            }
+        let mut close_rc: i64 = syscall(3, fd, 0, 0, 0, 0, 0)
+        if close_rc < 0 and read_failure == 0 { read_failure = 3 }
+        if read_failure == 1 {
+            return fail_cli(EXIT_INPUT, "error: input file exceeds 1048576-byte limit.\n", "split or reduce the input file")
         }
-        syscall(3, fd, 0, 0, 0, 0, 0)
-        if bytes_read <= 0 {
-            let mut mk: *mut u8 = map_memory(128)
-            let mut pk: i64 = fill_error_empty(mk)
-            write_all_fd(2, mk, pk)
-            return 4
+        if read_failure == 2 {
+            return fail_cli(EXIT_INPUT, "error: total source size exceeds 2097152-byte limit.\n", "reduce the total size of the input files")
+        }
+        if read_failure == 3 {
+            return fail_cli(EXIT_INPUT, "error: could not read input file.\n", "check that each input path is a readable file")
+        }
+        if bytes_read == 0 {
+            return fail_cli(EXIT_INPUT, "error: input file is empty.\n", "provide a non-empty source file")
         }
         let mut file: *mut FileInfo = file_list + bi
         file.begin = file_start
         file.end = file_start + bytes_read
         file.path = input
-        length = length + bytes_read
-        *(source + length) = 10
-        length = length + 1
+        *(source + length + bytes_read) = 10
+        length = length + bytes_read + 1
+        raw_total = raw_total + bytes_read
         bi = bi + 1
     }
-    let mut k: *mut Context = int_to_ptr(syscall(9, 0, 512, 3, 34, -1, 0))
+    let mut k: *mut Context = int_to_ptr(map_memory(528))
+    if k == int_to_ptr(0) { return fail_resource() }
     k.source = source
     k.source_length = length
-    k.token = int_to_ptr(syscall(9, 0, length * 2 * 24 + 24576, 3, 34, -1, 0))
+    let mut sz: i64 = checked_buffer_size(length, 48, 24576)
+    if sz < 0 { return fail_resource() }
+    k.token = int_to_ptr(map_memory(sz))
+    if k.token == int_to_ptr(0) { return fail_resource() }
+    k.token_capacity = sz / 24
     k.token_count = 0
     k.pos = 0
-    k.node = int_to_ptr(syscall(9, 0, length * 2 * 56 + 57344, 3, 34, -1, 0))
+    sz = checked_buffer_size(length, 112, 57344)
+    if sz < 0 { return fail_resource() }
+    k.node = int_to_ptr(map_memory(sz))
+    if k.node == int_to_ptr(0) { return fail_resource() }
+    k.node_capacity = sz / 56
     k.node_count = 0
-    k.function_list = int_to_ptr(syscall(9, 0, length * 64 + 65536, 3, 34, -1, 0))
+    sz = checked_buffer_size(length, 72, 65536)
+    if sz < 0 { return fail_resource() }
+    k.function_list = int_to_ptr(map_memory(sz))
+    if k.function_list == int_to_ptr(0) { return fail_resource() }
+    k.function_capacity = sz / 72
     k.function_count = 0
-    k.struct_list = int_to_ptr(syscall(9, 0, length * 8 + 4096, 3, 34, -1, 0))
+    sz = checked_buffer_size(length, 8, 4096)
+    if sz < 0 { return fail_resource() }
+    k.struct_list = int_to_ptr(map_memory(sz))
+    if k.struct_list == int_to_ptr(0) { return fail_resource() }
+    k.struct_capacity = sz / 8
     k.struct_count = 0
-    k.code = map_memory(length * 64 + 1048576)
+    sz = checked_buffer_size(length, 64, 1048576)
+    if sz < 0 { return fail_resource() }
+    k.code = map_memory(sz)
+    if k.code == int_to_ptr(0) { return fail_resource() }
+    k.code_capacity = sz
     k.code_length = 0
-    k.code_capacity = length * 64 + 1048576
-    k.reloc = int_to_ptr(syscall(9, 0, length * 16 + 4096, 3, 34, -1, 0))
+    sz = checked_buffer_size(length, 16, 4096)
+    if sz < 0 { return fail_resource() }
+    k.reloc = int_to_ptr(map_memory(sz))
+    if k.reloc == int_to_ptr(0) { return fail_resource() }
+    k.reloc_capacity = sz / 16
     k.reloc_count = 0
-    k.reloc_data = int_to_ptr(syscall(9, 0, length * 8 + 65536, 3, 34, -1, 0))
+    sz = checked_buffer_size(length, 16, 65536)
+    if sz < 0 { return fail_resource() }
+    k.reloc_data = int_to_ptr(map_memory(sz))
+    if k.reloc_data == int_to_ptr(0) { return fail_resource() }
+    k.reloc_data_capacity = sz / 16
     k.reloc_data_count = 0
-    k.symbol = int_to_ptr(syscall(9, 0, length * 48 + 65536, 3, 34, -1, 0))
+    sz = checked_buffer_size(length, 48, 65536)
+    if sz < 0 { return fail_resource() }
+    k.symbol = int_to_ptr(map_memory(sz))
+    if k.symbol == int_to_ptr(0) { return fail_resource() }
+    k.symbol_capacity = sz / 40
     k.symbol_count = 0
     k.slot = 0
     k.error = 0
@@ -160,22 +265,30 @@ unsafe fn main() -> i64 {
     k.cache_u8 = int_to_ptr(0)
     k.cache_bool = int_to_ptr(0)
     k.cache_void = int_to_ptr(0)
-    k.cache_pointer_elem = int_to_ptr(map_memory(1024))
-    k.cache_pointer_type = int_to_ptr(map_memory(1024))
+    k.cache_pointer_elem = int_to_ptr(map_memory(MAX_POINTER_CACHE * 8))
+    if k.cache_pointer_elem == int_to_ptr(0) { return fail_resource() }
+    k.cache_pointer_type = int_to_ptr(map_memory(MAX_POINTER_CACHE * 8))
+    if k.cache_pointer_type == int_to_ptr(0) { return fail_resource() }
     k.pointer_cache_count = 0
-    k.text = map_memory(length + 4096)
-    k.text_length = 0
-    k.reloc_text = int_to_ptr(syscall(9, 0, length * 16 + 4096, 3, 34, -1, 0))
-    k.reloc_text_count = 0
-    k.loop_begin = int_to_ptr(syscall(9, 0, 512, 3, 34, -1, 0))
-    k.loop_break_begin = int_to_ptr(syscall(9, 0, 512, 3, 34, -1, 0))
-    k.loop_continue_begin = int_to_ptr(syscall(9, 0, 512, 3, 34, -1, 0))
+    k.loop_begin = int_to_ptr(map_memory(MAX_LOOP_DEPTH * 8))
+    if k.loop_begin == int_to_ptr(0) { return fail_resource() }
+    k.loop_break_begin = int_to_ptr(map_memory(MAX_LOOP_DEPTH * 8))
+    if k.loop_break_begin == int_to_ptr(0) { return fail_resource() }
+    k.loop_continue_begin = int_to_ptr(map_memory(MAX_LOOP_DEPTH * 8))
+    if k.loop_continue_begin == int_to_ptr(0) { return fail_resource() }
     k.loop_count = 0
-    k.break_pos = int_to_ptr(syscall(9, 0, length * 8 + 65536, 3, 34, -1, 0))
+    sz = checked_buffer_size(length, 8, 65536)
+    if sz < 0 { return fail_resource() }
+    k.break_pos = int_to_ptr(map_memory(sz))
+    if k.break_pos == int_to_ptr(0) { return fail_resource() }
+    k.break_capacity = sz / 8
     k.break_count = 0
-    k.continue_pos = int_to_ptr(syscall(9, 0, length * 8 + 65536, 3, 34, -1, 0))
+    k.continue_pos = int_to_ptr(map_memory(sz))
+    if k.continue_pos == int_to_ptr(0) { return fail_resource() }
+    k.continue_capacity = sz / 8
     k.continue_count = 0
-    k.constant_list = int_to_ptr(syscall(9, 0, 512 * 32 + 4096, 3, 34, -1, 0))
+    k.constant_list = int_to_ptr(map_memory(MAX_CONSTANTS * 32 + 256))
+    if k.constant_list == int_to_ptr(0) { return fail_resource() }
     k.constant_count = 0
     k.active_function = int_to_ptr(0)
     k.unsafe_depth = 0
@@ -183,25 +296,39 @@ unsafe fn main() -> i64 {
     k.file_count = input_count
     k.type_expected = int_to_ptr(0)
     k.type_found = int_to_ptr(0)
+    sz = checked_add_nonneg(length, 4096)
+    if sz < 0 { return fail_resource() }
+    k.text = map_memory(sz)
+    if k.text == int_to_ptr(0) { return fail_resource() }
+    k.text_capacity = sz
+    k.text_length = 0
+    sz = checked_buffer_size(length, 16, 4096)
+    if sz < 0 { return fail_resource() }
+    k.reloc_text = int_to_ptr(map_memory(sz))
+    if k.reloc_text == int_to_ptr(0) { return fail_resource() }
+    k.reloc_text_capacity = sz / 16
+    k.reloc_text_count = 0
+    k.arena_fallback = map_memory(256)
+    if k.arena_fallback == int_to_ptr(0) { return fail_resource() }
+    k.probe_value = 0
     lex(k)
     if k.error != 0 {
         report_error_at(k, k.error, k.error_pos)
-        return 10
+        return stage_exit(k.error, EXIT_LEX)
     }
     parse_program(k)
     if k.error != 0 {
         let mut gp: i64 = k.error_pos
-        if gp <= 0 and k.pos < k.token_count { gp = (k.token + k.pos).begin }
+        if gp <= 0 and k.pos > 0 and k.pos < k.token_count { gp = (k.token + k.pos).begin }
         report_error_at(k, k.error, gp)
-        return 11
+        return stage_exit(k.error, EXIT_PARSE)
     }
-    // locate main by name hash
+    // Resolve the entry point by exact name bytes, then validate its contract.
     let mut fi: i64 = -1
     let mut i: i64 = 0
     while i < k.function_count {
         let mut f: *mut Function = k.function_list + i
-        let mut hh: i64 = hash_range(k, f.name, f.name + f.name_length)
-        if hh == 3935363592 {
+        if range_is(k, f.name, f.name + f.name_length, "main") {
             fi = i
             break
         }
@@ -209,58 +336,87 @@ unsafe fn main() -> i64 {
     }
     if fi < 0 {
         report_error(k, 12)
-        return 12
+        return EXIT_ENTRY
     }
-    // _start
-    emit8(k, 72)
-    emit8(k, 139)
-    emit8(k, 4)
-    emit8(k, 36)
-    emit8(k, 72)
-    emit8(k, 137)
-    emit8(k, 5)
-    (k.reloc_data + k.reloc_data_count).position = k.code_length
-    (k.reloc_data + k.reloc_data_count).target = 0
-    k.reloc_data_count = k.reloc_data_count + 1
-    emit32(k, 0)
-    emit8(k, 72)
-    emit8(k, 141)
-    emit8(k, 68)
-    emit8(k, 36)
-    emit8(k, 8)
-    emit8(k, 72)
-    emit8(k, 137)
-    emit8(k, 5)
-    (k.reloc_data + k.reloc_data_count).position = k.code_length
-    (k.reloc_data + k.reloc_data_count).target = 1
-    k.reloc_data_count = k.reloc_data_count + 1
-    emit32(k, 0)
-    call_placeholder(k, fi)
-    mov_rax_rcx(k)
-    emit8(k, 72)
-    emit8(k, 137)
-    emit8(k, 207)
-    mov_rax_imm(k, 60)
-    syscall_instr(k)
+    let mut mf: *mut Function = k.function_list + fi
+    let mut entry_valid: bool = true
+    if mf.result.tag != 1 { entry_valid = false }
+    if mf.param_count != 0 {
+        if mf.param_count != 2 {
+            entry_valid = false
+        } else {
+            if (mf.param + 0).type.tag != 1 or (mf.param + 1).type.tag != 1 { entry_valid = false }
+        }
+    }
+    if !entry_valid {
+        k.error_pos = mf.name
+        report_error_at(k, 12, mf.name)
+        return EXIT_ENTRY
+    }
+    if check_mode == 0 {
+        // Read argc from the process entry stack and argv at rsp + 8 before
+        // touching the stack; save both for arg_count()/raw_arg().
+        emit8(k, 72)
+        emit8(k, 139)
+        emit8(k, 4)
+        emit8(k, 36)
+        emit8(k, 72)
+        emit8(k, 137)
+        emit8(k, 5)
+        emit_data_reloc(k, 0)
+        emit8(k, 72)
+        emit8(k, 141)
+        emit8(k, 76)
+        emit8(k, 36)
+        emit8(k, 8)
+        emit8(k, 72)
+        emit8(k, 137)
+        emit8(k, 13)
+        emit_data_reloc(k, 1)
+        if mf.param_count == 2 {
+            // Push arguments in source order so param 0 (argc) lands at
+            // rbp+24 and param 1 (argv) at rbp+16.
+            emit8(k, 80)
+            emit8(k, 81)
+        }
+        call_placeholder(k, fi)
+        if mf.param_count == 2 { add_rsp_imm(k, 16) }
+        mov_rax_rcx(k)
+        emit8(k, 72)
+        emit8(k, 137)
+        emit8(k, 207)
+        mov_rax_imm(k, 60)
+        syscall_instr(k)
+        if k.error != 0 {
+            report_error(k, k.error)
+            return stage_exit(k.error, EXIT_CODEGEN)
+        }
+    }
     i = 0
-    while i < k.function_count {
+    while i < k.function_count and k.error == 0 {
         compile_function(k, i)
         i = i + 1
     }
     if k.error != 0 {
         report_error_at(k, k.error, k.error_pos)
-        return 13
+        return stage_exit(k.error, EXIT_CODEGEN)
     }
+    if check_mode != 0 { return 0 }
     i = 0
-    while i < k.reloc_count {
+    while i < k.reloc_count and k.error == 0 {
         let mut r: *mut Reloc = k.reloc + i
         let mut f: *mut Function = k.function_list + r.target
         patch32(k, r.position, f.address - (r.position + 4))
         i = i + 1
     }
-    let mut padded_code: i64 = (k.code_length + 7) & 4294967288
+    let mut padded_code: i64 = checked_add_nonneg(k.code_length, 7)
+    if padded_code < 0 {
+        report_error(k, 129)
+        return EXIT_RESOURCE
+    }
+    padded_code = padded_code - (padded_code & 7)
     i = 0
-    while i < k.reloc_data_count {
+    while i < k.reloc_data_count and k.error == 0 {
         let mut r: *mut RelocData = k.reloc_data + i
         if r.target < 1000 {
             patch32(k, r.position, padded_code + r.target * 8 - (r.position + 4))
@@ -268,10 +424,17 @@ unsafe fn main() -> i64 {
         i = i + 1
     }
     i = 0
-    while i < k.reloc_text_count {
+    while i < k.reloc_text_count and k.error == 0 {
         let mut rt: *mut Reloc = k.reloc_text + i
         patch32(k, rt.position, padded_code + 16 + rt.target - (rt.position + 4))
         i = i + 1
     }
-    return write_elf(k, output)
+    if k.error != 0 {
+        report_error(k, k.error)
+        return stage_exit(k.error, EXIT_CODEGEN)
+    }
+    let mut write_rc: i64 = write_elf(k, output)
+    if write_rc == EXIT_OUTPUT { return fail_output() }
+    if write_rc == EXIT_RESOURCE { return fail_resource() }
+    return write_rc
 }

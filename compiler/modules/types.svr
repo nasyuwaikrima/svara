@@ -120,9 +120,13 @@ unsafe fn require_unsafe_context(k: *mut Context, pos: i64) -> bool {
     return true
 }
 
-unsafe fn builtin_requires_unsafe(h: i64) -> bool {
-    if h == 1394536479 or h == 2576608217 or h == 4057121178 { return true }
-    if h == 776417966 or h == 2757553252 or h == 3414215686 { return true }
+unsafe fn builtin_requires_unsafe(bid: i64) -> bool {
+    if bid == BUILTIN_INT_TO_PTR or bid == BUILTIN_PTR_TO_INT or bid == BUILTIN_SYSCALL { return true }
+    if bid == BUILTIN_MMAP or bid == BUILTIN_MEMCPY or bid == BUILTIN_MEMSET { return true }
+    if bid == BUILTIN_RAW_ARG { return true }
+    if bid == BUILTIN_READ or bid == BUILTIN_WRITE or bid == BUILTIN_OPEN { return true }
+    if bid == BUILTIN_STRLEN or bid == BUILTIN_STR_EQ { return true }
+    if bid == BUILTIN_WRITE_ALL or bid == BUILTIN_READ_ALL { return true }
     return false
 }
 
@@ -189,33 +193,35 @@ unsafe fn check_arg_u8_ptr(k: *mut Context, args: i64, index: i64) -> bool {
 
 // Check builtin arity and argument types. Called from expr_type
 // and compile_expression so statement expressions are still validated.
-unsafe fn validate_builtin(k: *mut Context, h: i64, args: i64, pos: i64) -> void {
+unsafe fn validate_builtin(k: *mut Context, bid: i64, args: i64, pos: i64) -> void {
+    if bid == 0 { return }
     let mut cnt: i64 = count_args(k, args)
-    if h == 1394536479 {
+    if bid == BUILTIN_INT_TO_PTR {
         if cnt != 1 { k.error = 81
  return }
         if !check_arg_raw(k, args, 0) { if k.error == 0 { k.error = 96 } }
-        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 2576608217 {
+    if bid == BUILTIN_PTR_TO_INT {
         if cnt != 1 { k.error = 82
  return }
         if !check_arg_raw(k, args, 0) { if k.error == 0 { k.error = 96 } }
-        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 1283228775 {
+    if bid == BUILTIN_ARG_COUNT {
         if cnt != 0 { k.error = 83 }
         return
     }
-    if h == 409151194 {
+    if bid == BUILTIN_RAW_ARG {
         if cnt != 1 { k.error = 84
  return }
         if !check_arg_integer(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 4057121178 {
+    if bid == BUILTIN_SYSCALL {
         if cnt != 7 { k.error = 85
  return }
         let mut i: i64 = 0
@@ -226,33 +232,41 @@ unsafe fn validate_builtin(k: *mut Context, h: i64, args: i64, pos: i64) -> void
             }
             i = i + 1
         }
-        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 3470762949 or h == 3190202204 {
+    if bid == BUILTIN_READ or bid == BUILTIN_WRITE {
         if cnt != 3 { k.error = 88
  return }
         if !check_arg_integer(k, args, 0) or !check_arg_u8_ptr(k, args, 1) or !check_arg_integer(k, args, 2) {
             if k.error == 0 { k.error = 96 }
         }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 3546203337 {
+    if bid == BUILTIN_OPEN {
         if cnt != 3 { k.error = 88
  return }
         if !check_arg_u8_ptr(k, args, 0) or !check_arg_integer(k, args, 1) or !check_arg_integer(k, args, 2) {
             if k.error == 0 { k.error = 96 }
         }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 667630371 or h == 3454868101 or h == 776417966 {
+    if bid == BUILTIN_CLOSE or bid == BUILTIN_EXIT {
         if cnt != 1 { k.error = 88
  return }
         if !check_arg_integer(k, args, 0) { if k.error == 0 { k.error = 96 } }
-        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 372738696 {
+    if bid == BUILTIN_MMAP {
+        if cnt != 1 { k.error = 88
+ return }
+        if !check_arg_integer(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
+        return
+    }
+    if bid == BUILTIN_PRINT {
         if cnt != 1 { k.error = 88
  return }
         let mut t: *mut Type = argument_type(k, args, 0)
@@ -262,47 +276,52 @@ unsafe fn validate_builtin(k: *mut Context, h: i64, args: i64, pos: i64) -> void
         if t.tag != 5 and !is_castable_scalar(t) {
             fail_argument(k, args, 0, type_pointer_const(k, type_u8(k)), t)
             k.error = 96
+            return
         }
+        if t.tag == 5 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 2757553252 {
+    if bid == BUILTIN_MEMCPY {
         if cnt != 3 { k.error = 88
  return }
         if !check_arg_u8_ptr(k, args, 0) or !check_arg_u8_ptr(k, args, 1) or !check_arg_integer(k, args, 2) {
             if k.error == 0 { k.error = 96 }
         }
-        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 3414215686 {
+    if bid == BUILTIN_MEMSET {
         if cnt != 3 { k.error = 88
  return }
         if !check_arg_u8_ptr(k, args, 0) or !check_arg_integer(k, args, 1) or !check_arg_integer(k, args, 2) {
             if k.error == 0 { k.error = 96 }
         }
-        if k.error == 0 and builtin_requires_unsafe(h) and !require_unsafe_context(k, pos) { return }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 1488600471 {
+    if bid == BUILTIN_STRLEN {
         if cnt != 1 { k.error = 88
  return }
         if !check_arg_u8_ptr(k, args, 0) { if k.error == 0 { k.error = 96 } }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 1149816987 {
+    if bid == BUILTIN_STR_EQ {
         if cnt != 2 { k.error = 88
  return }
         if !check_arg_u8_ptr(k, args, 0) or !check_arg_u8_ptr(k, args, 1) {
             if k.error == 0 { k.error = 96 }
         }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
-    if h == 1091130880 or h == 3519537309 {
+    if bid == BUILTIN_WRITE_ALL or bid == BUILTIN_READ_ALL {
         if cnt != 3 { k.error = 88
  return }
         if !check_arg_integer(k, args, 0) or !check_arg_u8_ptr(k, args, 1) or !check_arg_integer(k, args, 2) {
             if k.error == 0 { k.error = 96 }
         }
+        if k.error == 0 and !require_unsafe_context(k, pos) { return }
         return
     }
 }
@@ -362,63 +381,63 @@ unsafe fn expr_type(k: *mut Context, n: i64) -> *mut Type {
         let mut name: i64 = (k.node + n).a
         let mut length: i64 = (k.node + n).b
         let mut args: i64 = (k.node + n).c
-        let mut h: i64 = hash_range(k, name, name + length)
+        let mut bid: i64 = builtin_id(k, name, length)
         let mut cnt: i64 = count_args(k, args)
-        validate_builtin(k, h, args, pos_node(k, n))
+        validate_builtin(k, bid, args, pos_node(k, n))
         if k.error != 0 { return type_void(k) }
-        if h == 1394536479 {
+        if bid == BUILTIN_INT_TO_PTR {
             if cnt != 1 { k.error = 81
  return type_void(k) }
             return type_pointer(k, type_void(k))
         }
-        if h == 409151194 {
+        if bid == BUILTIN_RAW_ARG {
             if cnt != 1 { k.error = 84
  return type_void(k) }
             return type_pointer(k, type_u8(k))
         }
-        if h == 2576608217 {
+        if bid == BUILTIN_PTR_TO_INT {
             if cnt != 1 { k.error = 82
  return type_void(k) }
             return type_i64(k)
         }
-        if h == 1283228775 {
+        if bid == BUILTIN_ARG_COUNT {
             if cnt != 0 { k.error = 83
  return type_void(k) }
             return type_i64(k)
         }
-        if h == 4057121178 {
+        if bid == BUILTIN_SYSCALL {
             if cnt != 7 { k.error = 85
  return type_void(k) }
             return type_i64(k)
         }
-        if h == 3470762949 or h == 3190202204 or h == 3546203337 {
+        if bid == BUILTIN_READ or bid == BUILTIN_WRITE or bid == BUILTIN_OPEN {
             if cnt != 3 { k.error = 88
  return type_void(k) }
             return type_i64(k)
         }
-        if h == 667630371 or h == 3454868101 or h == 776417966 or h == 372738696 {
+        if bid == BUILTIN_CLOSE or bid == BUILTIN_EXIT or bid == BUILTIN_MMAP or bid == BUILTIN_PRINT {
             if cnt != 1 { k.error = 88
  return type_void(k) }
-            if h == 3454868101 or h == 372738696 { return type_void(k) }
-            if h == 776417966 { return type_pointer(k, type_u8(k)) }
+            if bid == BUILTIN_EXIT or bid == BUILTIN_PRINT { return type_void(k) }
+            if bid == BUILTIN_MMAP { return type_pointer(k, type_u8(k)) }
             return type_i64(k)
         }
-        if h == 2757553252 or h == 3414215686 {
+        if bid == BUILTIN_MEMCPY or bid == BUILTIN_MEMSET {
             if cnt != 3 { k.error = 88
  return type_void(k) }
             return type_void(k)
         }
-        if h == 1488600471 {
+        if bid == BUILTIN_STRLEN {
             if cnt != 1 { k.error = 88
  return type_void(k) }
             return type_i64(k)
         }
-        if h == 1149816987 {
+        if bid == BUILTIN_STR_EQ {
             if cnt != 2 { k.error = 88
  return type_void(k) }
             return type_bool(k)
         }
-        if h == 1091130880 or h == 3519537309 {
+        if bid == BUILTIN_WRITE_ALL or bid == BUILTIN_READ_ALL {
             if cnt != 3 { k.error = 88
  return type_void(k) }
             return type_i64(k)
@@ -457,6 +476,7 @@ unsafe fn expr_type(k: *mut Context, n: i64) -> *mut Type {
         if op == 33 {
             let mut inner: *mut Type = expr_type(k, (k.node + n).b)
             if k.error != 0 { return type_void(k) }
+            if !require_unsafe_context(k, pos_node(k, n)) { return type_void(k) }
             if (k.node + n).d != 0 { return type_pointer(k, inner) }
             return type_pointer_const(k, inner)
         }
@@ -520,7 +540,10 @@ unsafe fn expr_type(k: *mut Context, n: i64) -> *mut Type {
         if op == 27 or op == 28 or op == 29 or op == 30 or op == 31 or op == 32 {
             if is_integer_type(left) and is_integer_type(right) { return type_bool(k) }
             if left.tag == 5 and right.tag == 5 {
-                if types_equal(left, right) or left.element.tag == 8 or right.element.tag == 8 { return type_bool(k) }
+                if types_equal(left, right) or left.element.tag == 8 or right.element.tag == 8 {
+                    if !require_unsafe_context(k, pos_node(k, n)) { return type_void(k) }
+                    return type_bool(k)
+                }
             }
             if left.tag == 3 and right.tag == 3 { return type_bool(k) }
             k.type_expected = left
@@ -530,8 +553,14 @@ unsafe fn expr_type(k: *mut Context, n: i64) -> *mut Type {
             return type_void(k)
         }
         if op == 20 {
-            if left.tag == 5 and left.element.tag != 8 and is_integer_type(right) { return left }
-            if right.tag == 5 and right.element.tag != 8 and is_integer_type(left) { return right }
+            if left.tag == 5 and left.element.tag != 8 and is_integer_type(right) {
+                if !require_unsafe_context(k, pos_node(k, n)) { return type_void(k) }
+                return left
+            }
+            if right.tag == 5 and right.element.tag != 8 and is_integer_type(left) {
+                if !require_unsafe_context(k, pos_node(k, n)) { return type_void(k) }
+                return right
+            }
             if is_integer_type(left) and is_integer_type(right) { return type_i64(k) }
             k.type_expected = left
             k.type_found = right
@@ -548,9 +577,13 @@ unsafe fn expr_type(k: *mut Context, n: i64) -> *mut Type {
                     k.error = 113
                     return type_void(k)
                 }
+                if !require_unsafe_context(k, pos_node(k, n)) { return type_void(k) }
                 return type_i64(k)
             }
-            if left.tag == 5 and left.element.tag != 8 and is_integer_type(right) { return left }
+            if left.tag == 5 and left.element.tag != 8 and is_integer_type(right) {
+                if !require_unsafe_context(k, pos_node(k, n)) { return type_void(k) }
+                return left
+            }
             if is_integer_type(left) and is_integer_type(right) { return type_i64(k) }
             k.type_expected = left
             k.type_found = right
@@ -564,6 +597,15 @@ unsafe fn expr_type(k: *mut Context, n: i64) -> *mut Type {
             k.error_pos = pos_node(k, n)
             k.error = 113
             return type_void(k)
+        }
+        if op == 37 or op == 38 {
+            if const_fold(k, (k.node + n).c) {
+                if k.probe_value < 0 or k.probe_value > 63 {
+                    k.error_pos = pos_node(k, (k.node + n).c)
+                    k.error = 126
+                    return type_void(k)
+                }
+            }
         }
         if op == 23 or op == 24 {
             let mut q: i64 = (k.node + n).c

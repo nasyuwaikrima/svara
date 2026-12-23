@@ -1,0 +1,19 @@
+// Pointer comparisons are gated and use unsigned address ordering.
+fn main() -> i64 {
+    let mut a: [i64; 4] = [10, 20, 30, 40]
+    unsafe {
+        let p: *mut i64 = &mut a[0]
+        let q: *mut i64 = &mut a[2]
+        if !(p < q) { return 1 }
+        if !(p <= q) { return 2 }
+        if !(q > p) { return 3 }
+        if !(q >= p) { return 4 }
+        if p == q { return 5 }
+        if !(p != q) { return 6 }
+        if !((p + 1) < q) { return 7 }
+        if q - p != 2 { return 8 }
+        if p[2] != 30 { return 9 }
+        if !(p + 2 == q) { return 10 }
+    }
+    return 0
+}

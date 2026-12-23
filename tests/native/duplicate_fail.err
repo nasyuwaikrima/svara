@@ -1,0 +1,5 @@
+error: duplicate name or declaration (error 118)
+  --> tests/native/duplicate_fail.svr:2:4
+  2 | fn X() -> i64 { return 2 }
+    |    ^
+  = help: every declaration name must be unique in a compilation unit

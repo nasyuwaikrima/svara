@@ -1,6 +1,12 @@
 // Lexer module: tokenizes Svara Core source.
 
 unsafe fn add_token(k: *mut Context, kind: i64, begin: i64, end: i64) -> void {
+    if k.error != 0 { return }
+    if k.token_count < 0 or k.token_count >= k.token_capacity {
+        k.error = 129
+        k.error_pos = begin
+        return
+    }
     (k.token + k.token_count).kind = kind
     (k.token + k.token_count).begin = begin
     (k.token + k.token_count).end = end
@@ -22,37 +28,36 @@ unsafe fn space(c: i64) -> bool {
     return c == 32 or c == 9 or c == 13
 }
 
-unsafe fn kind_word(h: i64) -> i64 {
-    if h == 2462236192 { return 51 }
-    if h == 1663232469 { return 50 }
-    if h == 2246981567 { return 58 }
-    if h == 959999494 { return 54 }
-    if h == 3183434736 { return 55 }
-    if h == 231090382 { return 56 }
-    if h == 2901640080 { return 57 }
-    if h == 3378807160 { return 59 }
-    if h == 2977070660 { return 60 }
-    if h == 1303515621 { return 61 }
-    if h == 184981848 { return 62 }
-    if h == 1219850847 { return 63 }
-    if h == 254395046 { return 64 }
-    if h == 1563699588 { return 65 }
-    if h == 699505802 { return 66 }
-    if h == 1349190650 { return 69 }
-    if h == 3548694457 { return 70 }
-    if h == 1716507092 { return 71 }
-    if h == 1805417057 { return 72 }
-    if h == 697172349 { return 73 }
-    if h == 2171383808 { return 74 }
-    if h == 2819722039 { return 75 }
-    if h == 1579491469 { return 77 }
+unsafe fn kind_word(k: *mut Context, h: i64, begin: i64, end: i64) -> i64 {
+    if h == 2462236192 { if range_is(k, begin, end, "struct") { return 51 } }
+    if h == 1663232469 { if range_is(k, begin, end, "fn") { return 50 } }
+    if h == 2246981567 { if range_is(k, begin, end, "return") { return 58 } }
+    if h == 959999494 { if range_is(k, begin, end, "if") { return 54 } }
+    if h == 3183434736 { if range_is(k, begin, end, "else") { return 55 } }
+    if h == 231090382 { if range_is(k, begin, end, "while") { return 56 } }
+    if h == 2901640080 { if range_is(k, begin, end, "for") { return 57 } }
+    if h == 3378807160 { if range_is(k, begin, end, "break") { return 59 } }
+    if h == 2977070660 { if range_is(k, begin, end, "continue") { return 60 } }
+    if h == 1303515621 { if range_is(k, begin, end, "true") { return 61 } }
+    if h == 184981848 { if range_is(k, begin, end, "false") { return 62 } }
+    if h == 1219850847 { if range_is(k, begin, end, "void") { return 63 } }
+    if h == 254395046 { if range_is(k, begin, end, "and") { return 64 } }
+    if h == 1563699588 { if range_is(k, begin, end, "or") { return 65 } }
+    if h == 699505802 { if range_is(k, begin, end, "not") { return 66 } }
+    if h == 1349190650 { if range_is(k, begin, end, "let") { return 69 } }
+    if h == 3548694457 { if range_is(k, begin, end, "mut") { return 70 } }
+    if h == 1716507092 { if range_is(k, begin, end, "const") { return 71 } }
+    if h == 1805417057 { if range_is(k, begin, end, "usize") { return 72 } }
+    if h == 697172349 { if range_is(k, begin, end, "isize") { return 73 } }
+    if h == 2171383808 { if range_is(k, begin, end, "enum") { return 74 } }
+    if h == 2819722039 { if range_is(k, begin, end, "unsafe") { return 75 } }
+    if h == 1579491469 { if range_is(k, begin, end, "as") { return 77 } }
     return 1
 }
-
 unsafe fn lex(k: *mut Context) -> void {
     let mut i: i64 = 0
     k.token_count = 0
-    while i < k.source_length {
+    while i < k.source_length and k.error == 0 {
         let mut c: i64 = load8(k.source + i)
         if space(c) {
             i = i + 1
@@ -125,7 +130,8 @@ unsafe fn lex(k: *mut Context) -> void {
             while i < k.source_length and (letter(load8(k.source + i)) or number(load8(k.source + i))) {
                 i = i + 1
             }
-            add_token(k, kind_word(hash_range(k, begin, i)), begin, i)
+            let mut h: i64 = hash_range(k, begin, i)
+            add_token(k, kind_word(k, h, begin, i), begin, i)
             continue
         }
         if c == 39 {

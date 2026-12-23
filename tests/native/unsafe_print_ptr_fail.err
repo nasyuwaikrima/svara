@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_print_ptr_fail.svr:2:5
+  2 |     print("text")
+    |     ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

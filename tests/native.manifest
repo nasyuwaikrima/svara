@@ -1,0 +1,124 @@
+# Native test registry. Format:
+#   positive <name> <runtime-exit>
+#   negative <name> <compile-exit> <error-code>
+# Every tests/native/*.svr must appear here; negative tests also need tests/native/<name>.err.
+
+# positives
+positive address 99
+positive aggregate_abi 0
+positive arithmetic 106
+positive array_bounds 134
+positive array_literal 83
+positive bit 172
+positive compound 41
+positive compound_division_zero_trap 136
+positive compound_modulo_overflow_trap 136
+positive compound_u8 3
+positive division_overflow_trap 136
+positive division_zero_trap 136
+positive entry_args 0
+positive entry_unsafe_main 0
+positive exit 7
+positive features_080 16
+positive features_090 44
+positive fib 55
+positive file_io 102
+positive for_loop 77
+positive integer_semantics 0
+positive jump 49
+positive large 113
+positive literal 60
+positive loop2 36
+positive modulo_overflow_trap 136
+positive modulo_zero_trap 136
+positive negative_array_bounds 134
+positive numeric_boundaries 0
+positive pointer_arith 71
+positive pointer_compare 0
+positive print 0
+positive ptr_index 121
+positive return_control 0
+positive return_ptr 9
+positive safe_builtins 0
+positive shift_runtime 0
+positive shortcircuit 3
+positive stdlib_builtin 0
+positive strict_types 42
+positive struct_literal 42
+positive text_literal 143
+positive unsafe_context 0
+positive zero_array_bounds 134
+positive zero_size_aggregates 0
+
+# negatives
+negative aggregate_equality_fail 13 113
+negative arg_fail 13 96
+negative array_mixed_fail 13 113
+negative builtin_fail 13 96
+negative builtin_int_to_ptr_fail 13 99
+negative builtin_memcpy_fail 13 99
+negative builtin_memset_fail 13 99
+negative builtin_mmap_fail 13 99
+negative builtin_ptr_to_int_fail 13 99
+negative builtin_syscall_fail 13 99
+negative call_unsafe_fail 13 99
+negative cast_fail 13 97
+negative cast_unsafe_fail 13 99
+negative compound_narrow_fail 13 96
+negative condition_fail 13 98
+negative const_div_overflow_fail 11 123
+negative const_div_zero_fail 11 102
+negative const_ptr_fail 13 99
+negative div_zero_fail 13 122
+negative duplicate_fail 11 118
+negative entry_arity_fail 12 12
+negative entry_missing_fail 12 12
+negative entry_param_type_fail 12 12
+negative entry_result_fail 12 12
+negative entry_void_main 12 12
+negative enum_mixed_fail 13 96
+negative enum_next_overflow_fail 11 125
+negative enum_value_overflow_fail 11 125
+negative evil_comment 10 59
+negative immutable_fail 13 95
+negative literal_invalid_digit_fail 10 55
+negative literal_overflow_binary_fail 11 125
+negative literal_overflow_fail 11 125
+negative literal_overflow_hex_fail 11 125
+negative literal_overflow_min_fail 11 125
+negative literal_u8_fail 13 96
+negative missing_return_aggregate_fail 13 124
+negative missing_return_fail 13 124
+negative modulo_zero_fail 13 122
+negative must_fail 13 76
+negative narrowing_fail 13 96
+negative negative_length_fail 11 20
+negative ptr_compare_fail 13 113
+negative reserved_builtin_fail 11 128
+negative reserved_local_fail 11 128
+negative reserved_primitive_fail 11 128
+negative return_fail 13 111
+negative shift_const_negative_fail 13 126
+negative shift_const_overflow_fail 13 126
+negative shift_global_fail 11 126
+negative stmt_expr_fail 13 113
+negative type_fail 13 96
+negative unary_fail 13 113
+negative unsafe_address_fail 13 99
+negative unsafe_address_mut_fail 13 99
+negative unsafe_deref_fail 13 99
+negative unsafe_field_fail 13 99
+negative unsafe_index_fail 13 99
+negative unsafe_open_fail 13 99
+negative unsafe_print_ptr_fail 13 99
+negative unsafe_ptr_add_fail 13 99
+negative unsafe_ptr_eq_fail 13 99
+negative unsafe_ptr_order_fail 13 99
+negative unsafe_ptr_sub_fail 13 99
+negative unsafe_raw_arg_fail 13 99
+negative unsafe_read_all_fail 13 99
+negative unsafe_read_fail 13 99
+negative unsafe_str_eq_fail 13 99
+negative unsafe_strlen_fail 13 99
+negative unsafe_write_all_fail 13 99
+negative unsafe_write_fail 13 99

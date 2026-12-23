@@ -1,0 +1,7 @@
+error: type mismatch (error 96)
+  --> tests/native/type_fail.svr:2:18
+  2 |     let x: i64 = true
+    |                  ^
+  = expected: `i64`
+  = found: `bool`
+  = help: check the type; use `as Type` for an explicit conversion

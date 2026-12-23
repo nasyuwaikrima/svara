@@ -8,7 +8,7 @@
 | Draft date | 2026-12-16 |
 | Depends on | RFC-002, RFC-003, RFC-004, RFC-005 |
 
-> **Implementation note (0.12.0):** The compiler still uses direct AST-to-x86-64 code generation with no IR/optimizer, modular source under `compiler/main.svr` + `compiler/modules/*`. 0.12.0 adds aggregate layout/copy helpers, the internal sret convention, division trap code emission, missing-return analysis, and `unsafe` gates. See [../roadmap.md](../roadmap.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
+> **Implementation note (0.13.0):** The compiler still uses direct AST-to-x86-64 code generation with no IR/optimizer, modular source under `compiler/main.svr` + `compiler/modules/*`. 0.13.0 adds `--check`, checked compiler resource/capacity handling (error 129, exit 5), checked ELF output with partial-write retry/cleanup (exit 6), complete first-phase `unsafe` gates with unsigned pointer ordering, exact numeric literal/shift rules, manifest/golden diagnostics, and centralized metadata in `core.svr`/`seed/SHA256`. See [../roadmap.md](../roadmap.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
 
 ## 1. Summary
 

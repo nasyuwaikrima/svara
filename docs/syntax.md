@@ -1,10 +1,10 @@
 # Syntax Reference (Implemented Subset)
 
-This page documents the syntax accepted by the current Svara Core compiler.
+This page documents the syntax accepted by the current Svara Core compiler (0.13.0).
 
 ## Entry point
 
-Programs must define `main`:
+Programs must define `main` with one of these validated shapes:
 
 ```svara
 fn main() -> i64 {
@@ -12,13 +12,15 @@ fn main() -> i64 {
 }
 ```
 
-`main` may also take two parameters (argc and argv):
+or the two-parameter form:
 
 ```svara
 fn main(argc: i64, argv: i64) -> i64 {
     return argc
 }
 ```
+
+`unsafe fn main` is explicitly allowed for raw-pointer tools. The compiler validates exact name bytes, parameter count/types, and the `i64` result before code generation. Missing `main`, wrong parameter counts/types, `void main`, and non-`i64` results fail with error 12. Parameter names in the two-parameter form are conventional; count and types are enforced.
 
 ## Comments
 
@@ -27,6 +29,12 @@ fn main(argc: i64, argv: i64) -> i64 {
 # line comment
 /* block comment (does not nest) */
 ```
+
+## Names and reserved identifiers
+
+- Identifiers are ASCII letters/digits/underscore, starting with a letter or underscore.
+- Keywords (see [grammar.md](grammar.md)) are not valid declaration names.
+- Builtin names (`print`, `read`, `write`, `open`, `close`, `exit`, `int_to_ptr`, `ptr_to_int`, `arg_count`, `raw_arg`, `syscall`, `mmap`, `memcpy`, `memset`, `strlen`, `str_eq`, `write_all`, `read_all`) and primitive type names `i64`, `u8`, `bool` are reserved for user declarations: functions, structs, enums, fields, variants, constants, parameters, and local bindings may not redeclare them (error 128). Keyword and builtin lookup compares full source bytes after a hash prefilter.
 
 ## Functions
 
@@ -62,7 +70,7 @@ const LIMIT: i64 = 100   // compile-time constant (scalar)
 - `let mut` bindings are mutable. The `mut` keyword is also used in `*mut T` and `&mut`.
 - Local bindings may omit the type if an initializer is present (type inference).
 - A local binding without an initializer must have a type and is zero-initialized.
-- `const` is an immutable binding; global constants are evaluated at compile time and must be scalar.
+- `const` is an immutable binding; global constants are evaluated at compile time and must be scalar. There is a limit of 512 global constants (error 129).
 
 ## Control flow
 
@@ -91,6 +99,7 @@ while true {
 - Conditions must have type `bool`.
 - `break` and `continue` only valid inside loops.
 - `for` uses C-style `init; condition; step` clauses.
+- Loop nesting is limited to 512 active loops (error 129).
 
 In this version, `loop`, `match`, `in`, `defer`, and inline `asm` are **not** implemented.
 
@@ -121,7 +130,7 @@ fn main() -> i64 {
 }
 ```
 
-Fields are laid out in declaration order with natural alignment/padding; struct literals require all fields. Empty structs (`struct Empty { }`) are supported. Struct values copy by value on binding, assignment, arguments, and returns; aggregate equality (`==`/`!=`) is not implemented.
+Fields are laid out in declaration order with natural alignment/padding; struct literals require all fields. Empty structs (`struct Empty { }`) are supported. Struct values copy by value on binding, assignment, arguments, and returns; aggregate equality (`==`/`!=`) is not implemented. Structs/enums are limited to 256 fields/variants (error 92).
 
 ## Enums
 
@@ -135,7 +144,7 @@ fn main() -> i64 {
 }
 ```
 
-Enum variants are integer constants (8-byte enum type) with automatic or explicit values. There are no payload/tagged variants.
+Enum variants are integer constants (8-byte enum type) with automatic or explicit values; values must fit in `i64` and auto-increment overflow is error 125. There are no payload/tagged variants.
 
 ## Arrays
 
@@ -175,21 +184,23 @@ let wide: u8 = (x as u8)
 - Comparison: `== != < <= > >=`
 - Logical: `&&`/`and`, `||`/`or`, `!`/`not` with short-circuit evaluation
 - Cast: `expr as Type`
-- Address-of: `&x` yields `*const T`; `&mut x` yields `*mut T`
-- Dereference: `*p`
-- Postfix: `f(args...)`, `obj.field`, `arr[index]`, `ptr[index]`
+- Address-of: `&x` yields `*const T`; `&mut x` yields `*mut T` (both require `unsafe`)
+- Dereference: `*p` (requires `unsafe`)
+- Postfix: `f(args...)`, `obj.field`, `arr[index]`, `ptr[index]` (pointer indexing requires `unsafe`)
 
 `u8` values widen implicitly to `i64`; integer arithmetic promotes operands to `i64` and produces `i64`. Narrowing to `u8` requires an explicit `as` cast, occurs on storage into `u8` declarations/parameters, and wraps on compound assignment to a `u8` target. `bool` does not implicitly convert to/from integers. `~` is bitwise NOT on integer values.
 
 Division/modulo by a statically recognizable zero (literal `0`, a zero global `const`, unary negation of a zero, or a cast of a zero) in `/`, `%`, `/=`, or `%=` is rejected at compile time (error 122); zero in a global `const` expression is error 102, constant `INT64_MIN / -1` or `% -1` is error 123, and runtime zero divisors or signed overflow trap with exit code 136.
+
+Shift counts: a compile-time-foldable count must be in `0..63` or compilation fails with error 126; runtime counts are masked to six bits (`count & 63`) for both `<<` and `>>`. `>>` is arithmetic (sign-preserving); `<<` wraps modulo 64 bits.
 
 ## Pointers and unsafe
 
 ```svara
 fn main() -> i64 {
     let mut x: i64 = 41
-    let mut p: *mut i64 = &mut x
     unsafe {
+        let mut p: *mut i64 = &mut x
         *p += 1
         let q: *const i64 = p
         return *q
@@ -197,18 +208,22 @@ fn main() -> i64 {
 }
 ```
 
-`unsafe { ... }` blocks and `unsafe fn` are supported. `unsafe` is required for:
+`unsafe { ... }` blocks and `unsafe fn` are supported. `unsafe` is required (error 99) for:
 
-- pointer↔integer casts and pointer casts between different element types;
 - pointer dereference (`*p`), pointer indexing (`p[i]`), and field access through a pointer (`p.field`);
+- pointer arithmetic (`+`/`-` involving pointers, including difference `p - q`);
+- pointer comparisons (`<`, `<=`, `>`, `>=`, `==`, `!=`) where either operand is a pointer; ordering compares unsigned addresses;
+- address-of (`&` and `&mut`);
+- pointer↔integer casts and pointer casts between different element types;
 - calling an `unsafe fn`;
-- the low-level builtins `int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, and `memset`.
+- the six low-level builtins `int_to_ptr`, `ptr_to_int`, `syscall`, `mmap`, `memcpy`, and `memset`;
+- raw-pointer builtin roles: `print` with a pointer argument, `read`, `write`, `open`, `raw_arg`, `strlen`, `str_eq`, `write_all`, and `read_all`.
 
-Pointer arithmetic and comparisons, address-of (`&`/`&mut`), and several I/O/string builtins remain available in safe code; see [safety.md](safety.md) for the remaining gaps.
+Scalar `print` (`i64`/`u8`/`bool`/enum), `close`, `exit`, and `arg_count` remain safe outside `unsafe`. For example, `print("text")` passes a raw `*u8` pointer and must be inside `unsafe` (or an `unsafe fn`). See [safety.md](safety.md) for the full safety model and remaining gaps.
 
 ## Literals
 
-- Decimal integers, `0x`/`0X` hex, `0b`/`0B` binary, `_` separators.
+- Decimal integers, `0x`/`0X` hex, `0b`/`0B` binary, `_` separators. Literals must fit `i64` (positive magnitude up to `INT64_MAX`; `INT64_MIN` is written with unary minus plus the magnitude literal); out-of-range literals fail with error 125. Malformed digits fail with errors 54/55.
 - Character literals `'A'` (ASCII with escapes).
 - String literals `"..."` with escapes `\n \t \r \0 \" \\ \' \xHH`; type is `*const u8`.
 - Boolean literals `true` and `false`.

@@ -1,0 +1,5 @@
+error: operator operand type mismatch (error 113)
+  --> tests/native/array_mixed_fail.svr:2:5
+  2 |     let a = [1, true]
+    |     ^
+  = help: check the left and right operand types; use `as` when needed

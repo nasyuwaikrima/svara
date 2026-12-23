@@ -29,9 +29,9 @@ find compiler tools tests examples -name '*.svr' -print0 | xargs -0 -n1 ./svara-
 ## When changing the compiler
 
 - Keep the compiler compilable by the committed `seed/svarac` until you intentionally rotate the seed.
-- If you rotate the seed, update the recorded hash in `tools/bootstrap.svr` and include bootstrap evidence (`gen2/gen3` identical hash).
-- Add/update tests in `tests/native/` (use `*_fail.svr` for negative cases) and register them in `tools/bootstrap.svr` if needed.
-- Update the docs affected by any behavior change.
+- If you rotate the seed, update `seed/SHA256` and include bootstrap evidence (`seed == gen2 == gen3` and `gen2/gen3` identical hashes).
+- Add/update tests in `tests/native/` and register them in `tests/native.manifest` (`positive <name> <runtime-exit>` or `negative <name> <compile-exit> <error-code>`). Negative tests also need a golden `tests/native/<name>.err` snapshot matching full stderr from both compile and `--check`.
+- Update the docs affected by any behavior change; `docs/diagnostics.md` must match the tables in `compiler/modules/diagnostics.svr`.
 
 ## Pull requests
 

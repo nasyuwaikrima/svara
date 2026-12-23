@@ -1,0 +1,4 @@
+error: invalid array length (error 20)
+  --> tests/native/negative_length_fail.svr:3:22
+  3 |     let mut a: [i64; -1] = []
+    |                      ^

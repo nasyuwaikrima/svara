@@ -1,0 +1,5 @@
+error: name is reserved for a builtin or primitive type (error 128)
+  --> tests/native/reserved_builtin_fail.svr:1:4
+  1 | fn print() -> i64 {
+    |    ^
+  = help: choose another name; keywords, primitives, and builtin names cannot be redeclared

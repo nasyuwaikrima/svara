@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_str_eq_fail.svr:2:19
+  2 |     let b: bool = str_eq("a", "b")
+    |                   ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

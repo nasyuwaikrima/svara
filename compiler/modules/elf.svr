@@ -14,10 +14,30 @@ unsafe fn write64(buf: *mut u8, position: i64, value: i64) -> void {
     write32(buf, position + 4, value >> 32)
 }
 
+unsafe fn write_all_output(fd: i64, buf: *mut u8, len: i64) -> bool {
+    let mut pos: i64 = 0
+    while pos < len {
+        let mut n: i64 = syscall(1, fd, buf + pos, len - pos, 0, 0, 0)
+        if n == -4 { continue }
+        if n <= 0 { return false }
+        pos = pos + n
+    }
+    return true
+}
+
 unsafe fn write_elf(k: *mut Context, output: *mut u8) -> i64 {
-    let mut padded_code: i64 = (k.code_length + 7) & 4294967288
-    let mut total: i64 = 128 + padded_code + 16 + k.text_length
+    if k.code_length < 0 or k.text_length < 0 { return EXIT_RESOURCE }
+    let mut padded_code: i64 = checked_add_nonneg(k.code_length, 7)
+    if padded_code < 0 { return EXIT_RESOURCE }
+    padded_code = padded_code - (padded_code & 7)
+    let mut total: i64 = checked_add_nonneg(128, padded_code)
+    if total < 0 { return EXIT_RESOURCE }
+    total = checked_add_nonneg(total, 16)
+    if total < 0 { return EXIT_RESOURCE }
+    total = checked_add_nonneg(total, k.text_length)
+    if total < 0 { return EXIT_RESOURCE }
     let mut file: *mut u8 = map_memory(total)
+    if file == int_to_ptr(0) { return EXIT_RESOURCE }
     let mut i: i64 = 0
     while i < k.code_length {
         *(file + 128 + i) = *(k.code + i)
@@ -52,9 +72,19 @@ unsafe fn write_elf(k: *mut Context, output: *mut u8) -> i64 {
     write64(file, 104, total)
     write64(file, 112, 4096)
     let mut fd: i64 = syscall(2, output, 577, 493, 0, 0, 0)
-    if fd < 0 { return 3 }
-    syscall(1, fd, file, total, 0, 0, 0)
-    syscall(3, fd, 0, 0, 0, 0, 0)
-    syscall(90, output, 493, 0, 0, 0, 0)
+    if fd < 0 { return EXIT_OUTPUT }
+    if !write_all_output(fd, file, total) {
+        syscall(3, fd, 0, 0, 0, 0, 0)
+        syscall(87, output, 0, 0, 0, 0, 0)
+        return EXIT_OUTPUT
+    }
+    if syscall(3, fd, 0, 0, 0, 0, 0) < 0 {
+        syscall(87, output, 0, 0, 0, 0, 0)
+        return EXIT_OUTPUT
+    }
+    if syscall(90, output, 493, 0, 0, 0, 0) < 0 {
+        syscall(87, output, 0, 0, 0, 0, 0)
+        return EXIT_OUTPUT
+    }
     return 0
 }

@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/builtin_ptr_to_int_fail.svr:4:27
+  4 |     let mut p: *mut i64 = &mut x
+    |                           ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

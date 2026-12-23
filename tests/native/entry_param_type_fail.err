@@ -1,0 +1,5 @@
+error: invalid or missing `main` entry point (error 12)
+  --> tests/native/entry_param_type_fail.svr:1:4
+  1 | fn main(argc: u8, argv: i64) -> i64 {
+    |    ^
+  = help: define `fn main() -> i64` or `fn main(argc: i64, argv: i64) -> i64`

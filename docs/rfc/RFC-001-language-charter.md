@@ -4,13 +4,13 @@
 |---|---|
 | RFC | 001 |
 | Title | Language Charter |
-| Status | **Historical proposal / draft; principles partly adopted in 0.8.0–0.12.0** |
+| Status | **Historical proposal / draft; principles partly adopted in 0.8.0–0.13.0** |
 | Author | Svara design team (AI-assisted draft for review) |
 | Draft date | 2026-12-16 |
 | Depends on | Initial baseline recommendations |
 | Affects | RFC-002, RFC-003, RFC-004, RFC-005, RFC-006, RFC-007 |
 
-> **Implementation note (0.12.0):** This document remains a historical design proposal. For the implemented language subset, see [../syntax.md](../syntax.md), [../types.md](../types.md), [../stdlib.md](../stdlib.md), [../diagnostics.md](../diagnostics.md), and [../../docs/native/svara-core.md](../native/svara-core.md). 0.12.0 tightened `unsafe` gating for pointer dereference/index/field access and low-level builtins and added deterministic numeric/ABI behavior, while still remaining pre-1.0. For remaining work toward 1.0, see [../roadmap-1.0.md](../roadmap-1.0.md).
+> **Implementation note (0.13.0):** This document remains a historical design proposal. For the implemented language subset, see [../syntax.md](../syntax.md), [../types.md](../types.md), [../stdlib.md](../stdlib.md), [../diagnostics.md](../diagnostics.md), and [../../docs/native/svara-core.md](../native/svara-core.md). 0.13.0 added exact entry/namespace validation, complete first-phase `unsafe` gates (pointer arithmetic/comparisons, address-of, and raw-pointer I/O/string builtin roles), exact numeric literal/shift rules, `--check`, and resource/output failure contracts, while still remaining pre-1.0. For remaining work toward 1.0, see [../roadmap-1.0.md](../roadmap-1.0.md).
 
 ## 1. Summary
 

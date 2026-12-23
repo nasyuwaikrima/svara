@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/cast_unsafe_fail.svr:3:25
+  3 |     let p: *const i64 = &mut x
+    |                         ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

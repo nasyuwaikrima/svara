@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_ptr_add_fail.svr:2:12
+  2 |     return p + 1
+    |            ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

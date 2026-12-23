@@ -1,0 +1,7 @@
+error: type mismatch (error 96)
+  --> tests/native/arg_fail.svr:2:29
+  2 | fn main() -> i64 { return f(true) }
+    |                             ^
+  = expected: `i64`
+  = found: `bool`
+  = help: check the type; use `as Type` for an explicit conversion

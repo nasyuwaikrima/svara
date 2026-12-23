@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/builtin_syscall_fail.svr:3:12
+  3 |     return syscall(39, 0, 0, 0, 0, 0, 0)
+    |            ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

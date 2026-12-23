@@ -1,0 +1,4 @@
+error: unterminated block comment (error 59)
+  --> tests/native/evil_comment.svr:2:1
+  2 | /* a comment that is never closed
+    | ^

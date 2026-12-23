@@ -1,0 +1,7 @@
+error: operator operand type mismatch (error 113)
+  --> tests/native/ptr_compare_fail.svr:3:12
+  3 |     return a == b
+    |            ^
+  = expected: `*const i64`
+  = found: `*const u8`
+  = help: check the left and right operand types; use `as` when needed

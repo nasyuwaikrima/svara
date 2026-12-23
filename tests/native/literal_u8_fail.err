@@ -1,0 +1,7 @@
+error: type mismatch (error 96)
+  --> tests/native/literal_u8_fail.svr:3:21
+  3 |     let small: u8 = 300
+    |                     ^
+  = expected: `u8`
+  = found: `i64`
+  = help: check the type; use `as Type` for an explicit conversion

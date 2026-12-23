@@ -10,6 +10,57 @@
 // Text literals are NUL-terminated *u8 values in the output binary data pool.
 // There is no Rust runtime inside the output binary.
 
+// Release metadata and compiler limits. This is the single source of truth for
+// the compiler's version and internal resource policy; docs/compiler.md mirrors
+// these limits and CI checks the metadata agreement.
+const VERSION_MAJOR: i64 = 0
+const VERSION_MINOR: i64 = 13
+const VERSION_PATCH: i64 = 0
+
+const MAX_INPUT_FILE_BYTES: i64 = 1048576
+const MAX_TOTAL_SOURCE_BYTES: i64 = 2097152
+const MAX_INPUT_FILES: i64 = 256
+const MAX_FRAME_SLOTS: i64 = 512
+const MAX_PARAMS: i64 = 256
+const MAX_FIELDS: i64 = 256
+const MAX_CONSTANTS: i64 = 512
+const MAX_SYMBOLS: i64 = 1024
+const MAX_LOOP_DEPTH: i64 = 512
+const MAX_POINTER_CACHE: i64 = 128
+const MAX_ERROR_SCALE: i64 = 16
+
+// Deterministic compiler exit codes.
+const EXIT_USAGE: i64 = 2
+const EXIT_INPUT_OPEN: i64 = 3
+const EXIT_INPUT: i64 = 4
+const EXIT_RESOURCE: i64 = 5
+const EXIT_OUTPUT: i64 = 6
+const EXIT_LEX: i64 = 10
+const EXIT_PARSE: i64 = 11
+const EXIT_ENTRY: i64 = 12
+const EXIT_CODEGEN: i64 = 13
+
+// Builtin identifiers. Names are resolved by byte comparison after a hash
+// prefilter; these ids keep the rest of the compiler free of magic hashes.
+const BUILTIN_INT_TO_PTR: i64 = 1
+const BUILTIN_PTR_TO_INT: i64 = 2
+const BUILTIN_SYSCALL: i64 = 3
+const BUILTIN_MMAP: i64 = 4
+const BUILTIN_MEMCPY: i64 = 5
+const BUILTIN_MEMSET: i64 = 6
+const BUILTIN_ARG_COUNT: i64 = 7
+const BUILTIN_RAW_ARG: i64 = 8
+const BUILTIN_READ: i64 = 9
+const BUILTIN_WRITE: i64 = 10
+const BUILTIN_OPEN: i64 = 11
+const BUILTIN_CLOSE: i64 = 12
+const BUILTIN_EXIT: i64 = 13
+const BUILTIN_PRINT: i64 = 14
+const BUILTIN_STRLEN: i64 = 15
+const BUILTIN_STR_EQ: i64 = 16
+const BUILTIN_WRITE_ALL: i64 = 17
+const BUILTIN_READ_ALL: i64 = 18
+
 struct Token {
     kind: i64
     begin: i64
@@ -155,6 +206,19 @@ struct Context {
     file_count: i64
     type_expected: *mut Type
     type_found: *mut Type
+    token_capacity: i64
+    node_capacity: i64
+    function_capacity: i64
+    struct_capacity: i64
+    reloc_capacity: i64
+    reloc_data_capacity: i64
+    reloc_text_capacity: i64
+    symbol_capacity: i64
+    text_capacity: i64
+    break_capacity: i64
+    continue_capacity: i64
+    arena_fallback: *mut u8
+    probe_value: i64
 }
 
 // Token kinds.
@@ -166,7 +230,10 @@ struct Context {
 // 50-77 keywords, 67 string literal, 68 character literal.
 
 unsafe fn map_memory(size: i64) -> *mut u8 {
-    return int_to_ptr(syscall(9, 0, size, 3, 34, -1, 0))
+    if size <= 0 { return int_to_ptr(0) }
+    let mut raw: i64 = syscall(9, 0, size, 3, 34, -1, 0)
+    if raw <= 0 { return int_to_ptr(0) }
+    return int_to_ptr(raw)
 }
 
 unsafe fn load8(p: *mut u8) -> i64 {
@@ -202,4 +269,72 @@ unsafe fn ranges_equal(k: *mut Context, a_begin: i64, a_end: i64, b_begin: i64, 
 
 unsafe fn names_equal(k: *mut Context, name: i64, length: i64, token: i64) -> bool {
     return ranges_equal(k, name, name + length, (k.token + token).begin, (k.token + token).end)
+}
+
+unsafe fn checked_add_nonneg(a: i64, b: i64) -> i64 {
+    if a < 0 or b < 0 { return -1 }
+    if a > 9223372036854775807 - b { return -1 }
+    return a + b
+}
+
+unsafe fn checked_mul_nonneg(a: i64, b: i64) -> i64 {
+    if a < 0 or b < 0 { return -1 }
+    if a == 0 or b == 0 { return 0 }
+    if a > 9223372036854775807 / b { return -1 }
+    return a * b
+}
+
+unsafe fn checked_buffer_size(length: i64, factor: i64, extra: i64) -> i64 {
+    let mut scaled: i64 = checked_mul_nonneg(length, factor)
+    if scaled < 0 { return -1 }
+    return checked_add_nonneg(scaled, extra)
+}
+
+unsafe fn range_is(k: *mut Context, begin: i64, end: i64, text: *const u8) -> bool {
+    if begin < 0 or end < begin or end > k.source_length { return false }
+    let mut i: i64 = 0
+    while true {
+        let mut c: i64 = *(text + i)
+        if c == 0 { return begin + i == end }
+        if begin + i >= end { return false }
+        if load8(k.source + begin + i) != c { return false }
+        i = i + 1
+    }
+    return false
+}
+
+// Resolve a builtin name by hash prefilter followed by exact byte comparison.
+// Returns 0 when the identifier is not a builtin (including hash collisions).
+unsafe fn builtin_id(k: *mut Context, name: i64, length: i64) -> i64 {
+    let mut end: i64 = name + length
+    let mut h: i64 = hash_range(k, name, end)
+    if h == 1394536479 { if range_is(k, name, end, "int_to_ptr") { return BUILTIN_INT_TO_PTR } }
+    if h == 2576608217 { if range_is(k, name, end, "ptr_to_int") { return BUILTIN_PTR_TO_INT } }
+    if h == 4057121178 { if range_is(k, name, end, "syscall") { return BUILTIN_SYSCALL } }
+    if h == 776417966 { if range_is(k, name, end, "mmap") { return BUILTIN_MMAP } }
+    if h == 2757553252 { if range_is(k, name, end, "memcpy") { return BUILTIN_MEMCPY } }
+    if h == 3414215686 { if range_is(k, name, end, "memset") { return BUILTIN_MEMSET } }
+    if h == 1283228775 { if range_is(k, name, end, "arg_count") { return BUILTIN_ARG_COUNT } }
+    if h == 409151194 { if range_is(k, name, end, "raw_arg") { return BUILTIN_RAW_ARG } }
+    if h == 3470762949 { if range_is(k, name, end, "read") { return BUILTIN_READ } }
+    if h == 3190202204 { if range_is(k, name, end, "write") { return BUILTIN_WRITE } }
+    if h == 3546203337 { if range_is(k, name, end, "open") { return BUILTIN_OPEN } }
+    if h == 667630371 { if range_is(k, name, end, "close") { return BUILTIN_CLOSE } }
+    if h == 3454868101 { if range_is(k, name, end, "exit") { return BUILTIN_EXIT } }
+    if h == 372738696 { if range_is(k, name, end, "print") { return BUILTIN_PRINT } }
+    if h == 1488600471 { if range_is(k, name, end, "strlen") { return BUILTIN_STRLEN } }
+    if h == 1149816987 { if range_is(k, name, end, "str_eq") { return BUILTIN_STR_EQ } }
+    if h == 1091130880 { if range_is(k, name, end, "write_all") { return BUILTIN_WRITE_ALL } }
+    if h == 3519537309 { if range_is(k, name, end, "read_all") { return BUILTIN_READ_ALL } }
+    return 0
+}
+
+// Shared declaration namespace rule: user declarations may not reuse a
+// builtin helper name (keywords are already distinct lexer tokens).
+unsafe fn name_reserved(k: *mut Context, begin: i64, end: i64) -> bool {
+    if builtin_id(k, begin, end - begin) != 0 { return true }
+    if range_is(k, begin, end, "i64") { return true }
+    if range_is(k, begin, end, "u8") { return true }
+    if range_is(k, begin, end, "bool") { return true }
+    return false
 }

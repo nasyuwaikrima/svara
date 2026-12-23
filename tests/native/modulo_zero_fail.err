@@ -1,0 +1,5 @@
+error: division by zero (error 122)
+  --> tests/native/modulo_zero_fail.svr:4:16
+  4 |     return x % 0
+    |                ^
+  = help: ensure the divisor is non-zero before `/` or `%`

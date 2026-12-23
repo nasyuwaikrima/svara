@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_read_fail.svr:2:18
+  2 |     let n: i64 = read(0, "x", 1)
+    |                  ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

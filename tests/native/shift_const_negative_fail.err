@@ -1,0 +1,5 @@
+error: shift count must be between 0 and 63 (error 126)
+  --> tests/native/shift_const_negative_fail.svr:2:23
+  2 |     let x: i64 = 1 << -1
+    |                       ^
+  = help: use a compile-time shift count in 0..63; runtime counts are masked to 6 bits

@@ -1,52 +1,65 @@
-// Diagnostics module: text utilities, message tables, and error reporting.
+// Diagnostics module: bounded formatting, message tables, and error reporting.
 
-unsafe fn write_all_fd(fd: i64, b: *mut u8, len: i64) -> void {
+// Write the complete buffer to a file descriptor, retrying EINTR and partial
+// writes. Returns false on any unrecoverable write failure.
+unsafe fn write_all_fd(fd: i64, b: *const u8, len: i64) -> bool {
+    if len < 0 { return false }
     let mut pos: i64 = 0
     while pos < len {
         let mut n: i64 = syscall(1, fd, b + pos, len - pos, 0, 0, 0)
-        if n <= 0 { break }
+        if n == -4 { continue }
+        if n <= 0 { return false }
         pos = pos + n
     }
+    return true
 }
 
-unsafe fn append_number(b: *mut u8, pos0: i64, value0: i64) -> i64 {
+// Append a decimal integer without heap allocation. Handles INT64_MIN.
+unsafe fn append_number(b: *mut u8, pos0: i64, cap: i64, value0: i64) -> i64 {
     let mut pos: i64 = pos0
     let mut value: i64 = value0
+    if pos >= cap { return pos }
+    if value == (0 - 9223372036854775807 - 1) {
+        return copy_cstr_cap(b, pos, cap, "-9223372036854775808")
+    }
     if value < 0 {
         *(b + pos) = 45
         pos = pos + 1
         value = 0 - value
     }
     if value == 0 {
+        if pos >= cap { return pos }
         *(b + pos) = 48
         return pos + 1
     }
-    let mut reverse: *mut u8 = map_memory(32)
+    let mut reverse: [u8; 24]
     let mut n: i64 = 0
-    while value > 0 {
-        *(reverse + n) = (48 + (value % 10)) as u8
+    while value > 0 and n < 24 {
+        reverse[n] = (48 + (value % 10)) as u8
         value = value / 10
         n = n + 1
     }
-    let mut i: i64 = n - 1
-    while i >= 0 {
-        *(b + pos) = *(reverse + i)
+    while n > 0 {
+        n = n - 1
+        if pos >= cap { return pos }
+        *(b + pos) = reverse[n]
         pos = pos + 1
-        i = i - 1
     }
     return pos
 }
 
-unsafe fn copy_bytes(b: *mut u8, pos: i64, src: *mut u8, len: i64) -> i64 {
+unsafe fn copy_bytes_cap(b: *mut u8, pos0: i64, cap: i64, src: *mut u8, len: i64) -> i64 {
+    let mut pos: i64 = pos0
     let mut i: i64 = 0
-    while i < len {
-        *(b + pos + i) = *(src + i)
+    while i < len and pos < cap {
+        *(b + pos) = *(src + i)
+        pos = pos + 1
         i = i + 1
     }
-    return pos + len
+    return pos
 }
 
-unsafe fn cstr_equal(a: *mut u8, b: *mut u8) -> bool {
+unsafe fn cstr_equals(a: *const u8, b: *const u8) -> bool {
     let mut i: i64 = 0
     while true {
         if *(a + i) != *(b + i) { return false }
@@ -55,18 +68,36 @@ unsafe fn cstr_equal(a: *mut u8, b: *mut u8) -> bool {
     }
 }
 
-unsafe fn copy_cstr(b: *mut u8, pos: i64, s: *const u8) -> i64 {
+unsafe fn cstr_length_bounded(s: *const u8, limit: i64) -> i64 {
     let mut i: i64 = 0
-    while *(s + i) != 0 {
-        *(b + pos + i) = *(s + i)
+    while i < limit and *(s + i) != 0 {
         i = i + 1
     }
-    return pos + i
+    return i
+}
+
+unsafe fn copy_cstr_cap(b: *mut u8, pos0: i64, cap: i64, s: *const u8) -> i64 {
+    let mut pos: i64 = pos0
+    let mut i: i64 = 0
+    while *(s + i) != 0 and pos < cap {
+        *(b + pos) = *(s + i)
+        pos = pos + 1
+        i = i + 1
+    }
+    return pos
+}
+
+// Compatibility helper retained for bounded callers that use mutable strings.
+unsafe fn copy_cstr_mut_cap(b: *mut u8, pos0: i64, cap: i64, s: *mut u8) -> i64 {
+    return copy_cstr_cap(b, pos0, cap, s)
 }
 
 unsafe fn digit_count(value: i64) -> i64 {
     let mut n: i64 = value
-    if n < 0 { n = 0 - n }
+    if n < 0 {
+        if n == (0 - 9223372036854775807 - 1) { return 20 }
+        n = 0 - n
+    }
     let mut d: i64 = 1
     while n >= 10 {
         n = n / 10
@@ -75,18 +106,20 @@ unsafe fn digit_count(value: i64) -> i64 {
     return d
 }
 
-unsafe fn fill_spaces(b: *mut u8, pos: i64, count: i64) -> i64 {
+unsafe fn fill_spaces(b: *mut u8, pos0: i64, cap: i64, count: i64) -> i64 {
+    let mut pos: i64 = pos0
     let mut i: i64 = 0
-    while i < count {
-        *(b + pos + i) = 32
+    while i < count and pos < cap {
+        *(b + pos) = 32
+        pos = pos + 1
         i = i + 1
     }
-    return pos + count
+    return pos
 }
 
 unsafe fn error_message(code: i64) -> *const u8 {
     if code == 10 { return "unknown character" }
-    if code == 12 { return "function `main` not found" }
+    if code == 12 { return "invalid or missing `main` entry point" }
     if code == 20 { return "invalid array length" }
     if code == 21 { return "invalid type name" }
     if code == 23 { return "expected `struct`" }
@@ -173,9 +206,15 @@ unsafe fn error_message(code: i64) -> *const u8 {
     if code == 122 { return "division by zero" }
     if code == 123 { return "division overflow in constant expression" }
     if code == 124 { return "missing return in non-void function" }
+    if code == 125 { return "numeric literal out of range" }
+    if code == 126 { return "shift count must be between 0 and 63" }
+    if code == 128 { return "name is reserved for a builtin or primitive type" }
+    if code == 129 { return "compiler resource limit exceeded" }
     return "internal error"
 }
+
 unsafe fn error_help(code: i64) -> *const u8 {
+    if code == 12 { return "define `fn main() -> i64` or `fn main(argc: i64, argv: i64) -> i64`" }
     if code == 60 { return "declare the name with `let`, `const`, or `fn` before use" }
     if code == 76 { return "check the function name spelling and make sure it is declared" }
     if code == 95 { return "use `let mut`, `*mut T`, or `&mut` for values that can change" }
@@ -192,8 +231,13 @@ unsafe fn error_help(code: i64) -> *const u8 {
     if code == 122 { return "ensure the divisor is non-zero before `/` or `%`" }
     if code == 123 { return "avoid dividing the minimum i64 value by -1" }
     if code == 124 { return "ensure every control-flow path returns a value" }
+    if code == 125 { return "use a decimal, hex, or binary literal within the target integer range" }
+    if code == 126 { return "use a compile-time shift count in 0..63; runtime counts are masked to 6 bits" }
+    if code == 128 { return "choose another name; keywords, primitives, and builtin names cannot be redeclared" }
+    if code == 129 { return "reduce source size or program complexity; see docs/compiler.md for limits" }
     return ""
 }
+
 unsafe fn file_for(k: *mut Context, pos: i64) -> *mut FileInfo {
     if k.file_count <= 0 { return int_to_ptr(0) }
     let mut i: i64 = 0
@@ -247,68 +291,121 @@ unsafe fn column_number(k: *mut Context, pos: i64) -> i64 {
     return c
 }
 
-unsafe fn write_type(k: *mut Context, b: *mut u8, pos0: i64, t: *mut Type) -> i64 {
+unsafe fn write_type_cap(k: *mut Context, b: *mut u8, pos0: i64, cap: i64, t: *mut Type) -> i64 {
     let mut pos: i64 = pos0
-    if t == int_to_ptr(0) { return copy_cstr(b, pos, "?") }
-    if t.tag == 1 { return copy_cstr(b, pos, "i64") }
-    if t.tag == 2 { return copy_cstr(b, pos, "u8") }
-    if t.tag == 3 { return copy_cstr(b, pos, "bool") }
-    if t.tag == 8 { return copy_cstr(b, pos, "void") }
+    if t == int_to_ptr(0) { return copy_cstr_cap(b, pos, cap, "?") }
+    if t.tag == 1 { return copy_cstr_cap(b, pos, cap, "i64") }
+    if t.tag == 2 { return copy_cstr_cap(b, pos, cap, "u8") }
+    if t.tag == 3 { return copy_cstr_cap(b, pos, cap, "bool") }
+    if t.tag == 8 { return copy_cstr_cap(b, pos, cap, "void") }
     if t.tag == 5 {
         if t.length == 1 {
-            pos = copy_cstr(b, pos, "*const ")
+            pos = copy_cstr_cap(b, pos, cap, "*const ")
         } else {
-            pos = copy_cstr(b, pos, "*mut ")
+            pos = copy_cstr_cap(b, pos, cap, "*mut ")
         }
-        return write_type(k, b, pos, t.element)
+        return write_type_cap(k, b, pos, cap, t.element)
     }
     if t.tag == 6 {
-        pos = copy_cstr(b, pos, "[")
-        pos = write_type(k, b, pos, t.element)
-        pos = copy_cstr(b, pos, "; ")
-        pos = append_number(b, pos, t.length)
-        return copy_cstr(b, pos, "]")
+        pos = copy_cstr_cap(b, pos, cap, "[")
+        pos = write_type_cap(k, b, pos, cap, t.element)
+        pos = copy_cstr_cap(b, pos, cap, "; ")
+        pos = append_number(b, pos, cap, t.length)
+        return copy_cstr_cap(b, pos, cap, "]")
     }
     if t.tag == 7 or t.tag == 9 {
-        if t.name_length == 0 { return copy_cstr(b, pos, "<type>") }
-        return copy_bytes(b, pos, k.source + t.name, t.name_length)
+        if t.name_length == 0 { return copy_cstr_cap(b, pos, cap, "<type>") }
+        return copy_bytes_cap(b, pos, cap, k.source + t.name, t.name_length)
     }
-    return copy_cstr(b, pos, "?")
+    return copy_cstr_cap(b, pos, cap, "?")
 }
 
-unsafe fn write_error_base(k: *mut Context, msg: *mut u8, code: i64) -> i64 {
-    let mut pos: i64 = copy_cstr(msg, 0, "error: ")
-    pos = copy_cstr(msg, pos, error_message(code))
-    pos = copy_cstr(msg, pos, " (error ")
-    pos = append_number(msg, pos, code)
-    pos = copy_cstr(msg, pos, ")\n")
+unsafe fn write_error_base(msg: *mut u8, cap: i64, code: i64) -> i64 {
+    let mut pos: i64 = copy_cstr_cap(msg, 0, cap, "error: ")
+    pos = copy_cstr_cap(msg, pos, cap, error_message(code))
+    pos = copy_cstr_cap(msg, pos, cap, " (error ")
+    pos = append_number(msg, pos, cap, code)
+    pos = copy_cstr_cap(msg, pos, cap, ")\n")
     return pos
 }
 
-unsafe fn write_error_help(msg: *mut u8, pos0: i64, code: i64) -> i64 {
+unsafe fn write_error_help(msg: *mut u8, cap: i64, pos0: i64, code: i64) -> i64 {
     let mut pos: i64 = pos0
     let mut h: *const u8 = error_help(code)
     if *(h) != 0 {
-        pos = copy_cstr(msg, pos, "  = help: ")
-        pos = copy_cstr(msg, pos, h)
-        *(msg + pos) = 10
-        pos = pos + 1
+        pos = copy_cstr_cap(msg, pos, cap, "  = help: ")
+        pos = copy_cstr_cap(msg, pos, cap, h)
+        if pos < cap {
+            *(msg + pos) = 10
+            pos = pos + 1
+        }
     }
     return pos
 }
 
+// Low-memory fallback: format the base diagnostic and help into a stack
+// buffer so reporting an error never depends on a successful allocation.
+unsafe fn report_error_fallback(code: i64) -> void {
+    let mut buf: [u8; 512]
+    let mut msg: *mut u8 = &mut buf[0]
+    let mut pos: i64 = write_error_base(msg, 512, code)
+    pos = write_error_help(msg, 512, pos, code)
+    write_all_fd(2, msg, pos)
+}
+
+// Publish a standalone diagnostic line with a help suffix using only static
+// buffers and write_all_fd. Returns false if stderr/stdout write failed.
+unsafe fn write_cli_error(fd: i64, message: *const u8, help: *const u8) -> bool {
+    let mut ok: bool = true
+    if !write_all_fd(fd, message, cstr_length_bounded(message, 4096)) { ok = false }
+    if ok and *(help) != 0 {
+        let mut hbuf: [u8; 256]
+        let mut hp: *mut u8 = &mut hbuf[0]
+        let mut hpos: i64 = copy_cstr_cap(hp, 0, 256, "  = help: ")
+        hpos = copy_cstr_cap(hp, hpos, 256, help)
+        if hpos < 256 {
+            *(hp + hpos) = 10
+            hpos = hpos + 1
+        }
+        if !write_all_fd(fd, hp, hpos) { ok = false }
+    }
+    return ok
+}
+
 unsafe fn report_error(k: *mut Context, code: i64) -> void {
-    let mut msg: *mut u8 = map_memory(2048)
-    let mut pos: i64 = write_error_base(k, msg, code)
-    pos = write_error_help(msg, pos, code)
-    write(2, msg, pos)
+    let mut msg: *mut u8 = map_memory(1024)
+    if msg == int_to_ptr(0) {
+        report_error_fallback(code)
+        return
+    }
+    let mut pos: i64 = write_error_base(msg, 1024, code)
+    pos = write_error_help(msg, 1024, pos, code)
+    write_all_fd(2, msg, pos)
+}
+
+unsafe fn diagnostic_capacity(k: *mut Context, pos: i64) -> i64 {
+    let mut path_len: i64 = 0
+    let mut file: *mut FileInfo = file_for(k, pos)
+    if file != int_to_ptr(0) { path_len = cstr_length_bounded(file.path, MAX_INPUT_FILE_BYTES) }
+    let mut units: i64 = checked_add_nonneg(k.source_length, path_len)
+    if units < 0 { return -1 }
+    let mut scaled: i64 = checked_mul_nonneg(units, MAX_ERROR_SCALE)
+    if scaled < 0 { return -1 }
+    return checked_add_nonneg(scaled, 4096)
 }
 
 unsafe fn report_error_at(k: *mut Context, code: i64, pos0: i64) -> void {
-    // Buffer size scales with the source length so long source lines, type
-    // names, and file paths never overflow.
-    let mut msg: *mut u8 = map_memory(k.source_length * 8 + 16384)
-    let mut pos: i64 = write_error_base(k, msg, code)
+    // Buffer size scales with source and path length, capped by checked
+    // arithmetic, and every append is bounded by the computed capacity.
+    let mut cap: i64 = diagnostic_capacity(k, pos0)
+    if cap < 0 { report_error_fallback(code)
+ return }
+    let mut msg: *mut u8 = map_memory(cap)
+    if msg == int_to_ptr(0) {
+        report_error_fallback(code)
+        return
+    }
+    let mut pos: i64 = write_error_base(msg, cap, code)
     let mut layout: i64 = pos0
     if layout <= 0 { layout = 0 }
     let mut line: i64 = 1
@@ -319,29 +416,37 @@ unsafe fn report_error_at(k: *mut Context, code: i64, pos0: i64) -> void {
     }
     let mut file: *mut FileInfo = file_for(k, layout)
     if file != int_to_ptr(0) {
-        pos = copy_cstr(msg, pos, "  --> ")
-        pos = copy_cstr(msg, pos, file.path)
-        *(msg + pos) = 58
-        pos = pos + 1
-        pos = append_number(msg, pos, line)
-        *(msg + pos) = 58
-        pos = pos + 1
-        pos = append_number(msg, pos, column)
-        *(msg + pos) = 10
-        pos = pos + 1
+        pos = copy_cstr_cap(msg, pos, cap, "  --> ")
+        pos = copy_cstr_mut_cap(msg, pos, cap, file.path)
+        if pos < cap {
+            *(msg + pos) = 58
+            pos = pos + 1
+        }
+        pos = append_number(msg, pos, cap, line)
+        if pos < cap {
+            *(msg + pos) = 58
+            pos = pos + 1
+        }
+        pos = append_number(msg, pos, cap, column)
+        if pos < cap {
+            *(msg + pos) = 10
+            pos = pos + 1
+        }
         if layout > 0 {
             let mut start: i64 = line_start(k, layout)
             let mut end: i64 = line_end(k, layout)
-            pos = copy_cstr(msg, pos, "  ")
-            pos = append_number(msg, pos, line)
-            pos = copy_cstr(msg, pos, " | ")
-            pos = copy_bytes(msg, pos, k.source + start, end - start)
-            *(msg + pos) = 10
-            pos = pos + 1
-            pos = fill_spaces(msg, pos, digit_count(line) + 2)
-            pos = copy_cstr(msg, pos, " | ")
+            pos = copy_cstr_cap(msg, pos, cap, "  ")
+            pos = append_number(msg, pos, cap, line)
+            pos = copy_cstr_cap(msg, pos, cap, " | ")
+            pos = copy_bytes_cap(msg, pos, cap, k.source + start, end - start)
+            if pos < cap {
+                *(msg + pos) = 10
+                pos = pos + 1
+            }
+            pos = fill_spaces(msg, pos, cap, digit_count(line) + 2)
+            pos = copy_cstr_cap(msg, pos, cap, " | ")
             let mut i: i64 = start
-            while i < layout and i < end {
+            while i < layout and i < end and pos < cap {
                 if load8(k.source + i) == 9 {
                     *(msg + pos) = 9
                 } else {
@@ -350,19 +455,23 @@ unsafe fn report_error_at(k: *mut Context, code: i64, pos0: i64) -> void {
                 pos = pos + 1
                 i = i + 1
             }
-            *(msg + pos) = 94
-            pos = pos + 1
-            *(msg + pos) = 10
-            pos = pos + 1
+            if pos < cap {
+                *(msg + pos) = 94
+                pos = pos + 1
+            }
+            if pos < cap {
+                *(msg + pos) = 10
+                pos = pos + 1
+            }
         }
     }
     if k.type_expected != int_to_ptr(0) or k.type_found != int_to_ptr(0) {
-        pos = copy_cstr(msg, pos, "  = expected: `")
-        pos = write_type(k, msg, pos, k.type_expected)
-        pos = copy_cstr(msg, pos, "`\n  = found: `")
-        pos = write_type(k, msg, pos, k.type_found)
-        pos = copy_cstr(msg, pos, "`\n")
+        pos = copy_cstr_cap(msg, pos, cap, "  = expected: `")
+        pos = write_type_cap(k, msg, pos, cap, k.type_expected)
+        pos = copy_cstr_cap(msg, pos, cap, "`\n  = found: `")
+        pos = write_type_cap(k, msg, pos, cap, k.type_found)
+        pos = copy_cstr_cap(msg, pos, cap, "`\n")
     }
-    pos = write_error_help(msg, pos, code)
-    write(2, msg, pos)
+    pos = write_error_help(msg, cap, pos, code)
+    write_all_fd(2, msg, pos)
 }

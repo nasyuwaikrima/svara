@@ -1,4 +1,5 @@
 fn main() -> i64 {
-    print("Hello, Svara\n")
+    // Printing text passes a raw *u8; 0.13 requires an unsafe context.
+    unsafe { print("Hello, Svara\n") }
     return 0
 }

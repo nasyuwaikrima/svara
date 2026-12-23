@@ -1,0 +1,4 @@
+fn print() -> i64 {
+    return 1
+}
+fn main() -> i64 { return 0 }

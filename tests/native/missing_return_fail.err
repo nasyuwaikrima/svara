@@ -1,0 +1,5 @@
+error: missing return in non-void function (error 124)
+  --> tests/native/missing_return_fail.svr:2:30
+  2 | fn choose(flag: bool) -> i64 {
+    |                              ^
+  = help: ensure every control-flow path returns a value

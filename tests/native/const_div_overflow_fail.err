@@ -1,0 +1,5 @@
+error: division overflow in constant expression (error 123)
+  --> tests/native/const_div_overflow_fail.svr:4:1
+  4 | fn main() -> i64 {
+    | ^
+  = help: avoid dividing the minimum i64 value by -1

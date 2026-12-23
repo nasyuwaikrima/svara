@@ -4,11 +4,11 @@
 |---|---|
 | RFC | 009 |
 | Title | Implementation Plan (Design-Only) |
-| Status | **Historical design proposal; later work executed in simplified form through 0.10.0–0.12.0** |
+| Status | **Historical design proposal; later work executed in simplified form through 0.10.0–0.13.0** |
 | Draft date | 2026-12-16 |
 | Depends on | RFC-001..008 |
 
-> **Implementation note (0.12.0):** This plan was a pre-implementation design checklist. Actual evolution completed through 0.12.0: international English surface, modular compiler source, multi-file driver, diagnostics, seed rotations, tools/tests/docs migration, unsafe gating for pointer dereference/index/field access and low-level builtins, aggregate copy/ABI behavior, numeric/division hardening, and missing-return checks. Remaining work is tracked in [../roadmap.md](../roadmap.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
+> **Implementation note (0.13.0):** This plan was a pre-implementation design checklist. Actual evolution completed through 0.13.0: international English surface, modular compiler source, multi-file driver, diagnostics, seed rotations, tools/tests/docs migration, unsafe gating for pointer dereference/index/field access and low-level builtins, aggregate copy/ABI behavior, numeric/division hardening, missing-return checks, complete first-phase unsafe gates (pointer arithmetic/comparisons, address-of, raw-pointer I/O/string builtins), exact literal/shift rules, `--check`, manifest/golden tests, checked resources/output I/O, and centralized metadata. Remaining work is tracked in [../roadmap.md](../roadmap.md) and [../roadmap-1.0.md](../roadmap-1.0.md).
 
 ## 1. Purpose
 

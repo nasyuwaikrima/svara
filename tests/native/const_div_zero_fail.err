@@ -1,0 +1,4 @@
+error: division by zero in constant expression (error 102)
+  --> tests/native/const_div_zero_fail.svr:4:1
+  4 | fn main() -> i64 {
+    | ^

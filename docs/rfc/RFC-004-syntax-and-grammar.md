@@ -4,12 +4,12 @@
 |---|---|
 | RFC | 004 |
 | Title | Syntax and Grammar |
-| Status | **Historical proposal / draft; core syntax partly adopted in 0.8.0–0.12.0** |
+| Status | **Historical proposal / draft; core syntax partly adopted in 0.8.0–0.13.0** |
 | Draft date | 2026-12-16 |
 | Depends on | RFC-001, RFC-002, RFC-003 |
 | Affects | RFC-005, RFC-006, RFC-009 |
 
-> **Implementation note (0.12.0):** The implemented syntax is documented in [../syntax.md](../syntax.md) and [../grammar.md](../grammar.md). It uses `fn`, `let`, `let mut`, `const`, `struct`, `enum`, `if`/`else`, `while`, C-style `for`, `break`, `continue`, `return`, `unsafe`, `and`/`or`/`not` plus `&&`/`||`/`!`, `*mut`/`*const`, `[T; N]` (including `[T; 0]`), `&`/`&mut` expressions, empty structs, and aggregate literals. 0.12.0 adds `unsafe` gates for pointer dereference/index/field access and low-level builtins. Not implemented: `loop`, `match`, `defer`, `asm`, `[]T`/`str` slice syntax, `&T` reference types, closures, generics, modules/imports, aggregate equality.
+> **Implementation note (0.13.0):** The implemented syntax is documented in [../syntax.md](../syntax.md) and [../grammar.md](../grammar.md). It uses `fn`, `let`, `let mut`, `const`, `struct`, `enum`, `if`/`else`, `while`, C-style `for`, `break`, `continue`, `return`, `unsafe`, `and`/`or`/`not` plus `&&`/`||`/`!`, `*mut`/`*const`, `[T; N]` (including `[T; 0]`), `&`/`&mut` expressions, empty structs, and aggregate literals. 0.13.0 enforces the exact `main` entry shapes (`fn main() -> i64` or `fn main(argc: i64, argv: i64) -> i64`, plus `unsafe fn main`), reserves builtin/primitive names (error 128), adds complete first-phase `unsafe` gates including pointer arithmetic/comparisons and address-of, and adds exact numeric literal/shift rules. Not implemented: `loop`, `match`, `defer`, `asm`, `[]T`/`str` slice syntax, `&T` reference types, closures, generics, modules/imports, aggregate equality.
 
 ## 1. Summary
 

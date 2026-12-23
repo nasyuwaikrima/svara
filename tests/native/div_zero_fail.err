@@ -1,0 +1,5 @@
+error: division by zero (error 122)
+  --> tests/native/div_zero_fail.svr:4:22
+  4 |     let b: i64 = a / 0
+    |                      ^
+  = help: ensure the divisor is non-zero before `/` or `%`

@@ -1,0 +1,7 @@
+error: type mismatch (error 96)
+  --> tests/native/compound_narrow_fail.svr:5:10
+  5 |     x += y
+    |          ^
+  = expected: `u8`
+  = found: `i64`
+  = help: check the type; use `as Type` for an explicit conversion

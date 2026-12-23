@@ -1,0 +1,7 @@
+error: type mismatch (error 96)
+  --> tests/native/narrowing_fail.svr:4:22
+  4 |     let narrow: u8 = wide
+    |                      ^
+  = expected: `u8`
+  = found: `i64`
+  = help: check the type; use `as Type` for an explicit conversion

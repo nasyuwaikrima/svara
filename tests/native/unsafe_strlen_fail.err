@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_strlen_fail.svr:2:18
+  2 |     let n: i64 = strlen("x")
+    |                  ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

@@ -1,0 +1,5 @@
+error: operation requires `unsafe` context (error 99)
+  --> tests/native/unsafe_index_fail.svr:4:27
+  4 |     let mut p: *mut i64 = &mut a[0]
+    |                           ^
+  = help: wrap the operation in `unsafe { ... }` or mark the function as `unsafe fn`

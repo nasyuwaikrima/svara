@@ -1,0 +1,5 @@
+error: numeric literal out of range (error 125)
+  --> tests/native/literal_overflow_min_fail.svr:2:13
+  2 |     return -9223372036854775809
+    |             ^
+  = help: use a decimal, hex, or binary literal within the target integer range

@@ -34,6 +34,54 @@ jobs:
           sh -n install.sh
           exit $failed
 
+      - name: Check metadata, seed digest, and docs consistency
+        run: |
+          expected="$(tr -d ' \t\r\n' < seed/SHA256)"
+          echo "$expected" | grep -Eq '^[0-9a-f]{64}$'
+          actual="$(sha256sum seed/svarac | awk '{print $1}')"
+          if [ "$actual" != "$expected" ]; then
+            echo "Error: seed/svarac hash ($actual) does not match seed/SHA256 ($expected)"
+            exit 1
+          fi
+          major="$(sed -n 's/^const VERSION_MAJOR: i64 = //p' compiler/modules/core.svr)"
+          minor="$(sed -n 's/^const VERSION_MINOR: i64 = //p' compiler/modules/core.svr)"
+          patch="$(sed -n 's/^const VERSION_PATCH: i64 = //p' compiler/modules/core.svr)"
+          version="$major.$minor.$patch"
+          grep -Fq "INSTALLER_VERSION=\"$version\"" install.sh
+          grep -Fq "Current implemented version: **$version**" docs/README.md
+          grep -Fq "svarac $version" docs/compiler.md
+          grep -Fq "svarac $version" docs/stability.md
+          grep -Fq "## [$version]" CHANGELOG.md
+          grep -Fq "seed/SHA256" docs/bootstrap.md
+          grep -Fq "$expected" docs/bootstrap.md
+          grep -Fq "$expected" docs/native/svara-core.md
+          grep -Fq "$expected" docs/benchmark.md
+
+      - name: Check manifest and golden diagnostic coverage
+        run: |
+          failed=0
+          for f in tests/native/*.svr; do
+            name="$(basename "$f" .svr)"
+            if ! grep -Eq "^(positive|negative) $name( |$)" tests/native.manifest; then
+              echo "Error: tests/native/$name.svr is not registered in tests/native.manifest"
+              failed=1
+            fi
+          done
+          for name in $(awk '!/^#/ && $1 == "negative" { print $2 }' tests/native.manifest); do
+            if [ ! -s "tests/native/$name.err" ]; then
+              echo "Error: missing or empty golden diagnostic tests/native/$name.err"
+              failed=1
+            fi
+          done
+          for f in tests/native/*.err; do
+            name="$(basename "$f" .err)"
+            if ! grep -Eq "^negative $name( |$)" tests/native.manifest; then
+              echo "Error: orphan golden diagnostic tests/native/$name.err"
+              failed=1
+            fi
+          done
+          exit $failed
+
       - name: Compile bootstrap tool with seed
         run: ./seed/svarac tools/bootstrap.svr -o bootstrap
 
@@ -111,6 +159,34 @@ jobs:
             exit 1
           fi
 
+      - name: Check --check mode over native corpus
+        run: |
+          failed=0
+          while read -r kind name exit_code extra; do
+            case "$kind" in \#*|"") continue ;; esac
+            src="tests/native/$name.svr"
+            out="$(mktemp)"
+            set +e
+            ./build/native/svarac-gen2 "$src" --check >/dev/null 2>"$out"
+            rc=$?
+            set -e
+            if [ "$kind" = "positive" ]; then
+              if [ "$rc" -ne 0 ] || [ -s "$out" ]; then
+                echo "Error: --check failed for positive $name (exit $rc)"
+                cat "$out"
+                failed=1
+              fi
+            else
+              if [ "$rc" -ne "$exit_code" ] || ! cmp -s "$out" "tests/native/$name.err"; then
+                echo "Error: --check diagnostic mismatch for negative $name (exit $rc, expected $exit_code)"
+                diff -u "tests/native/$name.err" "$out" || true
+                failed=1
+              fi
+            fi
+            rm -f "$out"
+          done < tests/native.manifest
+          exit $failed
+
       - name: Check diagnostics table freshness
         run: |
           tmp="$(mktemp -d)"
@@ -119,8 +195,8 @@ jobs:
             | sed -n 's/^    if code == \([0-9][0-9]*\) { return "\(.*\)" }$/\1\t\2/p' > "$tmp/messages"
           sed -n '/^unsafe fn error_help(/,/^unsafe fn file_for(/p' compiler/modules/diagnostics.svr \
             | sed -n 's/^    if code == \([0-9][0-9]*\) { return "\(.*\)" }$/\1\t\2/p' > "$tmp/help"
-          test "$(wc -l < "$tmp/messages")" -eq 88
-          test "$(wc -l < "$tmp/help")" -eq 16
+          test "$(wc -l < "$tmp/messages")" -eq 92
+          test "$(wc -l < "$tmp/help")" -eq 21
           awk -F '\t' 'NR==FNR { h[$1]=$2; next } { print "| " $1 " | " $2 " | " (($1 in h) ? h[$1] : "") " |" }' "$tmp/help" "$tmp/messages" > "$tmp/expected"
           sed -n '/^## Error code table/,$p' docs/diagnostics.md | grep '^| [0-9]' > "$tmp/actual"
           diff -u "$tmp/expected" "$tmp/actual"

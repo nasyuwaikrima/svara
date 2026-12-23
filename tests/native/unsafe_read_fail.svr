@@ -1,0 +1,4 @@
+fn main() -> i64 {
+    let n: i64 = read(0, "x", 1)
+    return n
+}

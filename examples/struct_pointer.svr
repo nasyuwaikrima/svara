@@ -9,8 +9,8 @@ unsafe fn sum(t: *const Point) -> i64 {
 
 fn main() -> i64 {
     let mut t: Point = Point { x: 3, y: 4 }
-    let mut p: *mut Point = &mut t
     unsafe {
+        let mut p: *mut Point = &mut t
         p.x += 1
         let q: *const Point = p
         print(sum(q))

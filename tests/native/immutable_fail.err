@@ -1,0 +1,5 @@
+error: assignment to immutable value (error 95)
+  --> tests/native/immutable_fail.svr:3:5
+  3 |     x = 2
+    |     ^
+  = help: use `let mut`, `*mut T`, or `&mut` for values that can change
